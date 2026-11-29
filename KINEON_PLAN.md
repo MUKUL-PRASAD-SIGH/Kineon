@@ -4,7 +4,7 @@ Nov 29, 2026 · Mukund Gaur
 
 ## Progress tracker
 
-Last updated: 29 Nov 2026, branch `android-kotlin-port`.
+Last updated: 29 Nov 2026. The Android work was done on the feature branch `android-kotlin-port` and merged into `main` through PR #1 (https://github.com/MUKUL-PRASAD-SIGH/Kineon/pull/1). Start new work from `main`, on a new branch per task ID.
 
 **How to read the boxes:** `[x]` = done and checked, with the evidence noted next to it. `[ ]` = not done. `[ ] 🟡` = partly done; the note says what is missing. Tick a box only after its test or acceptance check has actually passed, and write down how you checked it.
 
