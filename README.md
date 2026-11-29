@@ -61,6 +61,8 @@ Android app, with JDK 17+ and the Android SDK (Android Studio sets both up), fro
 KINEON_LIVE_URL=http://localhost:8000 ./gradlew :core:test   # also runs LiveBackendTest; use a throwaway KINEON_DB
 ```
 
+The app has not been run on an emulator or phone yet. Before building more Android features, work through the emulator checklist under "Android status and handover" in `KINEON_PLAN.md`.
+
 Open `android/` in Android Studio to run it on a phone. On an emulator the app plays a synthetic signal and labels it "Simulated signal". From an emulator the laptop's backend is at `http://10.0.2.2:8000`; from a phone, use the laptop's LAN address with the backend started on `--host 0.0.0.0`.
 
 `project.yml` is the source of the Xcode project: edit it and run `xcodegen`. For a phone to reach the backend, start it with `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` and enter the Mac's address in the app. Do this only on a trusted network or a personal hotspot with synthetic data. `TremorTrackPhoneOnly` is the same app without the watch, for installing before the watch is registered with your team.
