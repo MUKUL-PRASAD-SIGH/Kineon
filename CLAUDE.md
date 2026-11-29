@@ -45,6 +45,14 @@ TREMORKIT_LIVE_URL=http://localhost:8000 swift test   # also runs LiveBackendTes
 xcodegen                                        # regenerate TremorTrack.xcodeproj after editing project.yml
 ```
 
+Android (JDK 17+ and Android SDK; run from `android/`, `local.properties` with `sdk.dir` is gitignored):
+
+```
+./gradlew :core:test                            # shared JVM module incl. ContractTest, no emulator
+./gradlew test assembleDebug lintDebug          # all tests, debug APK, lint
+KINEON_LIVE_URL=http://localhost:8000 ./gradlew :core:test   # also runs LiveBackendTest; use a throwaway KINEON_DB
+```
+
 Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignored) and set the team id and a unique bundle prefix. For a phone to reach the backend, start it with `--host 0.0.0.0`; only do that on a trusted network (no auth).
 
 ## Architecture
@@ -65,6 +73,14 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - **Demo-only features:** `LoginView` keeps a local account. Live approval sends a copy of `MedicalInfo` to the saved patient file. The patient can send an updated copy while sharing. `TremorReport` exports an unsigned PDF/PNG from the phone. The dashboard issues signed reports.
 - Anything built from `SyntheticSignal` must be labelled "Simulated signal" on screen.
 - `docs/` holds the video voiceover scripts and `watch-feasibility.md` (what is built and what is not on the watch).
+
+## Android app (`android/`)
+
+- A Kotlin port of the iPhone app, built against the same `contracts/openapi.json`. Gradle (AGP 9, Kotlin 2.2), modules `:core` and `:app`. It builds and passes its JVM tests and lint, but has not run on a phone or emulator yet.
+- **`:core`** (`com.kineon.tremorkit`) is plain Kotlin/JVM, the twin of `TremorKit`: `@Serializable` models with explicit `@SerialName`s, `ApiClient` (OkHttp), `WindowBuffer`/`WindowSampler`, `PhoneTest` (StateFlow phases), `Outbox` (JSON file, same rules), `ScoreDisplay`, `SetupInput`, `SyntheticSignal` (same SplitMix64 sequence as Swift). Keep Swift and Kotlin behaviour in step when changing either.
+- **Contract rule:** `ContractTest` compares every model's serial names in `contractModels` with `contracts/openapi.json`. After a backend schema change, update `Models.kt` as well as `Models.swift`.
+- **`:app`** (`com.kineon.tremortrack`, Compose): `AppModel` (state, persistence in `filesDir`/SharedPreferences, 30 s retry while in the foreground), `PhoneMotionSource` (`SensorManager`, m/s² ÷ 9.80665 → g, 20 000 µs requested, real rate measured), `LiveTremor`, `MedicalInfo` (mapped to `MedicalRecord` for links), `ReportExport` (unsigned PDF/PNG via `PdfDocument`). Charts are hand-drawn on Compose `Canvas`.
+- No watch on Android: readings come from the phone test and live recording. Emulators use a synthetic signal, labelled "Simulated signal". `PhoneTest.MIN_SAMPLE_RATE_HZ` (45 Hz) is a `shortcut:` threshold that needs real phones.
 
 ## Conventions
 
