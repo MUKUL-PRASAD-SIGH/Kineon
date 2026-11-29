@@ -21,6 +21,7 @@ The backend and doctor dashboard are built and tested. The Swift iPhone and Appl
 | Doctor dashboard (React) | Saved patient files, two-sided live sharing, historical charts, and signed exports. |
 | iPhone app (SwiftUI) | Written, not device-tested. Phone tremor test, watch upload queue, offline reading history, dose log, medical details, and doctor access controls. |
 | Apple Watch app | Written, not device-tested. Live motion at 50 Hz under a workout session, all-day recording, dose log, Calm screen. Relays through the phone. |
+| Android app (Kotlin, Jetpack Compose) | Builds, passes its JVM tests and lint, and its API client passes live tests against the backend. Not yet run on a phone or emulator. Phone tremor test, live recording, offline history, upload queue, dose log, medical details, doctor live sharing, PDF/PNG export. No watch yet (Wear OS is planned). |
 | Authentication | Clinic key for saved files and a patient code for live sharing. Use synthetic data on a trusted network. |
 
 ## Run it
@@ -51,6 +52,18 @@ iPhone and watch apps, on a Mac with Xcode and a toolchain that supports Swift t
 (cd TremorKit && swift test)             # shared package, no Xcode project needed
 cp Config/Local.xcconfig.example Config/Local.xcconfig   # set your team id and a unique bundle prefix, then open TremorTrack.xcodeproj
 ```
+
+Android app, with JDK 17+ and the Android SDK (Android Studio sets both up), from `android/`:
+
+```
+./gradlew :core:test                      # shared module (contract check included), no emulator needed
+./gradlew test assembleDebug lintDebug    # everything; the APK lands in app/build/outputs/apk/debug/
+KINEON_LIVE_URL=http://localhost:8000 ./gradlew :core:test   # also runs LiveBackendTest; use a throwaway KINEON_DB
+```
+
+The app has not been run on an emulator or phone yet. Before building more Android features, work through the emulator checklist under "Android status and handover" in `KINEON_PLAN.md`.
+
+Open `android/` in Android Studio to run it on a phone. On an emulator the app plays a synthetic signal and labels it "Simulated signal". From an emulator the laptop's backend is at `http://10.0.2.2:8000`; from a phone, use the laptop's LAN address with the backend started on `--host 0.0.0.0`.
 
 `project.yml` is the source of the Xcode project: edit it and run `xcodegen`. For a phone to reach the backend, start it with `uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` and enter the Mac's address in the app. Do this only on a trusted network or a personal hotspot with synthetic data. `TremorTrackPhoneOnly` is the same app without the watch, for installing before the watch is registered with your team.
 
@@ -113,6 +126,7 @@ Exports are hashed with SHA-256 and signed with Ed25519. The digest comes back i
 - **The app's sign-in is a demo.** The phone keeps the original medical details. Live approval files a copy in the database. The record contains information entered in the app. Hospital records require an external integration. Signed reports come from the dashboard.
 - **The watch cannot run live all day.** All-day data comes from the watch's sensor recorder: no heart rate or gyroscope, and it arrives minutes late.
 - **The doctor access flow is for demos.** Saved doctor endpoints use a shared clinic key. The original patient endpoints still allow legacy data access without identity verification. Use synthetic data until the service verifies patient and clinician identities and protects the patient API.
+- **The Android app has not run on a device.** Budget phones may not deliver a steady 50 Hz; the phone test refuses recordings measured below 45 Hz (a provisional threshold). Queued readings retry only while the app is open (no background job yet), and there is no Wear OS app.
 - **The signing key is an unencrypted file, and Ed25519 is not post-quantum.** Production needs a KMS or HSM and a post-quantum scheme.
 
 ## Data
@@ -128,5 +142,6 @@ dashboard/      React doctor dashboard (Vite, TypeScript)
 contracts/      openapi.json
 scripts/        dump_openapi.py, eval_pads.py
 ios/            Swift app: TremorKit (shared package), TremorTrack (iPhone), TremorTrackWatch
+android/        Kotlin app: core (shared JVM module, like TremorKit), app (Jetpack Compose phone app)
 docs/           video voiceover scripts, watch-feasibility.md
 ```
