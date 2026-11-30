@@ -441,7 +441,7 @@ private struct SymptomPicker: View {
     }
 }
 
-private struct MedicationEditor: View {
+struct MedicationEditor: View {
     @Binding var med: Medication
 
     private static let common = [

@@ -177,13 +177,17 @@ struct ScoreRing: View {
 
 private struct SetupNeeded: View {
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "iphone.and.arrow.forward").font(.title).foregroundStyle(.teal)
-                .frame(width: 56, height: 56).glassEffect(.regular, in: .circle)
-            Text("Finish setup on your iPhone").font(.headline).multilineTextAlignment(.center)
-            Text("Open Kineon on your iPhone and enter your patient ID. This watch picks it up automatically.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        ScrollView {
+            VStack(spacing: 8) {
+                Image(systemName: "iphone.and.arrow.forward").font(.title2).foregroundStyle(.teal)
+                    .frame(width: 48, height: 48).glassEffect(.regular, in: .circle)
+                Text("Finish setup on your iPhone").font(.headline).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Open Kineon on your iPhone and sign in. This watch picks it up automatically.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 4)
         }
-        .padding()
     }
 }
