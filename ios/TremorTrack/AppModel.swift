@@ -117,6 +117,20 @@ final class AppModel {
         m.save()
     }
 
+    /// Adds a contact, or replaces the one with the same id.
+    func saveEmergencyContact(_ c: EmergencyContact) {
+        var m = medical
+        if let i = m.emergencyContacts.firstIndex(where: { $0.id == c.id }) { m.emergencyContacts[i] = c }
+        else { m.emergencyContacts.append(c) }
+        saveMedical(m)
+    }
+
+    func removeEmergencyContacts(_ ids: Set<UUID>) {
+        var m = medical
+        m.emergencyContacts.removeAll { ids.contains($0.id) }
+        saveMedical(m)
+    }
+
     /// Signs out and clears this phone's setup and medical details. Readings and any clinic sharing stay on the server.
     func signOut() {
         account = nil

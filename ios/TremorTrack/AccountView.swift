@@ -9,6 +9,9 @@ struct AccountView: View {
     @State private var sharingBusy = false
     @State private var sharingFailed = false
     @State private var confirmLogout = false
+    @State private var editingContact: ContactEdit?
+
+    struct ContactEdit: Identifiable { let contact: EmergencyContact; let isNew: Bool; var id: UUID { contact.id } }
     /// Debug builds can open Medical Details with the launch argument `-uiMedical YES` (used for screenshots).
     @State private var showMedical = RootView.launchFlag("uiMedical")
 
@@ -33,6 +36,54 @@ struct AccountView: View {
                         }
                         .padding(.vertical, 4)
                     }
+                }
+
+                Section {
+                    ForEach(model.medical.emergencyContacts) { c in
+                        HStack(spacing: 12) {
+                            Button {
+                                editingContact = ContactEdit(contact: c, isNew: false)
+                            } label: {
+                                HStack(spacing: 12) {
+                                    Text(String(c.name.prefix(1)).uppercased())
+                                        .font(.headline).foregroundStyle(.white)
+                                        .frame(width: 36, height: 36)
+                                        .background(Color(white: 0.6).gradient, in: .circle)
+                                    VStack(alignment: .leading, spacing: 1) {
+                                        Text(c.name).foregroundStyle(.primary)
+                                        Text([c.relationship, c.phone].filter { !$0.isEmpty }.joined(separator: " · "))
+                                            .font(.subheadline).foregroundStyle(.secondary)
+                                    }
+                                    Spacer(minLength: 0)
+                                }
+                                .contentShape(.rect)
+                            }
+                            .buttonStyle(.plain)
+                            if let url = MedicalDetailsView.callURL(c.phone) {
+                                Link(destination: url) {
+                                    Image(systemName: "phone.fill").foregroundStyle(.white)
+                                        .frame(width: 34, height: 34)
+                                        .background(Color.green.gradient, in: .circle)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("Call \(c.name)")
+                            }
+                        }
+                    }
+                    .onDelete { offsets in
+                        model.removeEmergencyContacts(Set(offsets.map { model.medical.emergencyContacts[$0].id }))
+                    }
+                    Button {
+                        editingContact = ContactEdit(contact: EmergencyContact(), isNew: true)
+                    } label: {
+                        Label("Add Emergency Contact", systemImage: "plus.circle.fill")
+                    }
+                } header: {
+                    Text("Emergency Contacts")
+                } footer: {
+                    Text(model.medical.emergencyContacts.isEmpty
+                         ? "Add someone to call if you need help, like a family member or carer."
+                         : "Tap a contact to edit it, or swipe left to remove it.")
                 }
 
                 if let account = model.account {
@@ -129,6 +180,11 @@ struct AccountView: View {
             }
             .navigationTitle("Account")
             .navigationDestination(isPresented: $showMedical) { MedicalDetailsView() }
+            .sheet(item: $editingContact) { e in
+                EmergencyContactEditor(contact: e.contact, isNew: e.isNew,
+                                       save: { model.saveEmergencyContact($0) },
+                                       delete: e.isNew ? nil : { model.removeEmergencyContacts([e.contact.id]) })
+            }
             .scrollContentBackground(.hidden)
             .headerWash()
             .confirmationDialog("Log out of Kineon?", isPresented: $confirmLogout, titleVisibility: .visible) {
