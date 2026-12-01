@@ -55,3 +55,21 @@ Script: [`scripts/check_pads_alignment.py`](../scripts/check_pads_alignment.py).
 - Sample rate barely matters (100 Hz vs decimated 50 Hz score alike); decimate to 50 Hz anyway so both go through the same code.
 - Frequency/shape features differ a little more than for a typical person (peak concentration most). With one recorded person this can't be separated from "just p01": record 2–3 more people resting the PADS way (hands still on the lap) and rerun.
 - `scripts/import_pads.py` maps `Relaxed1`, `Relaxed2`, `Entrainment1`… but PADS v1.0.0 files are named `Relaxed`, `RelaxedTask`, `Entrainment`, so the rest tasks are skipped (a 3-person test imported only StretchHold, HoldWeight, DrinkGlas, CrossArms, TouchNose).
+
+## Second person (p02) and a real-data model
+
+**Alignment, per person** (rest vs PADS healthy rest): p01's large slow-movement gap does not appear for p02, so it was a person effect. Peak concentration is lower than PADS for both (1.2 and 1.5 IQRs), so it may be a real watch/setting difference. p02 has only 5 usable rest windows, too few for the classifier test.
+
+**Model trained on real data only** (PADS healthy as not tremor, PADS patient windows with rules score ≥ 33 as weak tremor, team everyday activities as not tremor; team imitated tremor left out). Grouped 5-fold by person, results on held-out people:
+
+| Held out | Model | Rules (score ≥ 33) |
+| --- | --- | --- |
+| PADS healthy, 11 tasks | 0–0.6% false tremor | 0–4.7% |
+| PADS weak patient tremor | 96% found | 100% (selected by the rules) |
+| p02 brushing | 0% | 80% |
+| p01 brushing | 36% | 64% |
+| p01 stirring / waving / writing / walking / typing | 0% / 10% / 0% / 0% / 0% | 0% / 10% / 0% / 0% / 0% |
+
+With only p01's activities in training, p01's brushing (held out) was 64% and stirring 80%: PADS has no brushing or stirring. Adding one more person's brushing fixed p02's and halved p01's. **The rules score brushing as tremor 64–80% of the time**, so the live brushing demo needs the model, and more team people's brushing, stirring, waving and writing (about 5 minutes per person; no tremor imitation needed).
+
+Hand-over to Laptop B: `backend/data/handover-laptop-b-20261201/` (team imitated tremor removed; set `DECIDE_ON = "all"`).
