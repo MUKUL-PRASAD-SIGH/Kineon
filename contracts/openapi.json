@@ -81,6 +81,24 @@
         }
       }
     },
+    "/v2/model": {
+      "get": {
+        "summary": "Model Info",
+        "operationId": "model_info_v2_model_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/phone-test": {
       "post": {
         "summary": "Post Phone Test",
@@ -102,6 +120,84 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/ScoreResult"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/capture/label": {
+      "post": {
+        "summary": "Set Capture Label",
+        "description": "Label the windows this patient id sends from now on. Capture mode only; for collecting training data.",
+        "operationId": "set_capture_label_v2_capture_label_post",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CaptureLabel"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureState"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Get Capture Label",
+        "operationId": "get_capture_label_v2_capture_label_get",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80,
+              "title": "Patient Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CaptureState"
                 }
               }
             }
@@ -1740,6 +1836,109 @@
         ],
         "title": "CalmOutcome"
       },
+      "CaptureLabel": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Patient Id"
+          },
+          "participant": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$",
+            "title": "Participant"
+          },
+          "session": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$",
+            "title": "Session"
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "rest",
+              "tremor_mimic",
+              "postural_bottle",
+              "brushing",
+              "writing",
+              "stirring",
+              "walking",
+              "waving",
+              "typing",
+              "other",
+              "unsure",
+              "none"
+            ],
+            "title": "Label"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "participant",
+          "session",
+          "label"
+        ],
+        "title": "CaptureLabel"
+      },
+      "CaptureState": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "maxLength": 80,
+            "minLength": 1,
+            "title": "Patient Id"
+          },
+          "participant": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$",
+            "title": "Participant"
+          },
+          "session": {
+            "type": "string",
+            "pattern": "^[a-z0-9_-]{1,32}$",
+            "title": "Session"
+          },
+          "label": {
+            "type": "string",
+            "enum": [
+              "rest",
+              "tremor_mimic",
+              "postural_bottle",
+              "brushing",
+              "writing",
+              "stirring",
+              "walking",
+              "waving",
+              "typing",
+              "other",
+              "unsure",
+              "none"
+            ],
+            "title": "Label"
+          },
+          "set_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Set At"
+          },
+          "windows_recorded": {
+            "type": "integer",
+            "title": "Windows Recorded"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "participant",
+          "session",
+          "label",
+          "set_at",
+          "windows_recorded"
+        ],
+        "title": "CaptureState"
+      },
       "CareContact": {
         "properties": {
           "name": {
@@ -2311,6 +2510,97 @@
           "name"
         ],
         "title": "Medication"
+      },
+      "ModelInfo": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "feature_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Version"
+          },
+          "not_tremor_at_or_below": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Tremor At Or Below"
+          },
+          "tremor_at_or_above": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tremor At Or Above"
+          },
+          "synthetic_data": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "title": "ModelInfo",
+        "description": "Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide."
       },
       "MotionWindow": {
         "properties": {

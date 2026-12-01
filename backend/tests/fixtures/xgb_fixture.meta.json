@@ -1,0 +1,27 @@
+{
+  "model_version": "xgb-fixture",
+  "kind": "xgboost",
+  "feature_version": 2,
+  "features": [
+    "low_rms_g",
+    "tremor_rms_g",
+    "hf_rms_g",
+    "dominant_hz",
+    "peak_concentration",
+    "frequency_drift_hz",
+    "spectral_entropy",
+    "harmonic_ratio",
+    "envelope_cv",
+    "zero_crossing_cv",
+    "low_to_tremor_ratio",
+    "axis_dominance",
+    "gravity_angle_drift_deg",
+    "gyro_tremor_rms",
+    "gyro_to_accel_ratio"
+  ],
+  "cutoffs": {
+    "not_tremor_at_or_below": 0.3,
+    "tremor_at_or_above": 0.7
+  },
+  "synthetic_data": true
+}

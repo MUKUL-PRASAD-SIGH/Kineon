@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model Info */
+        get: operations["model_info_v2_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/phone-test": {
         parameters: {
             query?: never;
@@ -32,6 +49,27 @@ export interface paths {
         put?: never;
         /** Post Phone Test */
         post: operations["post_phone_test_v1_phone_test_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/capture/label": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Capture Label */
+        get: operations["get_capture_label_v2_capture_label_get"];
+        put?: never;
+        /**
+         * Set Capture Label
+         * @description Label the windows this patient id sends from now on. Capture mode only; for collecting training data.
+         */
+        post: operations["set_capture_label_v2_capture_label_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -540,6 +578,41 @@ export interface components {
             /** Heart Rate Settled */
             heart_rate_settled?: boolean | null;
         };
+        /** CaptureLabel */
+        CaptureLabel: {
+            /** Patient Id */
+            patient_id: string;
+            /** Participant */
+            participant: string;
+            /** Session */
+            session: string;
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "rest" | "tremor_mimic" | "postural_bottle" | "brushing" | "writing" | "stirring" | "walking" | "waving" | "typing" | "other" | "unsure" | "none";
+        };
+        /** CaptureState */
+        CaptureState: {
+            /** Patient Id */
+            patient_id: string;
+            /** Participant */
+            participant: string;
+            /** Session */
+            session: string;
+            /**
+             * Label
+             * @enum {string}
+             */
+            label: "rest" | "tremor_mimic" | "postural_bottle" | "brushing" | "writing" | "stirring" | "walking" | "waving" | "typing" | "other" | "unsure" | "none";
+            /**
+             * Set At
+             * Format: date-time
+             */
+            set_at: string;
+            /** Windows Recorded */
+            windows_recorded: number;
+        };
         /** CareContact */
         CareContact: {
             /**
@@ -760,6 +833,28 @@ export interface components {
              */
             notes: string;
         };
+        /**
+         * ModelInfo
+         * @description Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide.
+         */
+        ModelInfo: {
+            /** Active */
+            active: boolean;
+            /** Model Version */
+            model_version?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /** Feature Version */
+            feature_version?: number | null;
+            /** Not Tremor At Or Below */
+            not_tremor_at_or_below?: number | null;
+            /** Tremor At Or Above */
+            tremor_at_or_above?: number | null;
+            /** Synthetic Data */
+            synthetic_data?: boolean | null;
+            /** Error */
+            error?: string | null;
+        };
         /** MotionWindow */
         MotionWindow: {
             /** Patient Id */
@@ -941,6 +1036,26 @@ export interface operations {
             };
         };
     };
+    model_info_v2_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelInfo"];
+                };
+            };
+        };
+    };
     post_phone_test_v1_phone_test_post: {
         parameters: {
             query?: never;
@@ -961,6 +1076,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoreResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_capture_label_v2_capture_label_get: {
+        parameters: {
+            query: {
+                patient_id: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureState"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_capture_label_v2_capture_label_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CaptureLabel"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaptureState"];
                 };
             };
             /** @description Validation Error */

@@ -35,6 +35,11 @@ func parsesBackendDates(_ s: String, _ expected: Double) throws {
     #expect(ScoreDisplay(refused) == .notEnoughData(reason: ScoreDisplay.reasonText("voluntary_movement")))
 }
 
+@Test func modelUncertaintyHasItsOwnWording() {
+    // The backend's model gate answers "not sure" with this reason; it must not read as a generic failure.
+    #expect(ScoreDisplay.reasonText("uncertain_activity") != ScoreDisplay.reasonText("no_such_reason"))
+}
+
 @Test func refusalNeverShowsZero() {
     // Even if a refused result somehow carried a number, it must not be shown as a score.
     let r = ScoreResult(status: .insufficientData, reason: "no_motion_signal", tremorScore: 0)

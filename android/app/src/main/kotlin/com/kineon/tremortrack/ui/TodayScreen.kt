@@ -22,6 +22,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Emergency
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Medication
@@ -77,6 +78,7 @@ import kotlin.math.roundToInt
 @Composable
 fun TodayScreen(model: AppModel, modifier: Modifier, onTest: () -> Unit) {
     var loggingDose by rememberSaveable { mutableStateOf(false) }
+    var emergency by rememberSaveable { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val timeline = model.timeline
@@ -89,8 +91,12 @@ fun TodayScreen(model: AppModel, modifier: Modifier, onTest: () -> Unit) {
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Row(verticalAlignment = Alignment.Top) {
+                    IconButton({ emergency = true }, Modifier.padding(top = 4.dp)) {
+                        Icon(Icons.Filled.Emergency, "Emergency call", tint = Kc.Red)
+                    }
                     Box(Modifier.weight(1f)) { Greeting(model.account?.firstName) }
                     IconButton({ loggingDose = true }) { Icon(Icons.Filled.Medication, "Log dose") }
+                    Spacer(Modifier.width(44.dp))
                 }
                 if (model.pendingUploads > 0) QueueRow(model)
                 TremorCard(model)
@@ -110,6 +116,7 @@ fun TodayScreen(model: AppModel, modifier: Modifier, onTest: () -> Unit) {
         }
     }
     if (loggingDose) DoseLogSheet(model) { loggingDose = false }
+    if (emergency) EmergencyCallSheet(model) { emergency = false }
 }
 
 @Composable

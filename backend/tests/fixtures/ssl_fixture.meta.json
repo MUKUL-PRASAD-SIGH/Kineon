@@ -1,0 +1,9 @@
+{
+  "model_version": "ssl-fixture",
+  "kind": "ssl-wearables harnet10 fine-tuned",
+  "cutoffs": {
+    "not_tremor_at_or_below": 0.3,
+    "tremor_at_or_above": 0.7
+  },
+  "synthetic_data": true
+}

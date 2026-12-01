@@ -51,6 +51,9 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
 
     var serverText by mutableStateOf(prefs.getString("serverURL", null) ?: "http://192.168.1.10:8000"); private set
     var patientIdText by mutableStateOf(prefs.getString("patientId", null) ?: ""); private set
+    /** "system" (follow the phone, the default), "light" or "dark". */
+    var themeMode by mutableStateOf(prefs.getString("themeMode", null) ?: "system"); private set
+    fun updateThemeMode(v: String) { themeMode = v; prefs.edit().putString("themeMode", v).apply() }
     var isSetUp by mutableStateOf(prefs.getBoolean("setupDone", false)); private set
     /** The signed-in person. Demo sign-in: kept on this phone only, nothing is verified. */
     var account by mutableStateOf(prefs.getString("account", null)?.let {
@@ -193,6 +196,16 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
         val saved = m.copy(updatedAt = Instant.now())
         medical = saved
         saved.save(medicalFile)
+    }
+
+    /** Adds a contact, or replaces the one with the same id. */
+    fun saveEmergencyContact(c: EmergencyContact) {
+        val list = medical.emergencyContacts
+        saveMedical(medical.copy(emergencyContacts = if (list.any { it.id == c.id }) list.map { if (it.id == c.id) c else it } else list + c))
+    }
+
+    fun removeEmergencyContacts(ids: Set<String>) {
+        saveMedical(medical.copy(emergencyContacts = medical.emergencyContacts.filter { it.id !in ids }))
     }
 
     /** Signs out and clears this phone's setup and medical details. Readings and any clinic sharing stay on the server. */
