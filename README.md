@@ -142,6 +142,30 @@ Exports are hashed with SHA-256 and signed with Ed25519. The digest comes back i
 - **The Android app has not run on a device.** Budget phones may not deliver a steady 50 Hz; the phone test refuses recordings measured below 45 Hz (a provisional threshold). Queued readings retry only while the app is open (no background job yet), and there is no Wear OS app.
 - **The signing key is an unencrypted file, and Ed25519 is not post-quantum.** Production needs a KMS or HSM and a post-quantum scheme.
 
+## Commit messages (wHACKiest Commit)
+
+Every commit in this repo uses the format `<prefix>: <short description>`, for example `whack: add guardian patient-code linking`. The prefix tells a reader at a glance what kind of change the commit is, so a commit holds one kind of change. Use exactly one of these nine:
+
+| Prefix | Use it for | Example |
+|---|---|---|
+| `whack` | A new feature or capability | `whack: add QR share section to Summary` |
+| `unbreak` | A bug fix: wrong behaviour made right | `unbreak: stop refused windows showing as zero` |
+| `tune` | Same output, faster or lighter (performance) | `tune: cache the baseline median` |
+| `blueprint` | Refactors, renames and moves, structure, lockfiles and generated files | `blueprint: move guardian screens to Guardian/` |
+| `polish` | Frontend and visual work: UI, styles, icons, images, fonts | `polish: use the Kineon logo in the dashboard` |
+| `brainwave` | ML and AI work: models, training, notebooks, evaluation | `brainwave: export ssl-wearables as one .onnx file` |
+| `checkpoint` | Tests | `checkpoint: cover the 45 Hz refusal` |
+| `experiment` | Prototypes and throwaway spikes (`experiments/`, `prototype/`, `poc/`, `sandbox/`) | `experiment: try sqrt weighting` |
+| `scribble` | Documentation: README, docs, changelog, comments | `scribble: explain the export trust chain` |
+
+Rules: the first line is at most 72 characters, the description is at least 3 characters with no trailing period, and a bare word such as `update`, `changes`, `wip`, `misc`, `stuff` or `fix` is not a description. Say what changed (`whack: add google login`), not `update auth files`. If a change mixes categories, for example a feature plus its tests plus a docs edit, make one commit per category rather than one big commit.
+
+### Setup for everyone on the team
+
+The commit tool classifies your staged changes, suggests a prefixed message, and checks the format on every `git commit`. It is planned in [`roadmap.md`](roadmap.md) and does not exist in this repo yet. **Once it lands, every teammate runs `./setup.sh` once in their clone** (it installs the git hooks and asks for an optional Gemini key; without a key it works with rules only). After that, `git commit` does the rest, and `whack doctor` checks that the setup is healthy. Until then, write the prefix by hand following the table above. Do not bypass the hooks with `--no-verify` except for the tool's own split commits. Never commit your API key; it lives in `~/.config/whackiest/env`.
+
+`roadmap.md` is the build plan for the tool: 13 phases from the project setup to the `v0.1.0` release, and the nine categories' detection rules.
+
 ## Data
 
 Signal processing was checked against the [PADS Parkinson's Disease Smartwatch dataset](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/), which is licensed CC BY-NC-SA 4.0 (non-commercial). It is not in this repository. To reproduce the checks, download it into `backend/data/pads/` and run `scripts/eval_pads.py`. Do not ship models trained on it in a commercial product without checking its terms.

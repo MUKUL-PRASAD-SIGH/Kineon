@@ -98,6 +98,14 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - **Appearance and emergency UI:** `AppModel.themeMode` ("system", "light", "dark") drives `KineonTheme`; `AppearanceMenu` is the top-right button. SOS opens the system dialer, and sign-up includes health details and emergency contacts. These role and SOS flows have not been individually device-tested. Screens outside a Scaffold rely on the `Surface` in `Root` for text colour, so keep new top-level screens inside it.
 - No watch on Android: readings come from the phone test and live recording. Emulators use a synthetic signal, labelled "Simulated signal". `PhoneTest.MIN_SAMPLE_RATE_HZ` (45 Hz) is a `shortcut:` threshold that needs real phones.
 
+## Commit messages (wHACKiest Commit)
+
+- Every commit message is `<prefix>: <description>` with exactly one of nine prefixes: `whack` (new feature), `unbreak` (bug fix), `tune` (performance, same output), `blueprint` (refactor, rename/move, structure, lockfiles, generated files), `polish` (frontend and visual: UI, styles, assets, fonts), `brainwave` (ML/AI: models, training, notebooks), `checkpoint` (tests), `experiment` (prototypes/spikes), `scribble` (docs). README.md has the table with examples.
+- First line at most 72 characters, description at least 3 characters, no trailing period, never a bare `update`/`changes`/`wip`/`misc`/`stuff`/`fix`. Be specific: `whack: add google login`, not `update auth files`.
+- One category per commit. If the staged change mixes categories (feature + tests + docs), split it into one commit per category, in this order: blueprint, whack, unbreak, brainwave, tune, polish, experiment, checkpoint, scribble.
+- Pick the prefix by what the change does, not by the file type alone: a test file is always `checkpoint`, a docs-only change is `scribble`, images/CSS/Swift or Compose UI work is `polish`.
+- `roadmap.md` is the build plan for the commit-classification tool (hooks, `setup.sh`, `whack` CLI). It is not built yet. Once `setup.sh` exists, every contributor must run it once per clone, and then must not bypass the hooks with `--no-verify`. Until then, follow the prefixes by hand. Never put the Gemini key in the repo; it lives in `~/.config/whackiest/env`.
+
 ## Conventions
 
 - Tuning knobs are module-level constants at the top of each file (e.g. thresholds in `sense/score.py`, `calm.py`). Untuned/provisional choices are marked with `shortcut:` comments explaining what needs real data — preserve and update these when changing thresholds.
