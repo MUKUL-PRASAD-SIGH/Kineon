@@ -70,6 +70,16 @@ Training set: PADS healthy controls (not tremor, all 11 tasks), PADS Parkinson's
 
 Limits: weak labels (selected by the rules, not marked by a clinician), two team people, imitated tremor not usable. Don't compare the rules with the model on the weak tremor windows.
 
+## Demo: replaying a real patient
+
+Nobody on the team has tremor, and the deployed model (`xgb-fv2-20261201-1421`, tremor at probability ≥ 0.995) does not call imitated tremor tremor. [`scripts/replay_pads.py`](../scripts/replay_pads.py) sends real PADS recordings to the backend through `/v1/windows`, as watch windows, converted the same way as for training, one every 10 s:
+
+```
+cd backend && PYTHONPATH=. uv run python ../scripts/replay_pads.py data/pads --patient pads-replay --with-healthy
+```
+
+A healthy control at rest is refused (not tremor); Parkinson's patients 060 and 223 at rest score 94–100 at 4–4.5 Hz (model 0.9999). 132 PADS patient recordings are called tremor in every window. On the iPhone, set **Account → Patient ID** to `pads-replay` to see it in the Model check card and History; the doctor dashboard opens the same id. Use an id of its own: the script refuses one the labeller is labelling, so patient data never lands in team training files. Say on stage that it is a replayed recording of a real patient from a public dataset.
+
 ## Hand-over to Laptop B
 
 - `handover/laptop-b-pads-20261201/` in the repo: PADS rows only (2,445 windows, 143 people), public data.

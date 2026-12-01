@@ -45,6 +45,7 @@ cd backend && KINEON_MODEL=data/models/<model>.onnx uv run uvicorn app.main:app 
 
 PADS evaluation (dataset not in repo; download to `backend/data/pads/`):
 `cd backend && PYTHONPATH=. python -I ../scripts/eval_pads.py data/pads [Task ...]`
+Demo with a real patient (backend running): `cd backend && PYTHONPATH=. uv run python ../scripts/replay_pads.py data/pads --patient pads-replay --with-healthy`
 
 iOS (Mac with Xcode 26+ only; run from `ios/`):
 
