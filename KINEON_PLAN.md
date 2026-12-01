@@ -379,7 +379,7 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [x] 2. Personal movement baseline: `/v2/patients/{pid}/calibration`, filter on watch windows, `scripts/calibrate_from_capture.py`. Tests passing 1 Dec.
   - [x] 3. Guardian verdicts with cause and notes; doctor Alert log; `/guardian` page. Checked in a headless browser 1 Dec.
   - [x] 4. Guided exam API (rest, posture, kinetic, loaded, tapping). Tests on synthetic signals passing 1 Dec.
-  - [ ] 5. Guardian alert, calibration and exam screens in the iPhone and Android apps; push notifications.
+  - [ ] 5. Guardian alert screens in the iPhone and Android apps (built; iPhone uncompiled); calibration and exam screens. Push notifications: not doing (no Apple push key or Firebase project); guardians see alerts while the app is open.
   - [ ] 6. Turn answered alerts into training labels (raw windows in the alert's time range).
   - [ ] 7. Tune episode thresholds on answered alerts; test the personal filter with held-out sessions.
   - [ ] Acceptance: in the Laptop C alert rehearsal (C6), 20 s of brushing never alerts and 40 s of imitated tremor alerts within a minute, 5 runs out of 5.

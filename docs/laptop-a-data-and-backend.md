@@ -361,6 +361,45 @@ With the iPhone pointed at the laptop (A10) and **Start live** on the watch:
 
 Do the brushing moment at least 10 times. If it fails more than once, demo with the rules (start the backend without `KINEON_MODEL`) and use the backup video.
 
+### A31. Build and test the guardian alerts on the iPhone (with the teammate's Mac)
+
+The iPhone app has new screens: a **Tremor alerts** card on the Guardian home and a **Guardian alerts** section in the patient's Account tab. They were written on Windows and have **never been compiled**. This step needs the Mac and Xcode 26 or later, so do it with the teammate who has the Mac. It does not depend on the recordings or the model, so it can happen any time after the sign-in pull request (#24) is merged.
+
+**On the Mac** (Terminal, from the `Kineon` folder):
+
+1. Get the latest code: `git checkout main && git pull`.
+2. Add the new Swift files to the Xcode project:
+
+   ```bash
+   cd ios
+   xcodegen
+   ```
+3. Put back the shared schemes, which xcodegen deletes:
+
+   ```bash
+   git checkout -- TremorTrack.xcodeproj/xcshareddata
+   ```
+4. Run the shared package tests, including the contract check for the new models:
+
+   ```bash
+   cd TremorKit && swift test && cd ..
+   ```
+
+   Every test should pass. If `modelKeysMatchContract` fails, a model's keys differ from `contracts/openapi.json`. Say which model in the team chat.
+5. Open `TremorTrack.xcodeproj`, pick the **TremorTrack** scheme and your iPhone, and build (⌘B). Fix any compile errors in `ServerSession.swift` and `ServerViews.swift`, then commit and push the fixes on a branch and open a pull request.
+6. Install the app on the iPhone (⌘R). The watch app comes with it.
+
+**Test the whole flow.** Use the laptop backend, started as in A9 or A27, with the iPhone pointed at it (A10).
+
+7. **Patient creates a code:** sign in to the app as the Patient. Go to **Account → Guardian alerts → Create account**. The patient ID is filled in from Setup. Tap **Create invite code** and write the 8-character code down.
+8. **Guardian links:** on the same iPhone, tap **Switch to Guardian**, or use a second phone. On the Guardian home, find **Tremor alerts** and create a guardian account. Enter the code and tap **Link patient**. Allow notifications when asked. The card should say **Nothing sustained right now**.
+9. **Alert appears:** keep the Guardian home open. Wear the watch, start live recording, and imitate a steady tremor for about 2 minutes. An alert needs 3 tremor readings within 2 minutes, above the person's own level. Within about 30 s, the card should show an open alert and the phone should show a **Kineon alert** notification.
+10. **Guardian answers:** tap **I called them. Answer**. Pick **False positive**, choose a cause and add a note, then send. The alert moves to **Recently answered**. Check that the doctor sees it: open the dashboard's Alert log for that patient.
+
+There is no server push. The team decided not to set up an Apple push key or Firebase, so alerts only appear while the guardian's app is open on the Guardian home. Keep it open during the demo.
+
+Write the result in the team chat: which steps passed, and any that failed with a screenshot.
+
 ## Quick reference
 
 | Task | Command (Git Bash, from `Kineon/backend`) |
