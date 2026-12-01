@@ -130,6 +130,68 @@ Use creates labelled data that a copier cannot download; each turn of the loop a
 - The model architecture: XGBoost and ssl-wearables are public. Only our data and test results are ours.
 - Hindi and Kannada text: machine-written today, and easy to copy.
 
+## Our moat at the hackathon
+
+At the hackathon Kineon has no data moat yet: XGBoost is open source and the UK Biobank model belongs to Oxford. What it does have is a working system whose safety and trust choices run through every layer, plus a data engine designed to build the real moat. Pitch it as "today: head start and trust by design; tomorrow: data".
+
+| Advantage now | Why it is hard to match quickly | Status |
+| --- | --- | --- |
+| Runs end to end on real hardware: Apple Watch → iPhone → backend → doctor dashboard → signed report | Most hackathon entries show a mock-up; ours scored real watch windows on 1 Dec 2026 | Built |
+| Refusal built into every layer: scorer, API contract, iPhone, Watch and Android all show "Not enough data", never zero | Bolting this onto a product that already shows numbers means changing every screen and the API | Built |
+| Trust chain: consent, audit log, two-sided live link, signed and verifiable reports | Each piece is simple; together they took the whole backend design | Built (demo-grade auth) |
+| No Apple entitlement needed, and an Android app from the same contract | Products built on Apple's API cannot move to Android | Partial |
+| Data engine designed in: raw capture, doctor review queue, dose log, consent records | This is how the future data moat gets built; competitors would start from zero | Partial: review queue and dose log built; raw capture and training consent not yet |
+| Head-to-head model test on our own watch recordings | Shows judges we choose models by evidence, not hype | Planned |
+
+**Be honest on stage about the model.** Say "we use XGBoost on features we designed", or "we compared against Oxford's pretrained wrist model as a research baseline". Do not call either one proprietary. If the Oxford model is shown at all, present it as a research comparison, because its licence is academic-only.
+
+## Does the model learn on its own?
+
+No. An XGBoost model is trained once, saved, and then only used: making a prediction never changes it. It gets better only when we deliberately retrain it on newly labelled data, test the new version against the old one, and ship it if it wins.
+
+**Why not let it learn from every reading automatically?**
+
+- **Readings have no labels.** The model does not know whether a window was really tremor, so learning from its own guesses would reinforce its mistakes.
+- **One patient could skew it.** A loose watch or an unusual habit could quietly make it worse for everyone.
+- **No one could check it.** A model that changes every day cannot be tested, and a doctor could not tell which version produced a report.
+- **Regulators expect control.** The US FDA's December 2024 guidance on Predetermined Change Control Plans lets a cleared AI device change only through modifications, methods and tests described in advance ([Federal Register, 4 Dec 2024](https://www.govinfo.gov/content/pkg/FR-2024-12-04/html/2024-28361.htm)). India's rules for this are not covered here.
+
+**How it improves instead: a controlled retraining cycle**
+
+1. Collect raw windows from consenting users.
+2. Label them: doctor reviews, patient tags on the watch, and the least-sure windows first.
+3. Retrain on all labelled data. XGBoost can also continue training from a saved model ([XGBoost docs](https://xgboost.readthedocs.io/en/stable/python/python_api.html)), but a full retrain is easier to test.
+4. Run the head-to-head test against the current model on held-out people.
+5. Ship only if it wins, with a version number stored on every score and printed on every report.
+
+**What does adapt automatically: the personal baseline.** Each patient's baseline is a rolling median of their own last 200 good readings (`twin/baseline.py`). It updates with every reading, but it is a statistic about that one patient, not a change to the shared model. Per-patient cutoffs would work the same way.
+
+**For the pitch:** "The model is locked and versioned. It improves through a tested retraining cycle, and every report says which version produced it." The version number on reports is not built yet.
+
+## Privacy and data rights
+
+India's Digital Personal Data Protection Rules were notified on 13 November 2025, and most duties start 18 months later, around May 2027. Kineon already has consent records, an audit log and hashed secrets. It still lacks a training-use consent, data deletion, encryption at rest and authenticated patient routes. Until those exist, use only team data, with written consent.
+
+| Rule | What it requires | Kineon today | Gap to close |
+| --- | --- | --- | --- |
+| DPDP notice and consent (Rule 3) | Itemised data and specific purposes; withdrawing consent must be as easy as giving it | Consent records gate exports and can be revoked (`/v1/patients/{pid}/consent`) | Add a separate purpose, "improve the tremor model", that patients can refuse without losing the app |
+| DPDP security (Rule 6) | Encryption, masking or tokenisation; access control; logging; logs kept at least 1 year | Audit log; link codes and device keys stored as SHA-256 hashes | Patient routes have no authentication, no HTTPS, and the SQLite file is not encrypted |
+| DPDP breach notice (Rule 7) | Tell the Data Protection Board and each affected person without delay; detailed report to the Board within 72 hours | No process | Write a one-page breach runbook |
+| DPDP erasure (Rule 8) | Erase when the purpose ends or consent is withdrawn; tell the person 48 hours before erasing | Revoking consent stops exports but keeps stored readings | Add a delete-my-data route, and drop withdrawn users from the next training set |
+| [Apple guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/) | Health and motion data may not be used for ads, marketing or data mining, except to improve health management or for health research with permission; no personal health data in iCloud; health research needs informed consent and approval from an independent ethics board | No ads, no iCloud storage of readings | If model training counts as research, it needs consent and an ethics approval before real patients take part |
+| Third parties in our data | Emergency contacts are other people's personal data | Contacts are sent to the backend with the shared medical record | Send only what the doctor needs, or record the patient's assurance that contacts agreed |
+
+The DPDP rows are from a law firm's summary of the Rules ([ILF, Nov 2025](https://www.ilflaw.com/publications/digital-personal-data-protection-rules-2025-notified/)); the Apple row is from the guideline text as read on 1 Dec 2026. Both need checking against the official text. This is not legal advice.
+
+**Privacy by design, for the pitch**
+
+- Pseudonymous participant codes; names kept in a separate list.
+- Training uses only consenting users' raw windows, and withdrawn users leave the next training set.
+- Doctors see a patient's data only after a two-sided, patient-approved link.
+- Every export is consented, audited and signed.
+
+**At the hackathon:** use only team members' own recordings, with written consent and participant codes. Keep recordings out of Git, and delete them after the event unless the team agrees to keep them.
+
 ## Presentation
 
 Lead with the refusal: "Every wrist tracker scores something. Kineon is the one that says when it doesn't know." Then prove it live, and back every claim with the status in the table above.
@@ -142,7 +204,7 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 4. The doctor: 14-day history against the patient's own baseline (the illustrative demo patient, labelled as such), then a signed PDF; a tampered copy fails verification.
 5. The model: "We tested three approaches head to head on our own watch recordings and shipped the one with the fewest false alarms." Show the real numbers.
 6. Reach: works on any Apple Watch without Apple's approval, and on Android phones, with reports in Hindi and Kannada.
-7. The moat: labelled data from Indian daily life that grows with every doctor review.
+7. The moat: today, a working system with refusal and trust built into every layer; next, consented, labelled data from Indian daily life that grows with every doctor review.
 
 **Do not say**
 
@@ -159,6 +221,9 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 | Why not just use Apple's Movement Disorder API? | It needs Apple's approval, is limited to diagnosed patients, runs only on Apple Watch, and its documented band is resting tremor at 3–7 Hz. Kineon reads the raw signal, covers 3–12 Hz, refuses when unsure, and runs on Android too. If Apple grants the entitlement, we can show both side by side. |
 | How accurate is it? | Give the head-to-head numbers on held-out people: false-tremor rate on brushing and writing, tremor recall, "Not sure" rate. Say plainly that the tremor was imitated by the team, not recorded from patients. |
 | What data did you train on? | Our own Apple Watch recordings, labelled by activity; public data if access was granted. Name each source. |
+| Your model is XGBoost; what is proprietary? | Not the algorithm. Today it is the working system and its refusal and trust design; next it is the consented, labelled data and the test results. |
+| Does the model learn from patients automatically? | No. It is locked and versioned, and improves only through a tested retraining cycle on consented, labelled data. The personal baseline adapts per patient; the shared model does not. |
+| How do you handle privacy? | Consent per purpose, including a separate opt-in for model training; pseudonymous codes; patient-approved doctor links; audited, signed exports. Be open that encryption at rest, patient authentication and deletion are still to build. |
 | Is this a medical device? | Not yet. It is a tracking tool for doctors; clearance (CDSCO in India) is a later step. |
 | What stops a big company copying you? | The features can be copied. The labelled Indian daily-life data, the validation and the clinic relationships cannot, and they grow with use. |
 | What if the watch is loose or the patient is walking? | The quality checks refuse the window and say why. |
@@ -188,7 +253,7 @@ The two risks that can sink the pitch are the brushing demo failing live and a m
 
 ## Sources
 
-Pages opened for this doc, 1 Dec 2026, except the last two, which come from search results only. Repository facts come from the Kineon code on `main` (commit `a1487db`).
+Pages opened for this doc, 1 Dec 2026, except the Levodopa Response Study and PADS links, which come from search results only. Repository facts come from the Kineon code on `main` (commit `a1487db`).
 
 - [Apple: CMMovementDisorderManager](https://developer.apple.com/documentation/coremotion/cmmovementdisordermanager)
 - [Apple: CMTremorResult](https://developer.apple.com/documentation/coremotion/cmtremorresult)
@@ -201,3 +266,7 @@ Pages opened for this doc, 1 Dec 2026, except the last two, which come from sear
 - [Yuan et al., Self-supervised learning for human activity recognition using 700,000 person-days of wearable data](https://arxiv.org/html/2206.02909v3)
 - [Michael J. Fox Foundation: Levodopa Response Study](https://www.michaeljfox.org/news/levodopa-response-study) · [dataset paper, Sci Data 2021](https://pmc.ncbi.nlm.nih.gov/articles/PMC7865022/)
 - [PADS v1.0.0, PhysioNet](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/)
+- [ILF: Digital Personal Data Protection Rules, 2025 notified](https://www.ilflaw.com/publications/digital-personal-data-protection-rules-2025-notified/) (law-firm summary; the official PIB page refused automated access)
+- [Apple App Review Guidelines, 5.1.3 Health and Health Research](https://developer.apple.com/app-store/review/guidelines/)
+- [FDA: Predetermined Change Control Plan guidance for AI-enabled devices, Federal Register, 4 Dec 2024](https://www.govinfo.gov/content/pkg/FR-2024-12-04/html/2024-28361.htm)
+- [XGBoost Python API (training continuation, `xgb_model`)](https://xgboost.readthedocs.io/en/stable/python/python_api.html)
