@@ -29,7 +29,7 @@ ios/                    70 files
 notebooks/              1 file
 readme-action/          3 files
 scripts/                14 files
-whackiest-commit/       29 files
+whackiest-commit/       54 files
 ```
 
 ## Features
@@ -52,21 +52,21 @@ _Needs the team's input: Supported OS versions, devices tested and known gaps._
 
 Environment variables read by the code:
 
+- `BASE_URL_ENV`
 - `CONTROL_DATABASE_PASSWORD_FILE`
 - `CONTROL_OIDC_ALGORITHM`
 - `CONTROL_OIDC_JWKS_FILE`
 - `CONTROL_OIDC_JWKS_URL`
 - `CONTROL_OIDC_ORG_CLAIM`
 - `CONTROL_OIDC_ROLE_CLAIM`
+- `EDITOR`
 - `ELEVENLABS_API_KEY`
 - `ELEVENLABS_MODEL`
 - `ELEVENLABS_VOICE_ID`
 - `GEMINI_API_KEY`
+- `GIT_INDEX_FILE`
 - `KINEON_CAPTURE_DIR`
 - `KINEON_CLINIC_KEY`
-- `KINEON_DB`
-- `KINEON_LIVE_PHONE_DEVICE_HASH`
-- `KINEON_LIVE_PHONE_GUARDIAN_ID`
 
 ## Quality and delivery
 
