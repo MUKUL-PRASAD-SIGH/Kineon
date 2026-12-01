@@ -14,6 +14,7 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Greeting(name: model.account?.firstName)
+                    if let e = model.emergency.open { PatientEmergencyBanner(emergency: e) }
                     if model.pendingUploads > 0 { QueueRow() }
                     TremorCard()
                     if !decisions.isEmpty { ModelCheckCard(rows: decisions, onPhone: model.onDeviceDemo) }
@@ -41,15 +42,15 @@ struct TodayView: View {
                 while !Task.isCancelled {
                     if model.onDeviceDemo {
                         let picked = ModelCheckCard.pick(model.phoneDecisions)
-                        let simRows = picked.filter { $0.patientId == WatchWire.simulatedPatientId }.count
-                        if simRows != decisions.filter({ $0.patientId == WatchWire.simulatedPatientId }).count {
+                        let simRows = picked.filter { WatchWire.isSimulated($0.patientId) }.count
+                        if simRows != decisions.filter({ WatchWire.isSimulated($0.patientId) }).count {
                             model.simLog("model card: \(picked.count) rows, \(simRows) simulated (held \(model.phoneDecisions.count))")
                         }
                         decisions = picked
                     } else if let api = model.api, let pid = model.patientId,
                               let r = try? await api.recentModelDecisions(patientId: pid, limit: 6) {
                         // The Simulate page's windows are scored under their own id; show them alongside, marked.
-                        let sim = (try? await api.recentModelDecisions(patientId: WatchWire.simulatedPatientId, limit: 6)) ?? []
+                        let sim = (try? await api.recentModelDecisions(patientId: WatchWire.simulatedPatientId(for: pid), limit: 6)) ?? []
                         decisions = ModelCheckCard.pick(r + sim)
                     }
                     try? await Task.sleep(for: .seconds(5))
@@ -123,9 +124,9 @@ private struct ModelCheckCard: View {
     static func pick(_ all: [ModelDecision], now: Date = .now) -> [ModelDecision] {
         var seen = Set<String>()
         let unique = all.sorted { $0.startedAt > $1.startedAt }.filter { seen.insert($0.id).inserted }
-        let sims = unique.filter { $0.patientId == WatchWire.simulatedPatientId && now.timeIntervalSince($0.startedAt) < 300 }
+        let sims = unique.filter { WatchWire.isSimulated($0.patientId) && now.timeIntervalSince($0.startedAt) < 300 }
             .prefix(3)
-        let real = unique.filter { $0.patientId != WatchWire.simulatedPatientId }.prefix(6 - sims.count)
+        let real = unique.filter { !WatchWire.isSimulated($0.patientId) }.prefix(6 - sims.count)
         return (Array(sims) + real).sorted { $0.startedAt > $1.startedAt }
     }
 
@@ -153,7 +154,7 @@ private struct ModelCheckCard: View {
             if let p = d.probability {
                 Text(p, format: .number.precision(.fractionLength(3))).font(.subheadline.monospacedDigit())
             }
-            if d.patientId == WatchWire.simulatedPatientId {
+            if WatchWire.isSimulated(d.patientId) {
                 Text("Simulated").font(.caption2.bold()).foregroundStyle(.orange)
             }
             Spacer(minLength: 4)
@@ -194,6 +195,45 @@ private struct ModelLine: View {
                 .font(.caption).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// An open guardian emergency on the patient's own Summary: who was told, and a "False alarm" button.
+private struct PatientEmergencyBanner: View {
+    @Environment(AppModel.self) private var model
+    let emergency: Emergency
+    @State private var asking = false
+    @State private var failed = false
+
+    private static let reasons = ["Brushing teeth", "Writing or typing", "Exercising", "Cooking or eating", "Shivering or cold",
+                                  "Testing the app"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label((emergency.simulated ? "SIMULATED · " : "") + "Your guardian has been alerted", systemImage: "exclamationmark.triangle.fill")
+                .font(.headline).foregroundStyle(.white)
+            Text("Tremor-like movement since \(GuardianText.time(emergency.startedAt)) (\(GuardianText.measures(emergency))). "
+                 + (model.emergency.shareLocation ? "Your location is shared with them until this ends." : "Your location is not shared."))
+                .font(.subheadline).foregroundStyle(.white.opacity(0.9))
+            Button { asking = true } label: {
+                Text("It's a false alarm").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.red)
+            if failed { Text("Could not reach the server. Try again.").font(.footnote).foregroundStyle(.white) }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.gradient, in: .rect(cornerRadius: 22, style: .continuous))
+        .confirmationDialog("What were you doing?", isPresented: $asking, titleVisibility: .visible) {
+            ForEach(Self.reasons, id: \.self) { r in Button(r) { send(r) } }
+            Button("Just tell them it's fine") { send(nil) }
+        } message: {
+            Text("Your guardian sees \"All clear\" and your answer.")
+        }
+    }
+
+    private func send(_ reason: String?) {
+        Task { failed = !(await model.emergency.falseAlarm(reason: reason, session: model.serverSession, api: model.serverAPI)) }
     }
 }
 

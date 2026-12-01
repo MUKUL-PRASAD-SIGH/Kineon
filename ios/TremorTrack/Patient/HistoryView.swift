@@ -36,7 +36,7 @@ struct HistoryView: View {
                     // The patient's own daily trends, from history on this phone (Android HistoryScreen does the same).
                     PhoneTrendsCard(days: LivePhoneDay.summarize(model.timeline?.points ?? [])) {
                         guard let pid = model.patientId, model.serverSession.signedIn else { return [] }
-                        return await model.serverSession.illustrativeLiveTrends(pid, api: model.api)
+                        return await model.serverSession.illustrativeLiveTrends(pid, api: model.serverAPI)
                     }
 
                     sectionTitle("History")

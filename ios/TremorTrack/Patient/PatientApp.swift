@@ -14,6 +14,8 @@ struct PatientApp: View {
                 Tab("Account", systemImage: "person.crop.circle", value: 2) { AccountView() }
             }
             .tabBarMinimizeBehavior(.onScrollDown)
+            // Guardian emergencies: checks every 10 s while open; shares location only if the patient turned it on.
+            .task { await model.emergency.run(session: model.serverSession) { model.serverAPI } }
         } else {
             OnboardingView()
         }

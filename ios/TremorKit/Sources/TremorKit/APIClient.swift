@@ -210,6 +210,51 @@ public struct APIClient: Sendable {
         return try JSONDecoder.tremor.decode(TremorAlert.self, from: data)
     }
 
+    // Guardian live view and emergencies (Guardian.swift, docs/guardian-app.md)
+
+    /// Is a Kineon server answering at this address? (GET /v2/model, which needs no sign-in.)
+    public func checkReachable() async throws {
+        _ = try await perform(request("GET", "v2/model"))
+    }
+
+    /// The guardian app's one poll: newest watch reading, the model's answer, quiet / watching / emergency.
+    public func guardianLive(token: String, patientId: String) async throws -> GuardianLive {
+        let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/live"), token))
+        return try JSONDecoder.tremor.decode(GuardianLive.self, from: data)
+    }
+
+    /// The patient's watch windows of the last `hours` (at most 24), oldest first. Never simulated ones.
+    public func readings(token: String, patientId: String, hours: Double = 6) async throws -> [TimelinePoint] {
+        var req = request("GET", "v2/patients/\(patientId.pathEscaped)/readings")
+        req.url = req.url?.appending(queryItems: [URLQueryItem(name: "hours", value: String(hours))])
+        let (data, _) = try await perform(bearer(req, token))
+        return try JSONDecoder.tremor.decode([TimelinePoint].self, from: data)
+    }
+
+    public func emergencies(token: String, patientId: String) async throws -> [Emergency] {
+        let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/emergencies"), token))
+        return try JSONDecoder.tremor.decode([Emergency].self, from: data)
+    }
+
+    /// The patient's phone, while they share it. Guardians see it only during an open emergency.
+    public func shareLocation(token: String, patientId: String, _ location: PatientLocation) async throws {
+        _ = try await perform(bearer(withBody(request("POST", "v2/patients/\(patientId.pathEscaped)/location"), location), token))
+    }
+
+    /// The patient: it was not tremor. Their guardians see "All clear" straight away.
+    public func falseAlarm(token: String, emergencyId: String, reason: String?) async throws -> Emergency {
+        let (data, _) = try await perform(bearer(withBody(request("POST", "v2/emergencies/\(emergencyId.pathEscaped)/false-alarm"),
+                                                          FalseAlarm(reason: reason)), token))
+        return try JSONDecoder.tremor.decode(Emergency.self, from: data)
+    }
+
+    /// A guardian's answer after checking on the patient.
+    public func answerEmergency(token: String, emergencyId: String, _ answer: EmergencyAnswer) async throws -> Emergency {
+        let (data, _) = try await perform(bearer(withBody(request("POST", "v2/emergencies/\(emergencyId.pathEscaped)/answer"),
+                                                          answer), token))
+        return try JSONDecoder.tremor.decode(Emergency.self, from: data)
+    }
+
     /// Register this iPhone for alert pushes (an APNs device token, hex). Needs the paid Apple Developer Program.
     public func registerPushToken(token: String, deviceToken: String) async throws {
         _ = try await perform(bearer(withBody(request("POST", "v2/auth/me/push-tokens"),

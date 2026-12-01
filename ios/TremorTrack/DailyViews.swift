@@ -72,8 +72,8 @@ struct DailySummarySection: View {
             }
         }
         .task(id: "\(session.token ?? "")|\(session.patientId ?? "")|\(session.account?.id ?? "")") {
-            await session.loadAccount(api: model.api)
-            await session.loadDaily(api: model.api)
+            await session.loadAccount(api: model.serverAPI)
+            await session.loadDaily(api: model.serverAPI)
         }
     }
 }

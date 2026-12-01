@@ -24,6 +24,12 @@ public enum WatchWire {
     public static let simulatedScore = "simulatedScore"
     /// Simulated windows carry this patient ID. The backend scores it and keeps nothing (`SIMULATED_PREFIX`).
     public static let simulatedPatientId = "simulated-tremor"
+    /// What the phone posts a simulated window as, so the backend opens a SIMULATED emergency for this patient's
+    /// guardians (and still keeps no scores). Without a patient ID it stays the anonymous "simulated-tremor".
+    public static func simulatedPatientId(for patientId: String?) -> String {
+        patientId.map { "simulated-" + $0 } ?? simulatedPatientId
+    }
+    public static func isSimulated(_ patientId: String) -> Bool { patientId.hasPrefix("simulated-") }
 
     public static func encode<T: Encodable>(_ value: T) -> Data? { try? JSONEncoder.tremor.encode(value) }
 

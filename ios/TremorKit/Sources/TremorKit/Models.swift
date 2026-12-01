@@ -365,4 +365,5 @@ public var contractModels: [any ContractModel.Type] { [
     DaySummary.self, DailySummary.self,
     ClinicalCaseSource.self, ClinicalCase.self, ClinicalReplay.self,
     DoctorInviteRequest.self, DoctorInvite.self, DoctorShare.self,
+    PatientLocation.self, Emergency.self, FalseAlarm.self, EmergencyAnswer.self, GuardianLive.self,
 ] }

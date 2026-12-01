@@ -60,7 +60,7 @@ final class AppModel {
     private(set) var latestDecision: ModelDecision?
 
     private func noteDecision(_ d: ModelDecision) {
-        guard d.patientId != WatchWire.simulatedPatientId, d.startedAt >= latestDecision?.startedAt ?? .distantPast else { return }
+        guard !WatchWire.isSimulated(d.patientId), d.startedAt >= latestDecision?.startedAt ?? .distantPast else { return }
         latestDecision = d
     }
     /// The latest Simulate-page result and when it arrived. The Tremor card shows it, marked, for 2 minutes; it is
@@ -101,6 +101,10 @@ final class AppModel {
 
     /// Sign-in to the Kineon server for guardian invites and tremor alerts (ServerSession.swift).
     let serverSession = ServerSession()
+    /// Guardian emergencies on the patient's side: location sharing and "false alarm" (PatientEmergency.swift).
+    let emergency = PatientEmergency()
+    /// The server for sign-in, guardians and emergencies. Unlike `api`, it stays set while scoring on this iPhone.
+    var serverAPI: APIClient? { server.map { APIClient(baseURL: $0) } }
 
     /// The original medical details remain on this iPhone.
     private(set) var medical = MedicalInfo()
@@ -522,7 +526,10 @@ final class AppModel {
         if onDeviceDemo {
             r = (try? await scoreHere(w)) ?? ScoreResult(status: .insufficientData, reason: "scorer_unavailable")
         } else if let server {
-            do { r = try await APIClient(baseURL: server).postWindow(w) }
+            // Posted under this patient, so the backend opens a SIMULATED emergency for their guardians.
+            var mine = w
+            mine.patientId = WatchWire.simulatedPatientId(for: patientId)
+            do { r = try await APIClient(baseURL: server).postWindow(mine) }
             catch { r = ScoreResult(status: .insufficientData, reason: "server_unreachable") }
         } else {
             r = ScoreResult(status: .insufficientData, reason: "server_unreachable")
