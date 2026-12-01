@@ -169,6 +169,26 @@ public struct APIClient: Sendable {
         return try JSONDecoder.tremor.decode(MonitorStatus.self, from: data)
     }
 
+    /// The latest scored live phone window for the linked patient, or nil (the server answers JSON null) when none yet.
+    /// 403 means live phone sharing is not enabled for this pairing.
+    public func latestLivePhoneReading(token: String, patientId: String) async throws -> LivePhoneReading? {
+        let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/live-phone-reading"), token))
+        return try JSONDecoder.tremor.decode(LivePhoneReading?.self, from: data)
+    }
+
+    /// Daily phone score summaries: four calendar months, or (illustrative) synthetic preview days.
+    public func livePhoneTrends(token: String, patientId: String, illustrative: Bool = false) async throws -> [LivePhoneDay] {
+        let path = illustrative ? "v2/patients/\(patientId.pathEscaped)/illustrative-live-phone-trends"
+            : "v2/patients/\(patientId.pathEscaped)/live-phone-trends"
+        var req = bearer(request("GET", path), token)
+        if !illustrative, var c = URLComponents(url: req.url!, resolvingAgainstBaseURL: false) {
+            c.queryItems = [URLQueryItem(name: "months", value: "true")]
+            req.url = c.url
+        }
+        let (data, _) = try await perform(req)
+        return try JSONDecoder.tremor.decode([LivePhoneDay].self, from: data)
+    }
+
     public func answerAlert(token: String, alertId: String, _ v: AlertVerdict) async throws -> TremorAlert {
         let (data, _) = try await perform(bearer(withBody(request("POST", "v2/alerts/\(alertId.pathEscaped)/verdict"), v), token))
         return try JSONDecoder.tremor.decode(TremorAlert.self, from: data)

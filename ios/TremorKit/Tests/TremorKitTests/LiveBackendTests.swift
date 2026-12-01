@@ -73,3 +73,43 @@ struct LiveBackendTests {
         await #expect(throws: APIError.notFound) { try await api.timeline(patientId: "nobody-\(UUID())") }
     }
 }
+
+// Guardian live phone readings against a running backend with one pairing enabled. Skipped unless these are set
+// (the backend needs KINEON_LIVE_PHONE_PATIENT_ID / _GUARDIAN_ID / _DEVICE_HASH for the same pair and device key):
+//   TREMORKIT_LIVE_URL, TREMORKIT_LIVE_PHONE_PID, TREMORKIT_LIVE_PHONE_DEVICE_KEY, TREMORKIT_LIVE_GUARDIAN_TOKEN
+private let livePhone: (pid: String, key: String, token: String)? = {
+    let e = ProcessInfo.processInfo.environment
+    guard let p = e["TREMORKIT_LIVE_PHONE_PID"], let k = e["TREMORKIT_LIVE_PHONE_DEVICE_KEY"],
+          let t = e["TREMORKIT_LIVE_GUARDIAN_TOKEN"] else { return nil }
+    return (p, k, t)
+}()
+
+@Suite(.enabled(if: liveURL != nil && livePhone != nil, "set the TREMORKIT_LIVE_PHONE_* variables"), .serialized)
+struct LivePhoneBackendTests {
+    @Test func guardianSeesTheNewestPhoneWindowAndTrends() async throws {
+        let lp = livePhone!
+        let phone = APIClient(baseURL: liveURL!, patientDeviceKey: lp.key)
+        var w = SyntheticSignal.window(patientId: lp.pid, tremorHz: 5, tremorAmp: 0.1)
+        w.source = .phone
+        w.startedAt = Date()
+        let posted = try await phone.postWindow(w)
+        let guardian = APIClient(baseURL: liveURL!)
+        let r = try #require(try await guardian.latestLivePhoneReading(token: lp.token, patientId: lp.pid))
+        #expect(abs(r.at.timeIntervalSince(w.startedAt)) < 0.01)
+        #expect(r.result.status == posted.status && r.result.tremorScore == posted.tremorScore)
+        #expect(r.sampleCount == w.accel.count && r.sampleRateHz == w.sampleRateHz)
+
+        let days = try await guardian.livePhoneTrends(token: lp.token, patientId: lp.pid)
+        let today = try #require(days.last)
+        #expect(today.windows >= 1 && today.day == LivePhoneDay.summarize([TimelinePoint(at: w.startedAt, result: posted)])[0].day)
+        let preview = try await guardian.livePhoneTrends(token: lp.token, patientId: lp.pid, illustrative: true)
+        #expect(preview.count > 90)  // four calendar months of synthetic days
+    }
+
+    @Test func anotherPatientIsForbidden() async throws {
+        let lp = livePhone!
+        await #expect(throws: APIError.self) {
+            try await APIClient(baseURL: liveURL!).latestLivePhoneReading(token: lp.token, patientId: lp.pid + "-other")
+        }
+    }
+}
