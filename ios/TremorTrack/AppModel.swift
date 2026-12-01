@@ -49,6 +49,9 @@ final class AppModel {
     var patientId: String? { patientProblem == nil ? SetupInput.patientId(patientIdText) : nil }
     var api: APIClient? { server.map { APIClient(baseURL: $0, patientDeviceKey: patientDeviceKey) } }
 
+    /// Sign-in to the Kineon server for guardian invites and tremor alerts (ServerSession.swift).
+    let serverSession = ServerSession()
+
     /// The original medical details remain on this iPhone.
     private(set) var medical = MedicalInfo()
     /// Accounts saved on this iPhone (Keychain). See LocalAccounts.

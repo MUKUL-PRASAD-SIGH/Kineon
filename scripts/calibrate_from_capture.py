@@ -6,7 +6,9 @@ does) and posts their everyday activities to POST /v2/patients/{patient_id}/cali
 
 Run from backend/:
   PYTHONPATH=. uv run python ../scripts/calibrate_from_capture.py data/capture --participant p01 \
-      --patient-id <app patient id> --server http://localhost:8000
+      --patient-id <app patient id> --token <patient sign-in token> --server http://localhost:8000
+
+Calibration needs the patient's (or a linked guardian's) sign-in token: POST /v2/auth/login returns it.
 
 Never filed: rest (for someone with rest tremor, their "normal rest" is the tremor), the two tremor labels,
 "none" and "unsure". Record the activities under normal conditions, with someone watching.
@@ -77,6 +79,7 @@ def main() -> None:
     ap.add_argument("--participant", required=True)
     ap.add_argument("--patient-id", required=True)
     ap.add_argument("--server", default="http://localhost:8000")
+    ap.add_argument("--token", required=True, help="sign-in token of the patient or a linked guardian")
     args = ap.parse_args()
     chosen = select(args.capture_dir, args.participant)
     if not chosen:
@@ -88,7 +91,8 @@ def main() -> None:
             "patient_id": args.patient_id, "started_at": w["started_at"], "sample_rate_hz": w["sample_rate_hz"],
             "accel": w["accel"], "gyro": w.get("gyro"), "source": "watch"}}
         req = urllib.request.Request(f"{args.server}/v2/patients/{args.patient_id}/calibration",
-                                     json.dumps(body).encode(), {"Content-Type": "application/json"})
+                                     json.dumps(body).encode(), {"Content-Type": "application/json",
+                                                                 "Authorization": f"Bearer {args.token}"})
         try:
             status = json.loads(urllib.request.urlopen(req).read())
             sent += 1

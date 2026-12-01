@@ -68,12 +68,36 @@ export const capture = {
   get: (patientId: string) => call('GET', '/v2/capture/label?patient_id=' + enc(patientId)).then(json<CaptureState>),
 }
 
-/** The guardian's view: sustained-tremor alerts to confirm or mark as false positives. Demo-grade: no sign-in. */
+export type Account = S['Account']
+export type AuthSession = S['AuthSession']
+export type GuardianInvite = S['GuardianInvite']
+export type GuardianInfo = S['GuardianInfo']
+
+/** Patient and guardian sign-in (backend /v2/auth). The token lives for the browser tab only. */
+export const auth = {
+  register: (body: { email: string; password: string; role: 'patient' | 'guardian'; patient_id?: string }) =>
+    call('POST', '/v2/auth/register', { body }).then(json<AuthSession>),
+  login: (email: string, password: string) =>
+    call('POST', '/v2/auth/login', { body: { email, password } }).then(json<AuthSession>),
+  me: (token: string) => call('GET', '/v2/auth/me', { token }).then(json<Account>),
+  logout: (token: string) => call('POST', '/v2/auth/logout', { token }).then(check),
+  invite: (token: string, patientId: string) =>
+    call('POST', `/v2/patients/${enc(patientId)}/guardian-invites`, { token }).then(json<GuardianInvite>),
+  guardians: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/guardians`, { token }).then(json<GuardianInfo[]>),
+  removeGuardian: (token: string, patientId: string, guardianId: string) =>
+    call('DELETE', `/v2/patients/${enc(patientId)}/guardians/${enc(guardianId)}`, { token }).then(check),
+  link: (token: string, code: string) => call('POST', '/v2/guardian/links', { token, body: { code } }).then(json<Account>),
+}
+
+/** The guardian's view: sustained-tremor alerts to confirm or mark as false positives. Needs a guardian sign-in. */
 export const guardian = {
-  alerts: (patientId: string) => call('GET', `/v2/patients/${enc(patientId)}/alerts`).then(json<Alert[]>),
-  status: (patientId: string) => call('GET', `/v2/patients/${enc(patientId)}/status`).then(json<MonitorStatus>),
-  verdict: (alertId: string, body: AlertVerdict) =>
-    call('POST', `/v2/alerts/${enc(alertId)}/verdict`, { body }).then(json<Alert>),
+  alerts: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/alerts`, { token }).then(json<Alert[]>),
+  status: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/status`, { token }).then(json<MonitorStatus>),
+  verdict: (token: string, alertId: string, body: AlertVerdict) =>
+    call('POST', `/v2/alerts/${enc(alertId)}/verdict`, { token, body }).then(json<Alert>),
 }
 
 export function doctorApi(patientId: string, clinicKey: string | null) {

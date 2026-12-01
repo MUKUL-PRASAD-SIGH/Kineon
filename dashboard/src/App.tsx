@@ -2,6 +2,7 @@ import { useState } from 'react'
 import Connect from './Connect'
 import Guardian from './Guardian'
 import Labeller from './Labeller'
+import PatientAccount from './PatientAccount'
 import PatientView from './PatientView'
 import type { Session } from './api'
 
@@ -27,6 +28,7 @@ export default function App() {
   const path = window.location.pathname.replace(/\/$/, '')
   if (path === '/capture') return <Labeller />
   if (path === '/guardian') return <Guardian />
+  if (path === '/account') return <PatientAccount />
   return <Doctor />
 }
 

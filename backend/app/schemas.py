@@ -353,3 +353,59 @@ class ExamProfile(BaseModel):
     entrains_to_tapping: bool | None = None
     observations: list[str]  # plain-language findings for the clinician
     disclaimer: str
+
+
+# Sign-in for patients and guardians (v2, app/auth.py)
+Role = Literal["patient", "guardian"]
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=8, max_length=200)
+    role: Role
+    patient_id: str | None = Field(default=None, min_length=1, max_length=80)  # required for a patient account
+
+    @model_validator(mode="after")
+    def _patient_id_matches_role(self):
+        if (self.role == "patient") != (self.patient_id is not None):
+            raise ValueError("a patient account needs its patient_id; a guardian account has none")
+        return self
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class Account(BaseModel):
+    id: str
+    email: str
+    role: Role
+    patient_id: str | None = None  # for a patient
+    patients: list[str] = []  # for a guardian: the patients they are linked to
+
+
+class AuthSession(BaseModel):
+    token: str  # bearer token, shown once
+    expires_at: datetime
+    account: Account
+
+
+class GuardianInvite(BaseModel):
+    code: str  # 8 characters, single use, give it to the guardian
+    expires_at: datetime
+
+
+class GuardianLinkRequest(BaseModel):
+    code: str = Field(min_length=8, max_length=12)
+
+
+class GuardianInfo(BaseModel):
+    id: str
+    email: str
+    linked_at: datetime
+
+
+class PushTokenRequest(BaseModel):
+    platform: Literal["apns", "fcm"]
+    token: str = Field(min_length=10, max_length=4096)

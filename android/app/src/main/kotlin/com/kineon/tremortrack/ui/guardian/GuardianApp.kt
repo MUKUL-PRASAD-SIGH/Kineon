@@ -124,6 +124,7 @@ private fun GuardianHome(model: AppModel) {
                     }
                 }
             }
+            GuardianAlertsCard(model)
             if (linked == null) AddPatientCard(model) else ReadingsCard(model, linked)
             KCard {
                 CardHeader("Account", Icons.Filled.Shield, Kc.Indigo)

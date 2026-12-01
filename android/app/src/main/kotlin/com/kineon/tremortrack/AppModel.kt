@@ -95,6 +95,9 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     val patientId: String? get() = if (patientProblem == null) SetupInput.patientId(patientIdText) else null
     val api: ApiClient? get() = server?.let { runCatching { ApiClient(it, patientDeviceKey) }.getOrNull() }
 
+    /** Sign-in to the Kineon server for guardian invites and tremor alerts (ServerSession.kt). */
+    val serverSession = ServerSession(app, prefs) { api }
+
     // Live state
 
     var latest by mutableStateOf<ScoreResult?>(null); private set

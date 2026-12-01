@@ -20,6 +20,23 @@ def _point(seconds: float, score: float | None, status: str = "ok") -> TimelineP
                          result=ScoreResult(status=status, tremor_score=score, dominant_hz=5.0 if score else None))
 
 
+def patient(pid):
+    """Register a patient account for pid and return its auth headers."""
+    r = client.post("/v2/auth/register", json={"email": f"{pid}@example.com", "password": "correct-horse",
+                                                "role": "patient", "patient_id": pid})
+    assert r.status_code == 201, r.text
+    return {"Authorization": f"Bearer {r.json()['token']}"}
+
+
+def guardian_of(pid, patient_headers):
+    r = client.post("/v2/auth/register", json={"email": f"g-{pid}@example.com", "password": "correct-horse",
+                                                "role": "guardian"})
+    g = {"Authorization": f"Bearer {r.json()['token']}"}
+    code = client.post(f"/v2/patients/{pid}/guardian-invites", headers=patient_headers).json()["code"]
+    assert client.post("/v2/guardian/links", json={"code": code}, headers=g).json()["patients"] == [pid]
+    return g
+
+
 def _body(pid, x, seconds, source="watch"):
     return {"patient_id": pid, "started_at": (T0 + timedelta(seconds=seconds)).isoformat(), "sample_rate_hz": FS,
             "accel": np.asarray(x).tolist(), "source": source}
@@ -61,22 +78,27 @@ def test_refused_windows_never_count():
 
 def test_sustained_tremor_opens_one_alert_that_a_guardian_resolves(monkeypatch):
     pid = "mon-alert"
+    g = guardian_of(pid, patient(pid))
     tremor = window(tremor_hz=5, tremor_amp=0.1, seed=3)
     for i in range(3):
         client.post("/v1/windows", json=_body(pid, tremor, i * 10))
-    status = client.get(f"/v2/patients/{pid}/status").json()
+    assert client.get(f"/v2/patients/{pid}/status").status_code == 401
+    status = client.get(f"/v2/patients/{pid}/status", headers=g).json()
     assert status["sustained"] and status["open_alerts"] == 1
     for i in range(3, 6):  # the same episode continues: no second alert
         client.post("/v1/windows", json=_body(pid, tremor, i * 10))
-    (alert,) = client.get(f"/v2/patients/{pid}/alerts").json()
+    (alert,) = client.get(f"/v2/patients/{pid}/alerts", headers=g).json()
     assert alert["status"] == "open" and alert["tremor_windows"] >= 3
 
     bad = {"verdict": "tremor_confirmed", "cause": "brushing"}
-    assert client.post(f"/v2/alerts/{alert['id']}/verdict", json=bad).status_code == 422
+    assert client.post(f"/v2/alerts/{alert['id']}/verdict", json=bad, headers=g).status_code == 422
     v = {"verdict": "false_positive", "cause": "brushing", "note": "She was brushing her teeth",
-         "medication_note": "Morning dose taken at 8", "reported_by": "guardian"}
-    done = client.post(f"/v2/alerts/{alert['id']}/verdict", json=v).json()
+         "medication_note": "Morning dose taken at 8", "reported_by": "patient"}
+    stranger = patient("mon-stranger")
+    assert client.post(f"/v2/alerts/{alert['id']}/verdict", json=v, headers=stranger).status_code == 403
+    done = client.post(f"/v2/alerts/{alert['id']}/verdict", json=v, headers=g).json()
     assert done["status"] == "false_positive" and done["cause"] == "brushing" and done["resolved_at"]
+    assert done["reported_by"] == "guardian"  # taken from the account, not from the request
 
     monkeypatch.setenv("KINEON_CLINIC_KEY", "clinic-secret")
     assert client.get(f"/v2/doctor/patients/{pid}/alerts").status_code == 401
@@ -86,22 +108,24 @@ def test_sustained_tremor_opens_one_alert_that_a_guardian_resolves(monkeypatch):
 
 def test_phone_tests_and_quiet_windows_do_not_alert():
     pid = "mon-quiet"
+    h = patient(pid)
     for i in range(4):
         client.post("/v1/windows", json=_body(pid, window(seed=i), i * 10))
         client.post("/v1/phone-test", json=_body(pid, window(tremor_hz=5, tremor_amp=0.1, seed=i), i * 10, "phone"))
-    assert client.get(f"/v2/patients/{pid}/alerts").json() == []
-    assert client.post("/v2/alerts/nope/verdict", json={"verdict": "unsure"}).status_code == 404
+    assert client.get(f"/v2/patients/{pid}/alerts", headers=h).json() == []
+    assert client.post("/v2/alerts/nope/verdict", json={"verdict": "unsure"}, headers=h).status_code == 404
 
 
 # --- personal movement baseline
 
 def test_own_brushing_profile_stops_brushing_being_scored_as_tremor():
     pid = "mon-personal"
+    h = patient(pid)
     brush = brushing(seed=1)
     assert score_window(brush, FS).status == "ok"  # the rules alone get this one wrong
     for s in range(100, 104):
         r = client.post(f"/v2/patients/{pid}/calibration",
-                        json={"activity": "brushing", "window": _body(pid, brushing(seed=s), 0)})
+                        json={"activity": "brushing", "window": _body(pid, brushing(seed=s), 0)}, headers=h)
         assert r.status_code == 200
     assert r.json()["ready"] == ["brushing"]
     result = client.post("/v1/windows", json=_body(pid, brush, 100)).json()
@@ -113,21 +137,25 @@ def test_own_brushing_profile_stops_brushing_being_scored_as_tremor():
 
 def test_a_steady_rhythm_is_never_explained_away_even_if_mis_calibrated():
     pid = "mon-miscal"
+    h = patient(pid)
     for s in range(4):  # someone wrongly records a tremor as "other"
         client.post(f"/v2/patients/{pid}/calibration",
-                    json={"activity": "other", "window": _body(pid, window(tremor_hz=5, tremor_amp=0.1, seed=s), 0)})
+                    json={"activity": "other", "window": _body(pid, window(tremor_hz=5, tremor_amp=0.1, seed=s), 0)},
+                    headers=h)
     r = client.post("/v1/windows", json=_body(pid, window(tremor_hz=5, tremor_amp=0.1, seed=9), 50)).json()
     assert r["status"] == "ok"
 
 
 def test_rest_cannot_be_calibrated_and_bad_windows_are_refused():
     pid = "mon-cal-rules"
-    rest = client.post(f"/v2/patients/{pid}/calibration", json={"activity": "rest", "window": _body(pid, window(), 0)})
+    h = patient(pid)
+    rest = client.post(f"/v2/patients/{pid}/calibration", json={"activity": "rest", "window": _body(pid, window(), 0)},
+                       headers=h)
     assert rest.status_code == 422
     flat = client.post(f"/v2/patients/{pid}/calibration",
-                       json={"activity": "writing", "window": _body(pid, np.zeros((500, 3)), 0)})
+                       json={"activity": "writing", "window": _body(pid, np.zeros((500, 3)), 0)}, headers=h)
     assert flat.status_code == 422 and "no_motion_signal" in flat.json()["detail"]
-    assert client.delete(f"/v2/patients/{pid}/calibration").json()["windows"] == {}
+    assert client.delete(f"/v2/patients/{pid}/calibration", headers=h).json()["windows"] == {}
 
 
 # --- guided exam
@@ -166,6 +194,8 @@ def test_exam_reports_frequency_shift_with_load_and_entrainment():
 
 def test_exam_api_and_quiet_hands():
     quiet = {"rest": [_body("exam-api", window(seed=1), 0)], "posture": [_body("exam-api", window(seed=2), 10)]}
-    r = client.post("/v2/patients/exam-api/exam", json={"windows": quiet}).json()
+    h = patient("exam-api")
+    assert client.post("/v2/patients/exam-api/exam", json={"windows": quiet}).status_code == 401
+    r = client.post("/v2/patients/exam-api/exam", json={"windows": quiet}, headers=h).json()
     assert r["activation"] == "none_detected"
-    assert client.post("/v2/patients/exam-api/exam", json={"windows": {}}).status_code == 422
+    assert client.post("/v2/patients/exam-api/exam", json={"windows": {}}, headers=h).status_code == 422

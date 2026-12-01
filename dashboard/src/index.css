@@ -353,3 +353,5 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
 .labeller-conditions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
 .labeller-conditions label { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; font-weight: 600; }
 .labeller-conditions select { font: inherit; padding: 6px 8px; border: 1px solid #ddd8e8; border-radius: 7px; background: #fcfbfe; }
+.invite-code { font-size: 1.8rem; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.guardian details summary { cursor: pointer; color: var(--muted); font-size: .9rem; margin-top: 6px; }

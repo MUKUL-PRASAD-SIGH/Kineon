@@ -2,13 +2,16 @@ import hashlib
 import hmac
 import os
 import secrets
+import threading
 from datetime import UTC, datetime, timedelta
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
 
+from app import auth as authz
 from app.calm import decide
 from app.capture import Capture
+from app.notify import Notifier
 from app.report.render import chart_png, csv_bytes, pdf_bytes
 from app.report.summary import DISCLAIMER, compute, summary_text
 from app.trust.signing import Signer
@@ -20,7 +23,9 @@ from app.sense.score import QUALITY_REASONS, score_window
 from app.store.db import Store
 from app.twin.baseline import compute_baseline
 from app.schemas import (
-    Alert, AlertVerdict, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision, CalmEvaluateRequest,
+    Account, Alert, AlertVerdict, AuthSession, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision,
+    CalmEvaluateRequest, GuardianInfo, GuardianInvite, GuardianLinkRequest, LoginRequest, PushTokenRequest,
+    RegisterRequest,
     CalmOutcome, CaptureLabel, CaptureState, DoseEvent, ExamProfile, ExamRequest, MonitorStatus,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
     LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, MedicalRecord, ModelInfo,
@@ -32,6 +37,7 @@ store = Store(os.environ.get("KINEON_DB", "kineon.sqlite3"))
 signer = Signer(os.environ.get("KINEON_SIGNING_KEY", "data/signing_key.pem"))
 capture = Capture(os.environ.get("KINEON_CAPTURE_DIR"))  # off unless set: raw labelled windows for training
 gate, gate_error = load_gate(os.environ.get("KINEON_MODEL"))  # off unless set: trained tremor model
+notifier = Notifier()  # pushes to guardians when APNs / FCM keys are set; otherwise logs
 
 
 def _known(pid: str) -> None:
@@ -68,8 +74,121 @@ def post_window(
 def _monitor(pid: str) -> None:
     """After each watch window: if the recent history adds up to a sustained episode, open or extend an alert."""
     episode, _, _ = history.find_episode(store.history(pid))
-    if episode is not None:
-        store.record_episode(pid, episode, history.ALERT_MERGE_S)
+    if episode is None:
+        return
+    alert, created = store.record_episode(pid, episode, history.ALERT_MERGE_S)
+    tokens = store.guardian_push_tokens(pid) if created else []
+    if tokens:  # in the background: a slow push service must not hold up the upload
+        threading.Thread(target=notifier.new_alert, args=(alert, tokens), daemon=True).start()
+
+
+# --- Sign-in (app/auth.py). Patients and linked guardians reach the /v2 patient routes; doctors use the clinic key.
+
+def signed_in(authorization: str | None = Header(None, max_length=512)) -> dict:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(status_code=401, detail="Sign in first")
+    account = store.session_account(authz.token_hash(authorization[7:].strip()))
+    if account is None:
+        raise HTTPException(status_code=401, detail="Your session has ended. Sign in again.")
+    return account
+
+
+def patient_or_guardian(pid: str, account: dict = Depends(signed_in)) -> dict:
+    linked = store.guardian_patients(account["id"]) if account["role"] == "guardian" else []
+    if not authz.may_access(account, pid, linked):
+        raise HTTPException(status_code=403, detail="You don't have access to this patient")
+    return account
+
+
+def patient_self(pid: str, account: dict = Depends(signed_in)) -> dict:
+    if account["role"] != "patient" or account["patient_id"] != pid:
+        raise HTTPException(status_code=403, detail="Only the patient can do this")
+    return account
+
+
+def _account(a: dict) -> Account:
+    patients = store.guardian_patients(a["id"]) if a["role"] == "guardian" else []
+    return Account(id=a["id"], email=a["email"], role=a["role"], patient_id=a["patient_id"], patients=patients)
+
+
+def _session(a: dict) -> AuthSession:
+    token, token_hash, expires = authz.new_session_token()
+    store.add_session(token_hash, a["id"], expires)
+    return AuthSession(token=token, expires_at=expires, account=_account(a))
+
+
+@app.post("/v2/auth/register", response_model=AuthSession, status_code=201)
+def register(r: RegisterRequest):
+    """Create a patient account (tied to the patient id the phone uploads with) or a guardian account."""
+    if r.patient_id and store.illustrative(r.patient_id):
+        raise HTTPException(status_code=403, detail="the illustrative patient cannot have an account")
+    a = store.add_account(r.email.strip().lower(), r.role, authz.hash_password(r.password), r.patient_id)
+    if a is None:
+        raise HTTPException(status_code=409, detail="An account with this email or patient ID already exists")
+    store.add_audit(r.patient_id or "-", f"account_created_{r.role}")
+    return _session(a)
+
+
+@app.post("/v2/auth/login", response_model=AuthSession)
+def login(r: LoginRequest):
+    a = store.account_by_email(r.email.strip().lower())
+    if a is None or not authz.check_password(r.password, a["password_hash"]):
+        raise HTTPException(status_code=401, detail="Wrong email or password")
+    return _session(a)
+
+
+@app.post("/v2/auth/logout", status_code=204)
+def logout(authorization: str = Header(max_length=512), _: dict = Depends(signed_in)):
+    store.end_session(authz.token_hash(authorization[7:].strip()))
+
+
+@app.get("/v2/auth/me", response_model=Account)
+def me(account: dict = Depends(signed_in)):
+    return _account(account)
+
+
+@app.post("/v2/auth/me/push-tokens", status_code=204)
+def add_push_token(t: PushTokenRequest, account: dict = Depends(signed_in)):
+    """Register this phone for alert notifications (APNs device token or FCM registration token)."""
+    store.add_push_token(account["id"], t.platform, t.token)
+
+
+@app.delete("/v2/auth/me/push-tokens", status_code=204)
+def remove_push_token(token: str = Query(min_length=10, max_length=4096), account: dict = Depends(signed_in)):
+    store.remove_push_token(account["id"], token)
+
+
+@app.post("/v2/patients/{pid}/guardian-invites", response_model=GuardianInvite, status_code=201)
+def invite_guardian(pid: str, _: dict = Depends(patient_self)):
+    """The patient creates a one-time code (24 h) and gives it to their guardian."""
+    code, code_hash, expires = authz.new_invite_code()
+    store.add_guardian_invite(code_hash, pid, expires)
+    store.add_audit(pid, "guardian_invite_created")
+    return GuardianInvite(code=code, expires_at=expires)
+
+
+@app.get("/v2/patients/{pid}/guardians", response_model=list[GuardianInfo])
+def list_guardians(pid: str, _: dict = Depends(patient_self)):
+    return [GuardianInfo(id=g["id"], email=g["email"], linked_at=g["created_at"]) for g in store.patient_guardians(pid)]
+
+
+@app.delete("/v2/patients/{pid}/guardians/{guardian_id}", status_code=204)
+def remove_guardian(pid: str, guardian_id: str, _: dict = Depends(patient_self)):
+    if not store.remove_guardian_link(guardian_id, pid):
+        raise HTTPException(status_code=404, detail="not a guardian of this patient")
+    store.add_audit(pid, "guardian_removed")
+
+
+@app.post("/v2/guardian/links", response_model=Account)
+def link_patient(r: GuardianLinkRequest, account: dict = Depends(signed_in)):
+    """A guardian enters the patient's invite code."""
+    if account["role"] != "guardian":
+        raise HTTPException(status_code=403, detail="Only a guardian account can be linked to a patient")
+    pid = store.use_guardian_invite(authz.token_hash(authz.normalise_code(r.code)), account["id"])
+    if pid is None:
+        raise HTTPException(status_code=400, detail="That code is wrong, already used, or older than 24 hours")
+    store.add_audit(pid, "guardian_linked")
+    return _account(account)
 
 
 def _score(w: MotionWindow):
@@ -101,7 +220,7 @@ def _calibration_status(pid: str) -> CalibrationStatus:
 
 
 @app.post("/v2/patients/{pid}/calibration", response_model=CalibrationStatus)
-def add_calibration(pid: str, c: CalibrationWindow):
+def add_calibration(pid: str, c: CalibrationWindow, _: dict = Depends(patient_or_guardian)):
     """Record one window of the patient's own everyday movement, done under normal conditions while observed."""
     if store.illustrative(pid):
         raise HTTPException(status_code=403, detail="the illustrative patient cannot be calibrated")
@@ -114,18 +233,18 @@ def add_calibration(pid: str, c: CalibrationWindow):
 
 
 @app.get("/v2/patients/{pid}/calibration", response_model=CalibrationStatus)
-def get_calibration(pid: str):
+def get_calibration(pid: str, _: dict = Depends(patient_or_guardian)):
     return _calibration_status(pid)
 
 
 @app.delete("/v2/patients/{pid}/calibration", response_model=CalibrationStatus)
-def clear_calibration(pid: str):
+def clear_calibration(pid: str, _: dict = Depends(patient_or_guardian)):
     store.clear_calibrations(pid)
     return _calibration_status(pid)
 
 
 @app.get("/v2/patients/{pid}/status", response_model=MonitorStatus)
-def monitor_status(pid: str):
+def monitor_status(pid: str, _: dict = Depends(patient_or_guardian)):
     """Is a sustained episode in progress? Judged on the recent history, against the person's own baseline."""
     episode, bar, base = history.find_episode(store.history(pid))
     return MonitorStatus(patient_id=pid, sustained=episode is not None, episode=episode, threshold=round(bar, 1),
@@ -134,23 +253,25 @@ def monitor_status(pid: str):
 
 
 @app.get("/v2/patients/{pid}/alerts", response_model=list[Alert])
-def patient_alerts(pid: str):
+def patient_alerts(pid: str, _: dict = Depends(patient_or_guardian)):
     """Alerts for the patient's guardian (or the patient) to confirm or mark as a false positive."""
     return store.alerts(pid)
 
 
 @app.post("/v2/alerts/{alert_id}/verdict", response_model=Alert)
-def alert_verdict(alert_id: str, v: AlertVerdict):
+def alert_verdict(alert_id: str, v: AlertVerdict, account: dict = Depends(signed_in)):
     """Guardian or patient answers an alert: real tremor, false positive (with its cause), or unsure, plus notes."""
-    a = store.resolve_alert(alert_id, v)
-    if a is None:
+    existing = store.alert(alert_id)
+    if existing is None:
         raise HTTPException(status_code=404, detail="unknown alert")
+    patient_or_guardian(existing.patient_id, account)
+    a = store.resolve_alert(alert_id, v.model_copy(update={"reported_by": account["role"]}))
     store.add_audit(a.patient_id, f"alert_{v.verdict}")
     return a
 
 
 @app.post("/v2/patients/{pid}/exam", response_model=ExamProfile)
-def tremor_exam(pid: str, req: ExamRequest):
+def tremor_exam(pid: str, req: ExamRequest, _: dict = Depends(patient_or_guardian)):
     """Guided exam: rest, posture, kinetic, loaded and tapping tasks measured with the watch. Observations, not a diagnosis."""
     if not any(req.windows.values()):
         raise HTTPException(status_code=422, detail="send windows for at least one exam task")

@@ -1,0 +1,176 @@
+// Sign-in, guardians and alerts (backend /v2: app/auth.py, app/sense/history.py). Twin of the Kotlin models in
+// android/core Models.kt. Every model lists its wire keys, checked against contracts/openapi.json by ContractTests.
+import Foundation
+
+public enum AccountRole: String, Codable, Sendable, CaseIterable { case patient, guardian }
+
+public struct RegisterRequest: ContractModel, Sendable {
+    public var email: String
+    public var password: String
+    public var role: AccountRole
+    public var patientId: String?
+
+    public init(email: String, password: String, role: AccountRole, patientId: String? = nil) {
+        self.email = email; self.password = password; self.role = role; self.patientId = patientId
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case email, password, role, patientId = "patient_id" }
+    public static let schemaName = "RegisterRequest"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct LoginRequest: ContractModel, Sendable {
+    public var email: String
+    public var password: String
+
+    public init(email: String, password: String) { self.email = email; self.password = password }
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case email, password }
+    public static let schemaName = "LoginRequest"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct ServerAccount: ContractModel, Equatable, Sendable {
+    public var id: String
+    public var email: String
+    public var role: AccountRole
+    public var patientId: String?
+    public var patients: [String]
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case id, email, role, patientId = "patient_id", patients }
+    public static let schemaName = "Account"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        email = try c.decode(String.self, forKey: .email)
+        role = try c.decode(AccountRole.self, forKey: .role)
+        patientId = try c.decodeIfPresent(String.self, forKey: .patientId)
+        patients = try c.decodeIfPresent([String].self, forKey: .patients) ?? []
+    }
+}
+
+public struct AuthSession: ContractModel, Sendable {
+    public var token: String
+    public var expiresAt: Date
+    public var account: ServerAccount
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case token, expiresAt = "expires_at", account }
+    public static let schemaName = "AuthSession"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct GuardianInvite: ContractModel, Equatable, Sendable {
+    public var code: String
+    public var expiresAt: Date
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case code, expiresAt = "expires_at" }
+    public static let schemaName = "GuardianInvite"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct GuardianLinkRequest: ContractModel, Sendable {
+    public var code: String
+    public init(code: String) { self.code = code }
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case code }
+    public static let schemaName = "GuardianLinkRequest"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct PushTokenRequest: ContractModel, Sendable {
+    public var platform: String  // "apns" on iPhone
+    public var token: String
+    public init(platform: String, token: String) { self.platform = platform; self.token = token }
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case platform, token }
+    public static let schemaName = "PushTokenRequest"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public enum AlertState: String, Codable, Sendable, CaseIterable {
+    case open
+    case tremorConfirmed = "tremor_confirmed"
+    case falsePositive = "false_positive"
+    case unsure
+}
+
+public struct TremorAlert: ContractModel, Identifiable, Equatable, Sendable {
+    public var id: String
+    public var patientId: String
+    public var startedAt: Date
+    public var endedAt: Date
+    public var tremorWindows: Int
+    public var meanScore: Double
+    public var threshold: Double
+    public var status: AlertState
+    public var cause: String?
+    public var note: String?
+    public var medicationNote: String?
+    public var reportedBy: AccountRole?
+    public var resolvedAt: Date?
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, patientId = "patient_id", startedAt = "started_at", endedAt = "ended_at"
+        case tremorWindows = "tremor_windows", meanScore = "mean_score", threshold, status, cause, note
+        case medicationNote = "medication_note", reportedBy = "reported_by", resolvedAt = "resolved_at"
+    }
+    public static let schemaName = "Alert"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+/// A guardian's or patient's answer to an alert. A cause is only sent for a false positive.
+public struct AlertVerdict: ContractModel, Sendable {
+    public var verdict: AlertState
+    public var cause: String?
+    public var note: String?
+    public var medicationNote: String?
+    public var reportedBy: AccountRole
+
+    public init(verdict: AlertState, cause: String? = nil, note: String? = nil, medicationNote: String? = nil,
+                reportedBy: AccountRole = .guardian) {
+        self.verdict = verdict; self.cause = verdict == .falsePositive ? cause : nil
+        self.note = note; self.medicationNote = medicationNote; self.reportedBy = reportedBy
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case verdict, cause, note, medicationNote = "medication_note", reportedBy = "reported_by"
+    }
+    public static let schemaName = "AlertVerdict"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct Episode: ContractModel, Equatable, Sendable {
+    public var startedAt: Date
+    public var endedAt: Date
+    public var windows: Int
+    public var tremorWindows: Int
+    public var meanScore: Double
+    public var threshold: Double
+    public var baselineScore: Double?
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case startedAt = "started_at", endedAt = "ended_at", windows, tremorWindows = "tremor_windows"
+        case meanScore = "mean_score", threshold, baselineScore = "baseline_score"
+    }
+    public static let schemaName = "Episode"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct MonitorStatus: ContractModel, Equatable, Sendable {
+    public var patientId: String
+    public var sustained: Bool
+    public var episode: Episode?
+    public var threshold: Double
+    public var baselineScore: Double?
+    public var calibratedActivities: [String]
+    public var openAlerts: Int
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case patientId = "patient_id", sustained, episode, threshold, baselineScore = "baseline_score"
+        case calibratedActivities = "calibrated_activities", openAlerts = "open_alerts"
+    }
+    public static let schemaName = "MonitorStatus"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}

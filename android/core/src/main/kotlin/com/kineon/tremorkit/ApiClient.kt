@@ -5,6 +5,7 @@ package com.kineon.tremorkit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -103,6 +104,52 @@ class ApiClient(
         val u = url("v1", "calm", "script").newBuilder().addQueryParameter("lang", lang.wire).build()
         return perform(Request.Builder().url(u).get().build())
     }
+
+    // Sign-in, guardians and alerts (/v2). `token` is the bearer token from register or login.
+
+    suspend fun register(r: RegisterRequest): AuthSession =
+        send("POST", url("v2", "auth", "register"), RegisterRequest.serializer(), r, AuthSession.serializer())
+
+    suspend fun login(email: String, password: String): AuthSession =
+        send("POST", url("v2", "auth", "login"), LoginRequest.serializer(), LoginRequest(email, password),
+            AuthSession.serializer())
+
+    suspend fun me(token: String): ServerAccount =
+        send<Unit, ServerAccount>("GET", url("v2", "auth", "me"), null, null, ServerAccount.serializer(), bearer(token))
+
+    suspend fun logout(token: String) {
+        send<Unit, Unit>("POST", url("v2", "auth", "logout"), null, null, null, bearer(token))
+    }
+
+    /** The patient creates a one-time code (24 h) for a guardian. */
+    suspend fun inviteGuardian(token: String, patientId: String): GuardianInvite =
+        send<Unit, GuardianInvite>("POST", url("v2", "patients", patientId, "guardian-invites"), null, null,
+            GuardianInvite.serializer(), bearer(token))
+
+    /** The guardian enters the patient's code. Returns the guardian's account with the linked patients. */
+    suspend fun linkPatient(token: String, code: String): ServerAccount =
+        send("POST", url("v2", "guardian", "links"), GuardianLinkRequest.serializer(), GuardianLinkRequest(code),
+            ServerAccount.serializer(), bearer(token))
+
+    suspend fun alerts(token: String, patientId: String): List<TremorAlert> =
+        send<Unit, List<TremorAlert>>("GET", url("v2", "patients", patientId, "alerts"), null, null,
+            ListSerializer(TremorAlert.serializer()), bearer(token))
+
+    suspend fun monitorStatus(token: String, patientId: String): MonitorStatus =
+        send<Unit, MonitorStatus>("GET", url("v2", "patients", patientId, "status"), null, null,
+            MonitorStatus.serializer(), bearer(token))
+
+    suspend fun answerAlert(token: String, alertId: String, v: AlertVerdict): TremorAlert =
+        send("POST", url("v2", "alerts", alertId, "verdict"), AlertVerdict.serializer(), v, TremorAlert.serializer(),
+            bearer(token))
+
+    /** Register this phone for alert pushes (an FCM registration token). */
+    suspend fun registerPushToken(token: String, fcmToken: String) {
+        send<PushTokenRequest, Unit>("POST", url("v2", "auth", "me", "push-tokens"), PushTokenRequest.serializer(),
+            PushTokenRequest("fcm", fcmToken), null, bearer(token))
+    }
+
+    private fun bearer(token: String) = listOf("Authorization" to "Bearer $token")
 
     // Plumbing
 
