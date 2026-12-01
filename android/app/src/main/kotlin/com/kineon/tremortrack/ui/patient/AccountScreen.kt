@@ -1,7 +1,8 @@
 // The Account tab: who is signed in, medical details, patient ID, server, live sharing with a doctor, uploads, log out.
 // Twin of AccountView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.MedicalServices
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.Tag
 import androidx.compose.material.icons.filled.Watch
 import androidx.compose.material3.AlertDialog
@@ -126,6 +128,19 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = secondaryText)
                 }
             }
+
+            Header("Guardian access")
+            Group {
+                Text("Patient code", style = MaterialTheme.typography.labelMedium, color = secondaryText)
+                Text(model.patientCode?.let { "${it.take(3)} ${it.drop(3)}" } ?: "–", fontSize = 34.sp, fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 4.sp)
+                HorizontalDivider()
+                TextButton({ model.switchRole("guardian") }) {
+                    Icon(Icons.Filled.Shield, null); Spacer(Modifier.width(8.dp))
+                    Text(if (model.guardianAccount != null) "Switch to Guardian" else "Sign in as a Guardian")
+                }
+            }
+            Footer("Give this code to your guardian. In their Guardian home they enter it to add you. Switching keeps you signed in here.")
 
             Header("Emergency Contacts")
             Group {

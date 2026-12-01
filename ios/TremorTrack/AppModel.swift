@@ -18,15 +18,30 @@ final class AppModel {
     var patientIdText: String {
         didSet {
             defaults.set(patientIdText, forKey: "patientId")
-            if oldValue != patientIdText { loadReadingHistory(); pushToWatch() }
+            if oldValue != patientIdText { syncPatientRef(); loadReadingHistory(); pushToWatch() }
         }
     }
+    /// Which signed-in role the app opens on. Both can stay signed in on one iPhone.
+    private(set) var activeRole: Role? { didSet { defaults.set(activeRole?.rawValue, forKey: "activeRole") } }
+    /// The role whose sign-in screen is open (the landing page, or "Switch to ..."). Not saved.
+    var pickedRole: Role?
+    /// The code a guardian types to add this patient, made once per patient account on this iPhone.
+    private(set) var patientCode: String?
     /// "system" (follow the iPhone, the default), "light" or "dark".
     var themeMode: String { didSet { defaults.set(themeMode, forKey: "themeMode") } }
     private(set) var isSetUp: Bool { didSet { defaults.set(isSetUp, forKey: "setupDone") } }
     /// The signed-in person. Demo sign-in: kept on this iPhone only, nothing is verified.
     private(set) var account: Account? {
         didSet { defaults.set(account.flatMap { try? JSONEncoder().encode($0) }, forKey: "account") }
+    }
+
+    /// A guardian (carer) signed in on this iPhone instead of a patient. Same demo sign-in, kept separately.
+    private(set) var guardianAccount: Account? {
+        didSet { defaults.set(guardianAccount.flatMap { try? JSONEncoder().encode($0) }, forKey: "guardianAccount") }
+    }
+    /// Who the guardian looks after. Nil until the guardian's setup is done.
+    private(set) var guardianProfile: GuardianProfile? {
+        didSet { defaults.set(guardianProfile.flatMap { try? JSONEncoder().encode($0) }, forKey: "guardianProfile") }
     }
 
     var server: URL? { SetupInput.serverURL(serverText) }
@@ -76,6 +91,9 @@ final class AppModel {
         patientIdText = defaults.string(forKey: "patientId") ?? ""
         isSetUp = defaults.bool(forKey: "setupDone")
         themeMode = defaults.string(forKey: "themeMode") ?? "system"
+        activeRole = defaults.string(forKey: "activeRole").flatMap(Role.init(rawValue:))
+        guardianAccount = defaults.data(forKey: "guardianAccount").flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
+        guardianProfile = defaults.data(forKey: "guardianProfile").flatMap { try? JSONDecoder().decode(GuardianProfile.self, from: $0) }
         account = defaults.data(forKey: "account").flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
         try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         outbox = Outbox.load(from: outboxURL)
@@ -83,6 +101,7 @@ final class AppModel {
            let saved = try? JSONDecoder().decode([DoctorApproval].self, from: data) {
             approvals = saved
         }
+        syncPatientRef()
         loadReadingHistory()
         watch.onWindow = { [weak self] w in Task { await self?.ingest(w) } }
         watch.onDose = { [weak self] d in Task { await self?.logDose(d) } }
@@ -127,8 +146,92 @@ final class AppModel {
     // MARK: Account
 
     func signIn(_ a: Account) {
+        remember(.patient, a)
         account = a
+        activeRole = .patient
         if patientIdText.isEmpty { patientIdText = a.suggestedPatientId }
+        syncPatientRef()
+    }
+
+    func signInGuardian(_ a: Account) {
+        remember(.guardian, a)
+        guardianAccount = a
+        activeRole = .guardian
+    }
+
+    /// Switches to a role that is already signed in, or opens its sign-in screen.
+    func switchRole(_ role: Role) {
+        if (role == .patient ? account : guardianAccount) != nil { pickedRole = nil; activeRole = role } else { pickedRole = role }
+    }
+
+    // MARK: Adding a patient by code
+    // All on this iPhone. Demo only: the code is not a secret and no server is involved.
+
+    struct PatientRef: Codable { let code: String; let key: String; let name: String; let patientId: String }
+
+    private var patientRefs: [PatientRef] {
+        defaults.data(forKey: "patientRefs").flatMap { try? JSONDecoder().decode([PatientRef].self, from: $0) } ?? []
+    }
+
+    /// Keeps this patient's code, name and patient ID current so a guardian who added them sees changes.
+    private func syncPatientRef() {
+        guard let a = account else { return }
+        let refs = patientRefs
+        var code = refs.first { $0.key == a.key }?.code
+        while code == nil {
+            let c = String(format: "%06d", Int.random(in: 0..<1_000_000))
+            if !refs.contains(where: { $0.code == c }) { code = c }
+        }
+        let rest = refs.filter { $0.key != a.key }
+        defaults.set(try? JSONEncoder().encode(rest + [PatientRef(code: code!, key: a.key, name: a.name, patientId: patientId ?? "")]),
+                     forKey: "patientRefs")
+        patientCode = code
+    }
+
+    /// The patient a guardian added, as the patient last saved their details.
+    var linkedPatient: PatientRef? {
+        guardianProfile?.patientCode.flatMap { c in patientRefs.first { $0.code == c } }
+    }
+
+    /// Adds the patient with this code to the guardian. False when no patient on this iPhone has it.
+    func linkPatient(code: String) -> Bool {
+        let c = code.trimmingCharacters(in: .whitespaces)
+        guard let ref = patientRefs.first(where: { $0.code == c }) else { return false }
+        var p = guardianProfile ?? GuardianProfile(patientName: ref.name)
+        p.patientName = ref.name
+        p.patientCode = ref.code
+        guardianProfile = p
+        return true
+    }
+
+    func unlinkPatient() { guardianProfile?.patientCode = nil }
+
+    // Accounts made on this iPhone, kept after log out so "Log in" can find them again. Demo only: no password,
+    // and nothing leaves the phone.
+    enum Role: String, Codable { case patient, guardian }
+    private struct Registered: Codable { let role: Role; let account: Account }
+
+    private var registry: [Registered] {
+        defaults.data(forKey: "registry").flatMap { try? JSONDecoder().decode([Registered].self, from: $0) } ?? []
+    }
+
+    private func remember(_ role: Role, _ a: Account) {
+        let rest = registry.filter { !($0.role == role && $0.account.key == a.key) }
+        defaults.set(try? JSONEncoder().encode(rest + [Registered(role: role, account: a)]), forKey: "registry")
+    }
+
+    /// The account made on this iPhone with this email or phone number, for this role.
+    func findAccount(_ role: Role, contact: String) -> Account? {
+        let k = Account.key(contact)
+        return registry.first { $0.role == role && $0.account.key == k }?.account
+    }
+
+    func saveGuardianProfile(_ p: GuardianProfile) { guardianProfile = p }
+
+    func signOutGuardian() {
+        guardianAccount = nil
+        guardianProfile = nil
+        activeRole = account != nil ? .patient : nil
     }
 
     func rename(_ name: String) {
@@ -162,6 +265,8 @@ final class AppModel {
     /// Signs out and clears this phone's setup and medical details. Readings and any clinic sharing stay on the server.
     func signOut() {
         account = nil
+        patientCode = nil
+        activeRole = guardianAccount != nil ? .guardian : nil
         medical = MedicalInfo()
         MedicalInfo.erase()
         resetSetup()
@@ -456,6 +561,13 @@ private struct ReadingScope: Equatable {
     }
 }
 
+/// The person a guardian looks after. Kept on this iPhone only.
+struct GuardianProfile: Codable, Equatable {
+    var patientName: String
+    var relationship: String = ""
+    var patientCode: String?
+}
+
 /// A demo account: who is using the app and how they signed in. Not verified by any server.
 struct Account: Codable, Equatable {
     enum Method: String, Codable { case email, phone, apple, google
@@ -465,6 +577,13 @@ struct Account: Codable, Equatable {
     var contact: String
     var method: Method
     var since: Date = .now
+
+    /// Email in lower case, or phone digits only, so "Log in" matches however it was typed.
+    var key: String { Self.key(contact) }
+    static func key(_ contact: String) -> String {
+        let t = contact.trimmingCharacters(in: .whitespaces)
+        return t.contains("@") ? t.lowercased() : t.filter(\.isNumber)
+    }
 
     var firstName: String { name.split(separator: " ").first.map(String.init) ?? name }
 
