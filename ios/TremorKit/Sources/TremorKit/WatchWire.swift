@@ -16,6 +16,20 @@ public enum WatchWire {
     public static let patientId = "patientId"
     /// Phone to watch: the patient's usual score (baseline median), so the watch can say when a reading is higher.
     public static let usual = "usual"
+    /// Phone to watch: how the tremor model decided the latest window (ModelDecision), for the live screen.
+    public static let decision = "decision"
+    /// Watch to phone: a window from the "Simulated tremor" demo. Scored and sent back, never saved or queued.
+    public static let simulatedWindow = "simulatedWindow"
+    /// Phone to watch: the ScoreResult for a simulated window.
+    public static let simulatedScore = "simulatedScore"
+    /// Simulated windows carry this patient ID. The backend scores it and keeps nothing (`SIMULATED_PREFIX`).
+    public static let simulatedPatientId = "simulated-tremor"
+    /// What the phone posts a simulated window as, so the backend opens a SIMULATED emergency for this patient's
+    /// guardians (and still keeps no scores). Without a patient ID it stays the anonymous "simulated-tremor".
+    public static func simulatedPatientId(for patientId: String?) -> String {
+        patientId.map { "simulated-" + $0 } ?? simulatedPatientId
+    }
+    public static func isSimulated(_ patientId: String) -> Bool { patientId.hasPrefix("simulated-") }
 
     public static func encode<T: Encodable>(_ value: T) -> Data? { try? JSONEncoder.tremor.encode(value) }
 
@@ -31,9 +45,13 @@ public struct PhoneContext: Equatable, Sendable {
     public var latest: ScoreResult?
     public var latestAt: Date?
     public var usual: Double?
+    /// The model's answer for the latest window, when a model scored it.
+    public var decision: ModelDecision?
 
-    public init(patientId: String?, latest: ScoreResult? = nil, latestAt: Date? = nil, usual: Double? = nil) {
+    public init(patientId: String?, latest: ScoreResult? = nil, latestAt: Date? = nil, usual: Double? = nil,
+                decision: ModelDecision? = nil) {
         self.patientId = patientId; self.latest = latest; self.latestAt = latestAt; self.usual = usual
+        self.decision = decision
     }
 
     /// Property-list values only, as WatchConnectivity requires.
@@ -43,6 +61,7 @@ public struct PhoneContext: Equatable, Sendable {
         if let latest, let data = WatchWire.encode(latest) { d[WatchWire.score] = data }
         if let latestAt { d[WatchWire.scoredAt] = latestAt }
         if let usual { d[WatchWire.usual] = usual }
+        if let decision, let data = WatchWire.encode(decision) { d[WatchWire.decision] = data }
         return d
     }
 
@@ -51,5 +70,6 @@ public struct PhoneContext: Equatable, Sendable {
         latest = WatchWire.decode(ScoreResult.self, from: d[WatchWire.score])
         latestAt = d[WatchWire.scoredAt] as? Date
         usual = d[WatchWire.usual] as? Double
+        decision = WatchWire.decode(ModelDecision.self, from: d[WatchWire.decision])
     }
 }

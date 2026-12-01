@@ -18,6 +18,8 @@ final class PhoneWatchLink: NSObject {
 
     @ObservationIgnored var onWindow: ((MotionWindow) -> Void)?
     @ObservationIgnored var onDose: ((DoseEvent) -> Void)?
+    /// A window from the watch's "Simulated tremor" demo: scored, never saved or queued.
+    @ObservationIgnored var onSimulatedWindow: ((MotionWindow) -> Void)?
     @ObservationIgnored var onActivated: (() -> Void)?
 
     override init() {
@@ -49,6 +51,21 @@ final class PhoneWatchLink: NSObject {
         }
     }
 
+    /// The score for a simulated window. A message only: the demo screen is open, so the watch is reachable.
+    /// By message when the watch is reachable, otherwise (or if the message fails) queued; the watch reads both.
+    /// Returns how it was sent, for the simulation log.
+    @discardableResult
+    func sendSimulatedScore(_ r: ScoreResult) -> String {
+        guard let data = WatchWire.encode(r) else { return "not encodable" }
+        let payload = [WatchWire.simulatedScore: data]
+        guard WCSession.default.isReachable else {
+            WCSession.default.transferUserInfo(payload)
+            return "queued (watch unreachable)"
+        }
+        WCSession.default.sendMessage(payload, replyHandler: nil) { _ in WCSession.default.transferUserInfo(payload) }
+        return "by message"
+    }
+
     private func apply(_ state: WatchState) {
         let firstActivation = !activated && state.activated
         activated = state.activated
@@ -61,6 +78,7 @@ final class PhoneWatchLink: NSObject {
     private func receive(_ r: Received) {
         if let w = r.window { onWindow?(w) }
         if let d = r.dose { onDose?(d) }
+        if let w = r.simulated { onSimulatedWindow?(w) }
     }
 }
 
@@ -76,8 +94,10 @@ private struct WatchState: Sendable {
 private struct Received: Sendable {
     let window: MotionWindow?
     let dose: DoseEvent?
+    let simulated: MotionWindow?
     init(_ d: [String: Any]) {
         window = WatchWire.decode(MotionWindow.self, from: d[WatchWire.window])
+        simulated = WatchWire.decode(MotionWindow.self, from: d[WatchWire.simulatedWindow])
         dose = WatchWire.decode(DoseEvent.self, from: d[WatchWire.dose])
     }
 }

@@ -33,9 +33,9 @@ struct ServerSignInForm: View {
                 Task {
                     if register {
                         await model.serverSession.register(email: email, password: password, role: role,
-                                                           patientId: role == .patient ? model.patientId : nil, api: model.api)
+                                                           patientId: role == .patient ? model.patientId : nil, api: model.serverAPI)
                     } else {
-                        await model.serverSession.signIn(email: email, password: password, api: model.api)
+                        await model.serverSession.signIn(email: email, password: password, api: model.serverAPI)
                     }
                     busy = false
                 }
@@ -59,6 +59,15 @@ struct GuardianInviteSection: View {
         Section {
             if let account = session.account, account.role == .patient {
                 LabeledContent("Signed in as", value: account.email)
+                @Bindable var emergency = model.emergency
+                Toggle("Share my location with my guardians in an emergency", isOn: $emergency.shareLocation)
+                if model.emergency.locationDenied {
+                    Text("Location is off for Kineon. Turn it on in Settings, Kineon, Location.").font(.footnote).foregroundStyle(.red)
+                }
+                if model.onDeviceDemo && !NeuroSense.isPatientDemoBuild {
+                    Text("\"Score on this iPhone\" is on, so your readings stay here and your guardians see nothing. "
+                         + "Turn it off in Scoring for guardian emergencies.").font(.footnote).foregroundStyle(.orange)
+                }
                 if let invite {
                     LabeledContent("Invite code") {
                         Text("\(invite.code.prefix(4))-\(invite.code.dropFirst(4))")
@@ -66,23 +75,24 @@ struct GuardianInviteSection: View {
                     }
                 }
                 Button("Create invite code", systemImage: "key.fill") {
-                    Task { invite = await session.invite(api: model.api) }
+                    Task { invite = await session.invite(api: model.serverAPI) }
                 }
                 Button("Sign out of the server", role: .destructive) {
-                    Task { await session.signOut(api: model.api); invite = nil }
+                    Task { await session.signOut(api: model.serverAPI); invite = nil }
                 }
             } else if session.account != nil {
                 Text("This server account is a guardian account. Sign out and sign in as the patient.").foregroundStyle(.secondary)
-                Button("Sign out", role: .destructive) { Task { await session.signOut(api: model.api) } }
+                Button("Sign out", role: .destructive) { Task { await session.signOut(api: model.serverAPI) } }
             } else {
                 ServerSignInForm(role: .patient)
             }
         } header: {
             Text("Guardian alerts")
         } footer: {
-            Text("Your guardian gets an alert when tremor lasts, and can tell your doctor what happened. The code works once, for 24 hours.")
+            Text("After about a minute of tremor your guardians get an emergency on Kineon Guardian, with your location if you share it. "
+                 + "You can tell them it's a false alarm. The code works once, for 24 hours.")
         }
-        .task(id: session.token) { await session.loadAccount(api: model.api) }
+        .task(id: session.token) { await session.loadAccount(api: model.serverAPI) }
     }
 }
 
@@ -119,7 +129,7 @@ struct DoctorShareSection: View {
                     }
                 }
                 Button("Create doctor code", systemImage: "stethoscope") {
-                    Task { invite = await session.inviteDoctor(accessDays: days, shareRecord: shareRecord, api: model.api); agreed = false }
+                    Task { invite = await session.inviteDoctor(accessDays: days, shareRecord: shareRecord, api: model.serverAPI); agreed = false }
                 }
                 .disabled(!agreed)
                 if let e = session.error { Text(e).font(.footnote).foregroundStyle(.red) }
@@ -133,7 +143,7 @@ struct DoctorShareSection: View {
                         }
                         Spacer()
                         Button("Stop sharing", role: .destructive) {
-                            Task { await session.stopSharing(doctorId: d.doctorId, api: model.api) }
+                            Task { await session.stopSharing(doctorId: d.doctorId, api: model.serverAPI) }
                         }
                         .buttonStyle(.borderless)
                     }
@@ -143,7 +153,7 @@ struct DoctorShareSection: View {
             } footer: {
                 Text("Your doctor creates a doctor account on the Kineon dashboard. The code works once, for 24 hours.")
             }
-            .task(id: session.token) { await session.loadDoctors(api: model.api) }
+            .task(id: session.token) { await session.loadDoctors(api: model.serverAPI) }
         }
     }
 }
@@ -209,7 +219,7 @@ struct GuardianAlertsCard: View {
                         .background(Color(.tertiarySystemGroupedBackground), in: .rect(cornerRadius: 12, style: .continuous))
                     if let e = session.error { Text(e).font(.footnote).foregroundStyle(.red) }
                     Button {
-                        Task { if await session.link(code: code, api: model.api) { code = "" } }
+                        Task { if await session.link(code: code, api: model.serverAPI) { code = "" } }
                     } label: {
                         Text("Link patient").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
                     }
@@ -220,18 +230,18 @@ struct GuardianAlertsCard: View {
                 }
             } else if session.account != nil {
                 Text("This server account is a patient account. Sign out and sign in as a guardian.").foregroundStyle(.secondary)
-                Button("Sign out", role: .destructive) { Task { await session.signOut(api: model.api) } }
+                Button("Sign out", role: .destructive) { Task { await session.signOut(api: model.serverAPI) } }
             } else {
                 Text("Sign in to the Kineon server to get your patient's tremor alerts.").foregroundStyle(.secondary)
                 ServerSignInForm(role: .guardian)
             }
         }
         .task(id: "\(session.token ?? "")|\(session.patientId ?? "")") {
-            await session.loadAccount(api: model.api)
+            await session.loadAccount(api: model.serverAPI)
             guard session.signedIn else { return }
             await session.requestNotificationPermission()
             while !Task.isCancelled && session.signedIn {  // refresh while this card is on screen
-                await session.refreshAlerts(api: model.api)
+                await session.refreshAlerts(api: model.serverAPI)
                 try? await Task.sleep(for: .seconds(session.replay?.running == true ? 5 : 30))  // quicker during a replay
             }
         }
@@ -270,7 +280,7 @@ struct GuardianAlertsCard: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
         }
-        Button("Sign out of the server", role: .destructive) { Task { await session.signOut(api: model.api) } }
+        Button("Sign out of the server", role: .destructive) { Task { await session.signOut(api: model.serverAPI) } }
     }
 }
 
@@ -309,6 +319,90 @@ private struct AnswerSheet: View {
     private func send(_ state: AlertState) {
         let v = AlertVerdict(verdict: state, cause: cause, note: note.isEmpty ? nil : String(note.prefix(500)),
                              medicationNote: medication.isEmpty ? nil : String(medication.prefix(300)))
-        Task { if await model.serverSession.answer(alert.id, v, api: model.api) { dismiss() } }
+        Task { if await model.serverSession.answer(alert.id, v, api: model.serverAPI) { dismiss() } }
+    }
+}
+
+/// Guardian home: the linked patient's latest live phone window, checked every 2 s while on screen and the app is
+/// active (15 s when sharing is off for this pairing), then the patient's weekly and monthly trends.
+/// Twin of android GuardianLivePhoneReadingCard.
+struct GuardianLivePhoneReadingCard: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var phase
+    @State private var now = Date()
+
+    var body: some View {
+        let session = model.serverSession
+        if let pid = session.patientId, session.account?.role == .guardian {
+            Card {
+                CardHeader(title: "Live phone readings", symbol: "sensor.tag.radiowaves.forward.fill", tint: .teal)
+                if session.liveReadingAccess == false {
+                    Text("Live phone sharing is disabled for this pairing.").foregroundStyle(.secondary)
+                } else if let r = session.liveReading {
+                    ResultSummary(display: ScoreDisplay(r.result, source: .phone)).frame(maxWidth: .infinity)
+                    VStack(alignment: .leading, spacing: 3) {
+                        if r.result.tremorScore != nil, let hz = r.result.dominantHz {
+                            Text("Dominant frequency \(hz.formatted(.number.precision(.fractionLength(1)))) Hz")
+                        }
+                        Text("Motion sensor · \(r.sampleCount) samples at \(r.sampleRateHz.formatted(.number.precision(.fractionLength(1)))) Hz")
+                        Text("Window started \(r.at.formatted(.dateTime.weekday(.abbreviated).hour().minute().second()))")
+                        Text(session.liveReadingError ? "Connection interrupted. Showing the last reading."
+                             : now.timeIntervalSince(r.at) > 30 ? "Waiting for a new window." : "Recent live reading")
+                    }
+                    .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text(session.liveReadingError ? "Cannot reach the server."
+                         : session.liveReadingAccess == true ? "Waiting for a live recording on the patient phone."
+                         : "Checking for phone readings…")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .task(id: "\(session.token ?? "")|\(pid)|\(phase == .active)") {
+                guard phase == .active else { return }
+                while !Task.isCancelled {
+                    await session.refreshLiveReading(api: model.serverAPI)
+                    now = Date()
+                    try? await Task.sleep(for: .seconds(session.liveReadingAccess == false ? 15 : 2))
+                }
+            }
+            if let days = session.liveTrends {
+                PhoneTrendsCard(days: days) { await session.illustrativeLiveTrends(pid, api: model.serverAPI) }
+            }
+        }
+    }
+}
+
+/// Patient Account: the illustrative relay's state, when this phone has a patient relay endpoint (debug builds only).
+struct GuardianRelayDemoSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.relay.visible(for: "patient") {
+            Section {
+                LabeledContent("Relay", value: model.relay.status)
+            } header: { Text("Illustrative live relay") } footer: {
+                Text("Each live recording window sends a fixed demo sample. No reading data is sent.")
+            }
+        }
+    }
+}
+
+/// Guardian home: the illustrative relay's state and the last demo sample received.
+struct GuardianRelayDemoCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.relay.visible(for: "guardian") {
+            Card {
+                CardHeader(title: "Illustrative live relay", symbol: "dot.radiowaves.left.and.right", tint: .indigo)
+                Text(model.relay.status)
+                if let at = model.relay.receivedAt {
+                    Text("Demo score \(GuardianRelayFixture.sampleScore.formatted())").font(.headline)
+                    Text("Received \(at.formatted(.dateTime.hour().minute().second()))").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("Waiting for the first demo sample.").foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }

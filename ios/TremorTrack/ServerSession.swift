@@ -21,6 +21,13 @@ final class ServerSession {
     /// Doctors the patient shares with now (the patient's own, or the guardian's chosen patient's).
     private(set) var doctors: [DoctorShare] = []
     private(set) var patientId: String? = UserDefaults.standard.string(forKey: "guardianPatient")
+    // Guardian: the linked patient's latest live phone window and daily trends (enabled per pairing on the server).
+    private(set) var liveReading: LivePhoneReading?
+    private(set) var liveTrends: [LivePhoneDay]?
+    /// nil: not checked yet; false: sharing is not enabled for this pairing (403/404).
+    private(set) var liveReadingAccess: Bool?
+    private(set) var liveReadingError = false
+    @ObservationIgnored private var lastTrendCheck: Date?
     var error: String?
     @ObservationIgnored private var notified = Set(UserDefaults.standard.stringArray(forKey: "notifiedAlerts") ?? [])
 
@@ -79,10 +86,12 @@ final class ServerSession {
 
     private func signOutLocally() {
         token = nil; account = nil; alerts = []; status = nil; daily = nil; replay = nil; doctors = []
+        clearLiveReading()
         UserDefaults.standard.removeObject(forKey: "serverToken")
     }
 
     func choosePatient(_ id: String?) {
+        if patientId != id { clearLiveReading() }
         patientId = id
         UserDefaults.standard.set(id, forKey: "guardianPatient")
     }
@@ -157,6 +166,45 @@ final class ServerSession {
         guard await attempt(api, { try await $0.answerAlert(token: t, alertId: alertId, v) }) != nil else { return false }
         await refreshAlerts(api: api)
         return true
+    }
+
+    /// One poll of the latest live phone reading; trends are refreshed when it changes, or once a minute.
+    func refreshLiveReading(api: APIClient?) async {
+        guard let api, let t = token, let pid = patientId else { return }
+        do {
+            let reading = try await api.latestLivePhoneReading(token: t, patientId: pid)
+            guard token == t, patientId == pid else { return }
+            let changed = reading != liveReading
+            liveReading = reading
+            liveReadingAccess = true
+            liveReadingError = false
+            if changed || lastTrendCheck.map({ Date().timeIntervalSince($0) >= 60 }) ?? true {
+                lastTrendCheck = Date()
+                let trends: [LivePhoneDay]?
+                do { trends = try await api.livePhoneTrends(token: t, patientId: pid) } catch APIError.notFound { trends = nil }
+                if token == t, patientId == pid { liveTrends = trends }
+            }
+        } catch {
+            guard token == t, patientId == pid else { return }
+            switch error {
+            case APIError.http(401, _): signOutLocally()
+            case APIError.notFound, APIError.http(403, _):
+                clearLiveReading()
+                liveReadingAccess = false
+            default: liveReadingError = true
+            }
+        }
+    }
+
+    /// Synthetic preview days for the demo pairing; empty when the server has none for this patient.
+    func illustrativeLiveTrends(_ pid: String, api: APIClient?) async -> [LivePhoneDay] {
+        guard let api, let t = token else { return [] }
+        let days = (try? await api.livePhoneTrends(token: t, patientId: pid, illustrative: true)) ?? []
+        return token == t ? days : []
+    }
+
+    private func clearLiveReading() {
+        liveReading = nil; liveTrends = nil; lastTrendCheck = nil; liveReadingAccess = nil; liveReadingError = false
     }
 
     func requestNotificationPermission() async {

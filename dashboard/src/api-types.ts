@@ -410,6 +410,123 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/patients/{pid}/live": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Guardian Live
+         * @description The guardian app's one poll: newest watch reading, the model's answer, quiet / watching / emergency.
+         */
+        get: operations["guardian_live_v2_patients__pid__live_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent Readings
+         * @description The patient's watch windows of the last hours, oldest first, for the guardian's chart. Never simulated ones.
+         */
+        get: operations["recent_readings_v2_patients__pid__readings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Share Location
+         * @description The patient's phone, while they share it. Guardians see it only during an open emergency.
+         */
+        post: operations["share_location_v2_patients__pid__location_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/emergencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Patient Emergencies */
+        get: operations["patient_emergencies_v2_patients__pid__emergencies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/emergencies/{eid}/false-alarm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emergency False Alarm
+         * @description The patient says it was not tremor; their guardians see "All clear" straight away.
+         */
+        post: operations["emergency_false_alarm_v2_emergencies__eid__false_alarm_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/emergencies/{eid}/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Emergency Answer
+         * @description A guardian's answer after checking on the patient.
+         */
+        post: operations["emergency_answer_v2_emergencies__eid__answer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/patients/{pid}/live-phone-reading": {
         parameters: {
             query?: never;
@@ -1702,6 +1819,58 @@ export interface components {
              */
             tags: ("caffeine" | "stress" | "sleep_poor")[];
         };
+        /** Emergency */
+        Emergency: {
+            /** Id */
+            id: string;
+            /** Patient Id */
+            patient_id: string;
+            /** Simulated */
+            simulated: boolean;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Last Seen At
+             * Format: date-time
+             */
+            last_seen_at: string;
+            /** Tremor Windows */
+            tremor_windows: number;
+            /** Peak Score */
+            peak_score?: number | null;
+            /** Dominant Hz */
+            dominant_hz?: number | null;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "open" | "false_alarm" | "confirmed" | "ended";
+            location?: components["schemas"]["PatientLocation"] | null;
+            /** Resolved By */
+            resolved_by?: ("patient" | "guardian" | "timeout") | null;
+            /** Reason */
+            reason?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+        };
+        /**
+         * EmergencyAnswer
+         * @description A guardian's answer after checking on the patient.
+         */
+        EmergencyAnswer: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "confirmed" | "false_alarm";
+            /** Note */
+            note?: string | null;
+        };
         /** EmergencyContact */
         EmergencyContact: {
             /**
@@ -1809,6 +1978,14 @@ export interface components {
             /** Consent Id */
             consent_id: string;
         };
+        /**
+         * FalseAlarm
+         * @description The patient says it was not tremor, so their guardians can stand down.
+         */
+        FalseAlarm: {
+            /** Reason */
+            reason?: string | null;
+        };
         /** GuardianInfo */
         GuardianInfo: {
             /** Id */
@@ -1835,6 +2012,29 @@ export interface components {
         GuardianLinkRequest: {
             /** Code */
             code: string;
+        };
+        /**
+         * GuardianLive
+         * @description Everything the guardian app shows, in one poll (GET /v2/patients/{pid}/live).
+         */
+        GuardianLive: {
+            /** Patient Id */
+            patient_id: string;
+            /**
+             * State
+             * @enum {string}
+             */
+            state: "quiet" | "watching" | "emergency";
+            reading?: components["schemas"]["TimelinePoint"] | null;
+            /**
+             * Reading Simulated
+             * @default false
+             */
+            reading_simulated: boolean;
+            decision?: components["schemas"]["ModelDecision"] | null;
+            emergency?: components["schemas"]["Emergency"] | null;
+            /** Watch Seen At */
+            watch_seen_at?: string | null;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -2157,6 +2357,23 @@ export interface components {
              * @enum {string}
              */
             source: "watch" | "phone";
+        };
+        /**
+         * PatientLocation
+         * @description Where the patient's phone was. Guardians only see it while an emergency is open.
+         */
+        PatientLocation: {
+            /** Latitude */
+            latitude: number;
+            /** Longitude */
+            longitude: number;
+            /** Accuracy M */
+            accuracy_m?: number | null;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
         };
         /** PushTokenRequest */
         PushTokenRequest: {
@@ -3150,6 +3367,216 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    guardian_live_v2_patients__pid__live_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianLive"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_readings_v2_patients__pid__readings_get: {
+        parameters: {
+            query?: {
+                hours?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TimelinePoint"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    share_location_v2_patients__pid__location_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PatientLocation"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patient_emergencies_v2_patients__pid__emergencies_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Emergency"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    emergency_false_alarm_v2_emergencies__eid__false_alarm_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FalseAlarm"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Emergency"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    emergency_answer_v2_emergencies__eid__answer_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                eid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmergencyAnswer"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Emergency"];
                 };
             };
             /** @description Validation Error */

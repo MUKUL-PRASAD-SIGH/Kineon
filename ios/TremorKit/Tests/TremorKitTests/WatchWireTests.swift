@@ -6,6 +6,11 @@ import Testing
     let at = Date(timeIntervalSince1970: 1_800_000_000)
     let ctx = PhoneContext(patientId: "p1", latest: ScoreResult(status: .ok, tremorScore: 42, bandLow: 38, bandHigh: 47), latestAt: at)
     #expect(PhoneContext(ctx.dictionary) == ctx)
+    let decision = ModelDecision(patientId: "p1", startedAt: at, source: "watch", decision: "not_tremor", probability: 0.096,
+                                 modelVersion: "m", rulesStatus: .ok, rulesReason: nil, rulesScore: 26,
+                                 finalStatus: .insufficientData, finalReason: "voluntary_movement", finalScore: nil)
+    let withDecision = PhoneContext(patientId: "p1", latestAt: at, decision: decision)
+    #expect(PhoneContext(withDecision.dictionary).decision == decision)
 }
 
 @Test func emptyContextHasNoPatient() {
@@ -91,4 +96,27 @@ func comparesWithUsual(_ score: Double, _ want: UsualComparison) {
         if sampler.append(MotionSample(t: t, accel: Vec3(0, 0, 1)), at: start.addingTimeInterval(t), skip: t < 100) != nil { n += 1 }
     }
     #expect(n == 1)
+}
+
+@Test func parkinsonLikeSignalIsSteadyAndRepeatable() {
+    let a = SyntheticSignal.parkinsonLike(seed: 3), b = SyntheticSignal.parkinsonLike(seed: 3)
+    #expect(a.accel == b.accel && a.gyro == b.gyro)
+    #expect(a.accel.count == 500 && a.gyro.count == 500)
+    // About 5 Hz: count upward zero crossings of x over 10 s.
+    let x = a.accel.map(\.x)
+    let ups = zip(x, x.dropFirst()).filter { $0 < 0 && $1 >= 0 }.count
+    #expect((48...52).contains(ups))
+    #expect(WatchWire.simulatedPatientId.hasPrefix("simulated-"))
+}
+
+@Test func simulatedWindowFitsInOneWatchMessage() throws {
+    // WatchConnectivity drops sendMessage payloads over 64 KB; the watch rounds simulated samples to a millionth.
+    let sim = SyntheticSignal.parkinsonLike(seed: 9)
+    let micro = { (v: Vec3) in Vec3((v.x * 1e6).rounded() / 1e6, (v.y * 1e6).rounded() / 1e6, (v.z * 1e6).rounded() / 1e6) }
+    let full = MotionWindow(patientId: WatchWire.simulatedPatientId, startedAt: Date(), sampleRateHz: 50, accel: sim.accel, gyro: sim.gyro)
+    let rounded = MotionWindow(patientId: WatchWire.simulatedPatientId, startedAt: Date(), sampleRateHz: 50,
+                               accel: sim.accel.map(micro), gyro: sim.gyro.map(micro))
+    let fullBytes = try #require(WatchWire.encode(full)).count, roundedBytes = try #require(WatchWire.encode(rounded)).count
+    print("simulated window: \(fullBytes) bytes as full doubles, \(roundedBytes) rounded")
+    #expect(roundedBytes < 40_000)
 }

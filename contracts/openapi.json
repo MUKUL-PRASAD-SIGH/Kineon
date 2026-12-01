@@ -1468,6 +1468,390 @@
         }
       }
     },
+    "/v2/patients/{pid}/live": {
+      "get": {
+        "summary": "Guardian Live",
+        "description": "The guardian app's one poll: newest watch reading, the model's answer, quiet / watching / emergency.",
+        "operationId": "guardian_live_v2_patients__pid__live_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GuardianLive"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/readings": {
+      "get": {
+        "summary": "Recent Readings",
+        "description": "The patient's watch windows of the last hours, oldest first, for the guardian's chart. Never simulated ones.",
+        "operationId": "recent_readings_v2_patients__pid__readings_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "hours",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "number",
+              "maximum": 24,
+              "exclusiveMinimum": 0,
+              "default": 6,
+              "title": "Hours"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/TimelinePoint"
+                  },
+                  "title": "Response Recent Readings V2 Patients  Pid  Readings Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/location": {
+      "post": {
+        "summary": "Share Location",
+        "description": "The patient's phone, while they share it. Guardians see it only during an open emergency.",
+        "operationId": "share_location_v2_patients__pid__location_post",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientLocation"
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/emergencies": {
+      "get": {
+        "summary": "Patient Emergencies",
+        "operationId": "patient_emergencies_v2_patients__pid__emergencies_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Emergency"
+                  },
+                  "title": "Response Patient Emergencies V2 Patients  Pid  Emergencies Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/emergencies/{eid}/false-alarm": {
+      "post": {
+        "summary": "Emergency False Alarm",
+        "description": "The patient says it was not tremor; their guardians see \"All clear\" straight away.",
+        "operationId": "emergency_false_alarm_v2_emergencies__eid__false_alarm_post",
+        "parameters": [
+          {
+            "name": "eid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Eid"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FalseAlarm"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Emergency"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/emergencies/{eid}/answer": {
+      "post": {
+        "summary": "Emergency Answer",
+        "description": "A guardian's answer after checking on the patient.",
+        "operationId": "emergency_answer_v2_emergencies__eid__answer_post",
+        "parameters": [
+          {
+            "name": "eid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Eid"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EmergencyAnswer"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Emergency"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/patients/{pid}/live-phone-reading": {
       "get": {
         "summary": "Live Phone Reading",
@@ -5638,6 +6022,169 @@
         ],
         "title": "DoseEvent"
       },
+      "Emergency": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "simulated": {
+            "type": "boolean",
+            "title": "Simulated"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "last_seen_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Last Seen At"
+          },
+          "tremor_windows": {
+            "type": "integer",
+            "title": "Tremor Windows"
+          },
+          "peak_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Peak Score"
+          },
+          "dominant_hz": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dominant Hz"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "open",
+              "false_alarm",
+              "confirmed",
+              "ended"
+            ],
+            "title": "State"
+          },
+          "location": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/PatientLocation"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "resolved_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "patient",
+                  "guardian",
+                  "timeout"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved By"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "simulated",
+          "started_at",
+          "last_seen_at",
+          "tremor_windows",
+          "state"
+        ],
+        "title": "Emergency"
+      },
+      "EmergencyAnswer": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "false_alarm"
+            ],
+            "title": "Verdict"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 1000
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict"
+        ],
+        "title": "EmergencyAnswer",
+        "description": "A guardian's answer after checking on the patient."
+      },
       "EmergencyContact": {
         "properties": {
           "name": {
@@ -5940,6 +6487,25 @@
         ],
         "title": "ExportRequest"
       },
+      "FalseAlarm": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 200
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          }
+        },
+        "type": "object",
+        "title": "FalseAlarm",
+        "description": "The patient says it was not tremor, so their guardians can stand down."
+      },
       "GuardianInfo": {
         "properties": {
           "id": {
@@ -5997,6 +6563,77 @@
           "code"
         ],
         "title": "GuardianLinkRequest"
+      },
+      "GuardianLive": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "quiet",
+              "watching",
+              "emergency"
+            ],
+            "title": "State"
+          },
+          "reading": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/TimelinePoint"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reading_simulated": {
+            "type": "boolean",
+            "title": "Reading Simulated",
+            "default": false
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ModelDecision"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "emergency": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Emergency"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "watch_seen_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Watch Seen At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "state"
+        ],
+        "title": "GuardianLive",
+        "description": "Everything the guardian app shows, in one poll (GET /v2/patients/{pid}/live)."
       },
       "HTTPValidationError": {
         "properties": {
@@ -6967,6 +7604,47 @@
           "accel"
         ],
         "title": "MotionWindow"
+      },
+      "PatientLocation": {
+        "properties": {
+          "latitude": {
+            "type": "number",
+            "maximum": 90.0,
+            "minimum": -90.0,
+            "title": "Latitude"
+          },
+          "longitude": {
+            "type": "number",
+            "maximum": 180.0,
+            "minimum": -180.0,
+            "title": "Longitude"
+          },
+          "accuracy_m": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Accuracy M"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "latitude",
+          "longitude",
+          "at"
+        ],
+        "title": "PatientLocation",
+        "description": "Where the patient's phone was. Guardians only see it while an emergency is open."
       },
       "PushTokenRequest": {
         "properties": {

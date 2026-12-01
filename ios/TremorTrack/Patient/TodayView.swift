@@ -14,9 +14,10 @@ struct TodayView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Greeting(name: model.account?.firstName)
+                    if let e = model.emergency.open { PatientEmergencyBanner(emergency: e) }
                     if model.pendingUploads > 0 { QueueRow() }
                     TremorCard()
-                    if !decisions.isEmpty { ModelCheckCard(rows: decisions) }
+                    if !decisions.isEmpty { ModelCheckCard(rows: decisions, onPhone: model.onDeviceDemo) }
                     if let week = WeekCompare(timeline: model.timeline) {
                         sectionTitle("Highlights")
                         WeekCard(week: week)
@@ -39,8 +40,19 @@ struct TodayView: View {
             // The model check card's data: polled here, because a hidden card never starts its own task.
             .task(id: model.patientId) {
                 while !Task.isCancelled {
-                    if let api = model.api, let pid = model.patientId,
-                       let r = try? await api.recentModelDecisions(patientId: pid, limit: 6) { decisions = r }
+                    if model.onDeviceDemo {
+                        let picked = ModelCheckCard.pick(model.phoneDecisions)
+                        let simRows = picked.filter { WatchWire.isSimulated($0.patientId) }.count
+                        if simRows != decisions.filter({ WatchWire.isSimulated($0.patientId) }).count {
+                            model.simLog("model card: \(picked.count) rows, \(simRows) simulated (held \(model.phoneDecisions.count))")
+                        }
+                        decisions = picked
+                    } else if let api = model.api, let pid = model.patientId,
+                              let r = try? await api.recentModelDecisions(patientId: pid, limit: 6) {
+                        // The Simulate page's windows are scored under their own id; show them alongside, marked.
+                        let sim = (try? await api.recentModelDecisions(patientId: WatchWire.simulatedPatientId(for: pid), limit: 6)) ?? []
+                        decisions = ModelCheckCard.pick(r + sim)
+                    }
                     try? await Task.sleep(for: .seconds(5))
                 }
             }
@@ -62,8 +74,8 @@ struct TodayView: View {
             .refreshable { await model.refresh() }
             .sheet(isPresented: $loggingDose) { DoseLogView() }
             .navigationDestination(isPresented: $testing) {
-                if let api = model.api, let pid = model.patientId {
-                    PhoneTestView(api: api, patientId: pid) { r, at in model.notePhoneTest(r, at: at) }
+                if let pid = model.patientId, model.onDeviceDemo || model.api != nil {
+                    PhoneTestView(patientId: pid, onDevice: model.onDeviceDemo) { w in try await model.scorePhoneTest(w) }
                 }
             }
         }
@@ -105,6 +117,18 @@ private struct Greeting: View {
 /// rules. Shown only once the backend has decisions for this patient id; TodayView refreshes them every 5 s.
 private struct ModelCheckCard: View {
     let rows: [ModelDecision]
+    var onPhone = false
+
+    /// Six rows, newest first, one per window. Simulated windows from the last 5 minutes always keep a place (up to
+    /// three), so live readings arriving every 10 s cannot push the simulation off the card.
+    static func pick(_ all: [ModelDecision], now: Date = .now) -> [ModelDecision] {
+        var seen = Set<String>()
+        let unique = all.sorted { $0.startedAt > $1.startedAt }.filter { seen.insert($0.id).inserted }
+        let sims = unique.filter { WatchWire.isSimulated($0.patientId) && now.timeIntervalSince($0.startedAt) < 300 }
+            .prefix(3)
+        let real = unique.filter { !WatchWire.isSimulated($0.patientId) }.prefix(6 - sims.count)
+        return (Array(sims) + real).sorted { $0.startedAt > $1.startedAt }
+    }
 
     var body: some View {
                 Card {
@@ -113,7 +137,8 @@ private struct ModelCheckCard: View {
                     VStack(spacing: 8) {
                         ForEach(rows.prefix(6)) { d in row(d) }
                     }
-                    Text("What the tremor model decided for the latest watch windows, next to the rules. For testing the model.")
+                    Text(onPhone ? "Decided on this iPhone by the tremor model, next to the rules. Simulated windows are marked and never saved."
+                                 : "What the tremor model decided for the latest watch windows, next to the rules. For testing the model.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
     }
@@ -128,6 +153,9 @@ private struct ModelCheckCard: View {
                 .background(tint.opacity(0.16), in: .capsule).foregroundStyle(tint)
             if let p = d.probability {
                 Text(p, format: .number.precision(.fractionLength(3))).font(.subheadline.monospacedDigit())
+            }
+            if WatchWire.isSimulated(d.patientId) {
+                Text("Simulated").font(.caption2.bold()).foregroundStyle(.orange)
             }
             Spacer(minLength: 4)
             Text(d.rulesStatus == .ok ? "Rules \(Int((d.rulesScore ?? 0).rounded()))" : "Rules: refused")
@@ -147,15 +175,100 @@ private struct ModelCheckCard: View {
     }
 }
 
-private struct TremorCard: View {
-    @Environment(AppModel.self) private var model
+/// The tremor model's answer for the reading on the Tremor card: the same numbers as the Model check card's top row.
+private struct ModelLine: View {
+    let decision: ModelDecision
 
     var body: some View {
-        let display = model.latest.map { ScoreDisplay($0, source: model.latestSource ?? .watch) }
+        let (name, tint) = ModelCheckCard.decision(decision.decision)
+        HStack(spacing: 8) {
+            Image(systemName: "cpu").foregroundStyle(.indigo)
+            Text("Model").font(.subheadline).foregroundStyle(.secondary)
+            Text(name).font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(tint.opacity(0.16), in: .capsule).foregroundStyle(tint)
+            if let p = decision.probability {
+                Text("\(Int((p * 100).rounded()))% tremor-like").font(.subheadline.monospacedDigit())
+            }
+            Spacer(minLength: 4)
+            Text(decision.rulesStatus == .ok ? "Rules \(Int((decision.rulesScore ?? 0).rounded()))" : "Rules: refused")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// An open guardian emergency on the patient's own Summary: who was told, and a "False alarm" button.
+private struct PatientEmergencyBanner: View {
+    @Environment(AppModel.self) private var model
+    let emergency: Emergency
+    @State private var asking = false
+    @State private var failed = false
+
+    private static let reasons = ["Brushing teeth", "Writing or typing", "Exercising", "Cooking or eating", "Shivering or cold",
+                                  "Testing the app"]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Label((emergency.simulated ? "SIMULATED · " : "") + "Your guardian has been alerted", systemImage: "exclamationmark.triangle.fill")
+                .font(.headline).foregroundStyle(.white)
+            Text("Tremor-like movement since \(GuardianText.time(emergency.startedAt)) (\(GuardianText.measures(emergency))). "
+                 + (model.emergency.shareLocation ? "Your location is shared with them until this ends." : "Your location is not shared."))
+                .font(.subheadline).foregroundStyle(.white.opacity(0.9))
+            Button { asking = true } label: {
+                Text("It's a false alarm").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+            }
+            .buttonStyle(.borderedProminent).tint(.white).foregroundStyle(.red)
+            if failed { Text("Could not reach the server. Try again.").font(.footnote).foregroundStyle(.white) }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color.red.gradient, in: .rect(cornerRadius: 22, style: .continuous))
+        .confirmationDialog("What were you doing?", isPresented: $asking, titleVisibility: .visible) {
+            ForEach(Self.reasons, id: \.self) { r in Button(r) { send(r) } }
+            Button("Just tell them it's fine") { send(nil) }
+        } message: {
+            Text("Your guardian sees \"All clear\" and your answer.")
+        }
+    }
+
+    private func send(_ reason: String?) {
+        Task { failed = !(await model.emergency.falseAlarm(reason: reason, session: model.serverSession, api: model.serverAPI)) }
+    }
+}
+
+private struct TremorCard: View {
+    @Environment(AppModel.self) private var model
+    /// Ticks every 5 s so a simulated result leaves the card on time.
+    @State private var now = Date()
+
+    /// A Simulate-page result shows here, marked, for up to 2 minutes, until a newer live reading arrives: the newest
+    /// reading always wins, so live tracking after a simulation shows straight away. Never saved.
+    private var simulated: ScoreResult? {
+        guard let r = model.simulatedLatest, let at = model.simulatedAt, now.timeIntervalSince(at) < 120,
+              at > model.latestAt ?? .distantPast else { return nil }
+        return r
+    }
+
+    var body: some View {
+        let sim = simulated
+        let display = sim.map { ScoreDisplay($0, source: .watch) }
+            ?? model.latest.map { ScoreDisplay($0, source: model.latestSource ?? .watch) }
         Card {
-            CardHeader(title: "Tremor", symbol: "waveform.path", detail: model.latestAt?.shortAgo)
+            CardHeader(title: "Tremor", symbol: "waveform.path",
+                       detail: sim != nil ? "Simulated" : model.latestAt?.formatted(date: .omitted, time: .standard))
             HStack(spacing: 20) {
                 switch display {
+                case let .score(v, _, _)? where sim != nil:
+                    ScoreRing(score: v, tint: .orange)
+                    VStack(alignment: .leading, spacing: 6) {
+                        StatusPill(text: "Simulated signal", symbol: "waveform.badge.exclamationmark", tint: .orange)
+                        if let hz = sim?.dominantHz {
+                            Text("Detected as tremor · \(hz, specifier: "%.1f") Hz").font(.subheadline.weight(.semibold))
+                        }
+                        Text("From the watch's Simulate page. Not a real reading, not saved.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
                 case let .score(v, low, high)?:
                     let cmp = UsualComparison(score: v, baseline: model.usual)
                     ScoreRing(score: v, tint: cmp?.tint ?? .teal)
@@ -167,7 +280,8 @@ private struct TremorCard: View {
                         if let usual = model.usual { detail("Your usual", "\(Int(usual.rounded()))") }
                     }
                 case let .notEnoughData(reason)?:
-                    ScoreRing(score: nil, tint: .secondary)
+                    // A window the model did not count: the rules' score, grey and labelled "rules", never a tremor score.
+                    ScoreRing(score: rulesScore, tint: .gray, caption: rulesScore == nil ? "of 100" : "rules")
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Not enough data").font(.headline)
                         Text(reason).font(.subheadline).foregroundStyle(.secondary)
@@ -183,6 +297,16 @@ private struct TremorCard: View {
                 Spacer(minLength: 0)
             }
             .padding(.vertical, 4)
+            .onChange(of: sim != nil) { _, shown in model.simLog("tremor card shows simulated: \(shown)") }
+            .task {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(5))
+                    now = .now
+                }
+            }
+            if sim == nil, let d = model.latestDecision, let at = model.latestAt, abs(d.startedAt.timeIntervalSince(at)) < 1 {
+                ModelLine(decision: d)
+            }
             if recent.count >= 2 {
                 TrendChart(points: recent, usual: model.usual, doses: recentDoses).padding(.top, 6)
                 HStack {
@@ -193,6 +317,13 @@ private struct TremorCard: View {
                 .font(.caption).foregroundStyle(.secondary)
             }
         }
+    }
+
+    /// The rules' score for the reading shown, when the model refused it (from the same window's model decision).
+    private var rulesScore: Double? {
+        guard simulated == nil, let d = model.latestDecision, let at = model.latestAt,
+              abs(d.startedAt.timeIntervalSince(at)) < 1, d.rulesStatus == .ok else { return nil }
+        return d.rulesScore
     }
 
     private func detail(_ title: String, _ value: String) -> some View {

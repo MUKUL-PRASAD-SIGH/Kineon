@@ -7,7 +7,7 @@ struct TremorTrackWatchApp: App {
     @State private var page = Page.live
     @Environment(\.scenePhase) private var phase
 
-    enum Page: Hashable { case live, dose, calm }
+    enum Page: Hashable { case live, dose, calm, simulate }
 
     init() {
         let link = WatchLink()
@@ -21,6 +21,7 @@ struct TremorTrackWatchApp: App {
                 LiveView(page: $page).tag(Page.live)
                 DoseView().tag(Page.dose)
                 CalmView().tag(Page.calm)
+                SimulationView().tag(Page.simulate)
             }
             .tabViewStyle(.verticalPage)
             .environment(link)

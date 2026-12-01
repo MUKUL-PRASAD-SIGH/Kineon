@@ -11,6 +11,9 @@ extern "C" {
 char *neurosense_score_json_v1(const char *input);
 void neurosense_free_json_v1(char *output);
 
+/* The embedded tremor model's version, or NULL without one. Static storage: do not free. */
+const char *neurosense_model_version_v1(void);
+
 #ifdef __cplusplus
 }
 #endif

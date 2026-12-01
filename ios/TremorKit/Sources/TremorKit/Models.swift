@@ -257,6 +257,65 @@ public struct Report: ContractModel, Sendable {
     public static var wireKeys: [String] { keys(CodingKeys.self) }
 }
 
+/// The latest scored live phone window for a guardian (GET /v2/patients/{pid}/live-phone-reading).
+public struct LivePhoneReading: ContractModel, Equatable, Sendable {
+    public var at: Date
+    public var result: ScoreResult
+    public var sampleRateHz: Double
+    public var sampleCount: Int
+
+    public init(at: Date, result: ScoreResult, sampleRateHz: Double, sampleCount: Int) {
+        self.at = at; self.result = result; self.sampleRateHz = sampleRateHz; self.sampleCount = sampleCount
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case at, result, sampleRateHz = "sample_rate_hz", sampleCount = "sample_count"
+    }
+    public static let schemaName = "LivePhoneReading"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+/// One calendar day (UTC) of phone readings: how many windows, how many scored, and their scores.
+public struct LivePhoneDay: ContractModel, Equatable, Sendable, Identifiable {
+    /// "yyyy-MM-dd", a UTC calendar day.
+    public var day: String
+    public var windows: Int
+    public var scoredWindows: Int
+    public var averageScore: Double?
+    public var minScore: Double?
+    public var maxScore: Double?
+
+    public var id: String { day }
+
+    public init(day: String, windows: Int, scoredWindows: Int, averageScore: Double?, minScore: Double?, maxScore: Double?) {
+        self.day = day; self.windows = windows; self.scoredWindows = scoredWindows
+        self.averageScore = averageScore; self.minScore = minScore; self.maxScore = maxScore
+    }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case day, windows, scoredWindows = "scored_windows", averageScore = "average_score",
+             minScore = "min_score", maxScore = "max_score"
+    }
+    public static let schemaName = "LivePhoneDay"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+
+    /// Daily summaries from a patient's own history, grouped by UTC day, as Android's HistoryScreen does.
+    public static func summarize(_ points: [TimelinePoint]) -> [LivePhoneDay] {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = TimeZone(identifier: "UTC")!
+        let groups = Dictionary(grouping: points) { p -> String in
+            let c = cal.dateComponents([.year, .month, .day], from: p.at)
+            return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+        }
+        return groups.map { day, readings in
+            let scores = readings.compactMap { $0.result.status == .ok ? $0.result.tremorScore : nil }
+            return LivePhoneDay(day: day, windows: readings.count, scoredWindows: scores.count,
+                                averageScore: scores.isEmpty ? nil : scores.reduce(0, +) / Double(scores.count),
+                                minScore: scores.min(), maxScore: scores.max())
+        }.sorted { $0.day < $1.day }
+    }
+}
+
 /// What decided one window: the backend model's answer and probability next to the rules (GET /v2/model/recent).
 /// For checking a model live; the patient's history is the timeline.
 public struct ModelDecision: ContractModel, Equatable, Sendable, Identifiable {
@@ -275,7 +334,16 @@ public struct ModelDecision: ContractModel, Equatable, Sendable, Identifiable {
     public var finalScore: Double?
     public var label: String?
 
-    public var id: String { "\(startedAt.timeIntervalSince1970)-\(source)" }
+    public var id: String { "\(startedAt.timeIntervalSince1970)-\(source)-\(patientId)" }
+
+    public init(patientId: String, startedAt: Date, source: String, decision: String, probability: Double?,
+                modelVersion: String?, rulesStatus: ScoreStatus, rulesReason: String?, rulesScore: Double?,
+                finalStatus: ScoreStatus, finalReason: String?, finalScore: Double?, label: String? = nil) {
+        self.patientId = patientId; self.startedAt = startedAt; self.source = source; self.decision = decision
+        self.probability = probability; self.modelVersion = modelVersion; self.rulesStatus = rulesStatus
+        self.rulesReason = rulesReason; self.rulesScore = rulesScore; self.finalStatus = finalStatus
+        self.finalReason = finalReason; self.finalScore = finalScore; self.label = label
+    }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case patientId = "patient_id", startedAt = "started_at", source, decision, probability,
@@ -293,7 +361,9 @@ public var contractModels: [any ContractModel.Type] { [
     CalmEvaluateRequest.self, CalmDecision.self, CalmOutcome.self, Consent.self, Report.self, APIClient.ApprovedLink.self,
     RegisterRequest.self, LoginRequest.self, ServerAccount.self, AuthSession.self, GuardianInvite.self,
     GuardianLinkRequest.self, PushTokenRequest.self, TremorAlert.self, AlertVerdict.self, Episode.self,
-    MonitorStatus.self, ModelDecision.self, DaySummary.self, DailySummary.self,
+    MonitorStatus.self, ModelDecision.self, LivePhoneReading.self, LivePhoneDay.self,
+    DaySummary.self, DailySummary.self,
     ClinicalCaseSource.self, ClinicalCase.self, ClinicalReplay.self,
     DoctorInviteRequest.self, DoctorInvite.self, DoctorShare.self,
+    PatientLocation.self, Emergency.self, FalseAlarm.self, EmergencyAnswer.self, GuardianLive.self,
 ] }

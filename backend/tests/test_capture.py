@@ -122,3 +122,11 @@ def test_a_restarted_backend_keeps_the_last_label(tmp_path):
     s = after.state("rig")
     assert s is not None and (s.participant, s.session, s.label, s.wrist) == ("p03", "s1", "brushing", "left")
     assert after.state("someone-else") is None
+
+
+def test_simulated_windows_are_scored_but_never_kept(capture_on):
+    body = _window(pid=main.SIMULATED_PREFIX + "tremor", tremor=True)
+    r = client.post("/v1/windows", json=body, headers={"X-Watch-Upload-Id": "sim-1"})
+    assert r.status_code == 200 and r.json()["status"] == "ok"
+    assert _lines(capture_on) == []  # not in the training capture
+    assert main.store.points(body["patient_id"]) == []  # not in any history, so no baseline or alert either

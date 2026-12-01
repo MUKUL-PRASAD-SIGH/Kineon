@@ -47,10 +47,64 @@ final class AppModel {
     var server: URL? { SetupInput.serverURL(serverText) }
     var patientProblem: String? { SetupInput.patientIdProblem(patientIdText) }
     var patientId: String? { patientProblem == nil ? SetupInput.patientId(patientIdText) : nil }
-    var api: APIClient? { server.map { APIClient(baseURL: $0, patientDeviceKey: patientDeviceKey) } }
+    /// Readings are scored on this phone by Rust NeuroSense (rules, plus the tremor model for watch windows) and saved
+    /// here; nothing is uploaded. Always in the Patient Demo build (twin of Android's ON_DEVICE_DEMO build); in the main
+    /// app when the patient turns on "Score on this iPhone".
+    var onDeviceDemo: Bool { NeuroSense.isPatientDemoBuild || (NeuroSense.isAvailable && scoreOnPhone) }
+    /// Main app: score watch readings on this iPhone instead of the server. Its history is kept apart from the server's.
+    /// The latest on-phone model decisions (watch windows and the Simulate page), newest first, in memory only:
+    /// the Summary's Model check card when scoring here, as GET /v2/model/recent is when scoring on the server.
+    private(set) var phoneDecisions: [ModelDecision] = []
+    /// How the model decided the newest real reading (on this phone or on the server). The Tremor card and the
+    /// watch show it next to the score, so every new window visibly changes them.
+    private(set) var latestDecision: ModelDecision?
+
+    private func noteDecision(_ d: ModelDecision) {
+        guard !WatchWire.isSimulated(d.patientId), d.startedAt >= latestDecision?.startedAt ?? .distantPast else { return }
+        latestDecision = d
+    }
+    /// The latest Simulate-page result and when it arrived. The Tremor card shows it, marked, for 2 minutes; it is
+    /// never saved to the history, the trends or the baseline.
+    private(set) var simulatedLatest: ScoreResult?
+    private(set) var simulatedAt: Date?
+
+    /// Diagnostics for the Simulate page: one line per event in Application Support/simulation-log.txt (last 200
+    /// lines), so a run on the devices can be checked afterwards. Holds no patient data.
+    func simLog(_ line: String) {
+        let url = URL.applicationSupportDirectory.appending(path: "simulation-log.txt")
+        var lines = ((try? String(contentsOf: url, encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        lines.append("\(Date().ISO8601Format(.iso8601.time(includingFractionalSeconds: true))) \(line)")
+        try? lines.suffix(200).joined(separator: "\n").write(to: url, atomically: true, encoding: .utf8)
+    }
+
+    /// Scores a watch window on this phone and remembers how the model decided.
+    private func scoreHere(_ w: MotionWindow) async throws -> ScoreResult {
+        let (result, decision) = try await NeuroSense.decide(w)
+        // The watch delivers a window twice (queued and by message); keep one row per window, newest window first.
+        phoneDecisions.removeAll { $0.id == decision.id }
+        phoneDecisions.append(decision)
+        phoneDecisions.sort { $0.startedAt > $1.startedAt }
+        noteDecision(decision)
+        if phoneDecisions.count > 50 { phoneDecisions.removeLast(phoneDecisions.count - 50) }
+        return result
+    }
+
+    var scoreOnPhone: Bool {
+        didSet {
+            defaults.set(scoreOnPhone, forKey: "scoreOnPhone")
+            if oldValue != scoreOnPhone { loadReadingHistory(); pushToWatch(); Task { await drainWatch() } }
+        }
+    }
+    var api: APIClient? {
+        onDeviceDemo ? nil : server.map { APIClient(baseURL: $0, patientDeviceKey: patientDeviceKey) }
+    }
 
     /// Sign-in to the Kineon server for guardian invites and tremor alerts (ServerSession.swift).
     let serverSession = ServerSession()
+    /// Guardian emergencies on the patient's side: location sharing and "false alarm" (PatientEmergency.swift).
+    let emergency = PatientEmergency()
+    /// The server for sign-in, guardians and emergencies. Unlike `api`, it stays set while scoring on this iPhone.
+    var serverAPI: APIClient? { server.map { APIClient(baseURL: $0) } }
 
     /// The original medical details remain on this iPhone.
     private(set) var medical = MedicalInfo()
@@ -78,6 +132,8 @@ final class AppModel {
     let watch = PhoneWatchLink()
     /// Live accelerometer recording on the Tremor tab.
     let live = LiveTremor()
+    /// Debug-only illustrative Guardian relay (control plane), off unless its config file is on this phone.
+    let relay = GuardianRelayDemo()
 
     private let defaults = UserDefaults.standard
     private let patientDeviceKey: String = {
@@ -97,6 +153,7 @@ final class AppModel {
         patientIdText = defaults.string(forKey: "patientId") ?? ""
         isSetUp = defaults.bool(forKey: "setupDone")
         themeMode = defaults.string(forKey: "themeMode") ?? "system"
+        scoreOnPhone = defaults.bool(forKey: "scoreOnPhone")
         activeRole = defaults.string(forKey: "activeRole").flatMap(Role.init(rawValue:))
         guardianAccount = defaults.data(forKey: "guardianAccount").flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
         guardianProfile = defaults.data(forKey: "guardianProfile").flatMap { try? JSONDecoder().decode(GuardianProfile.self, from: $0) }
@@ -110,8 +167,12 @@ final class AppModel {
         loadReadingHistory()
         watch.onWindow = { [weak self] w in Task { await self?.ingest(w) } }
         watch.onDose = { [weak self] d in Task { await self?.logDose(d) } }
+        watch.onSimulatedWindow = { [weak self] w in Task { await self?.scoreSimulated(w) } }
         watch.onActivated = { [weak self] in self?.pushToWatch() }
-        live.onWindow = { [weak self] w in await self?.ingestLive(w) ?? (nil, false) }
+        live.onWindow = { [weak self] w in
+            self?.relay.sendSample()
+            return await self?.ingestLive(w) ?? (nil, false)
+        }
         migrateLegacyAccounts()
         medical = MedicalInfo.load(for: account?.localId)
         if account != nil, activeRole == nil { activeRole = .patient }
@@ -455,11 +516,39 @@ final class AppModel {
         await drainWatch()
     }
 
+    /// The watch's "Simulated tremor" demo: score the window and hand the result straight back. It never touches
+    /// this patient's history, queue or alerts, and the backend keeps nothing for `WatchWire.simulatedPatientId`.
+    /// When scoring on this iPhone, Rust NeuroSense scores it with the same rules and model, offline.
+    func scoreSimulated(_ w: MotionWindow) async {
+        guard w.patientId == WatchWire.simulatedPatientId else { simLog("ignored window for \(w.patientId)"); return }
+        simLog("sim window in: started \(w.startedAt.ISO8601Format()) samples \(w.accel.count) gyro \(w.gyro?.count ?? 0) onPhone \(onDeviceDemo)")
+        let r: ScoreResult
+        if onDeviceDemo {
+            r = (try? await scoreHere(w)) ?? ScoreResult(status: .insufficientData, reason: "scorer_unavailable")
+        } else if let server {
+            // Posted under this patient, so the backend opens a SIMULATED emergency for their guardians.
+            var mine = w
+            mine.patientId = WatchWire.simulatedPatientId(for: patientId)
+            do { r = try await APIClient(baseURL: server).postWindow(mine) }
+            catch { r = ScoreResult(status: .insufficientData, reason: "server_unreachable") }
+        } else {
+            r = ScoreResult(status: .insufficientData, reason: "server_unreachable")
+        }
+        simulatedLatest = r
+        simulatedAt = .now
+        simLog("sim scored: \(r.status.rawValue) \(r.reason ?? "-") score \(r.tremorScore.map { String($0) } ?? "-") hz \(r.dominantHz.map { String($0) } ?? "-"); decisions held \(phoneDecisions.count), sims \(phoneDecisions.filter { $0.patientId == WatchWire.simulatedPatientId }.count)")
+        simLog("sim score sent to watch: \(watch.sendSimulatedScore(r))")
+    }
+
     /// A 10-second window from a live recording: scored like any other, queued if the server is down,
     /// and the history reloaded so the live reading appears in it straight away.
     func ingestLive(_ w: MotionWindow) async -> (ScoreResult?, Bool) {
         var w = w
         if let patientId { w.patientId = patientId }
+        if onDeviceDemo {
+            let r = (try? await scoreLocally(w)) ?? ScoreResult(status: .insufficientData, reason: "scorer_unavailable")
+            return (r, false)
+        }
         do {
             let r = try await post(.window(w))
             show(r, at: w.startedAt, source: .phone)
@@ -471,16 +560,47 @@ final class AppModel {
         }
     }
 
-    /// A phone test result, so it shows on the home screen too.
-    func notePhoneTest(_ r: ScoreResult, at: Date) {
-        show(r, at: at, source: .phone)
+    /// Scores a 30-second phone test: on this phone in the Patient Demo build, otherwise on the server.
+    func scorePhoneTest(_ w: MotionWindow) async throws -> ScoreResult {
+        if onDeviceDemo { return try await scoreLocally(w) }
+        guard let api else { throw URLError(.badURL) }
+        let r = try await api.postPhoneTest(w)
+        show(r, at: w.startedAt, source: .phone)
         Task { await refresh() }
+        return r
+    }
+
+    /// Patient Demo: score with NeuroSense and add the reading to this phone's history.
+    private func scoreLocally(_ w: MotionWindow) async throws -> ScoreResult {
+        let scope = readingScope
+        let r = try await NeuroSense.score(w)
+        guard let scope, scope == readingScope, scope.patientId == w.patientId, account != nil else { return r }
+        var history = timeline ?? Timeline(patientId: scope.patientId)
+        history.points.removeAll { $0.at == w.startedAt }
+        history.points.append(TimelinePoint(at: w.startedAt, result: r))
+        history.points.sort { $0.at < $1.at }
+        saveLocalHistory(history, scope)
+        show(r, at: w.startedAt, source: .phone)
+        return r
+    }
+
+    private func saveLocalHistory(_ history: Timeline, _ scope: ReadingScope) {
+        timeline = history
+        do { try scope.saveHistory(history); watchStorageFailed = false } catch { watchStorageFailed = true }
     }
 
     /// Posts a dose, or queues it. Returns true if it reached the server now.
     @discardableResult
     func logDose(_ d: DoseEvent) async -> Bool {
         guard let patientId else { return false }
+        if onDeviceDemo {
+            guard let scope = readingScope else { return false }
+            var history = timeline ?? Timeline(patientId: patientId)
+            history.doses.append(d)
+            history.doses.sort { $0.takenAt < $1.takenAt }
+            saveLocalHistory(history, scope)
+            return !watchStorageFailed
+        }
         do {
             _ = try await post(.dose(patientId: patientId, d))
             await refreshTimeline()
@@ -492,6 +612,7 @@ final class AppModel {
     }
 
     func refresh() async {
+        if onDeviceDemo { await drainWatch(); return }
         await sendPending()
         await refreshTimeline()
     }
@@ -518,7 +639,14 @@ final class AppModel {
                     let window = try JSONDecoder.tremor.decode(MotionWindow.self, from: Data(contentsOf: file))
                     let result: ScoreResult
                     do {
-                        result = try await client.postWindow(window, uploadId: file.deletingPathExtension().lastPathComponent)
+                        if onDeviceDemo {
+                            result = try await scoreHere(window)
+                        } else {
+                            result = try await client.postWindow(window, uploadId: file.deletingPathExtension().lastPathComponent)
+                            // The server's model answer for this window, for the Tremor card and the watch.
+                            if let d = try? await client.recentModelDecisions(patientId: window.patientId, limit: 3)
+                                .first(where: { abs($0.startedAt.timeIntervalSince(window.startedAt)) < 1 }) { noteDecision(d) }
+                        }
                         if readingScope == scope { serverReachable = true }
                     } catch {
                         if readingScope == scope { serverReachable = error is APIError }
@@ -590,7 +718,9 @@ final class AppModel {
     }
 
     private var readingScope: ReadingScope? {
-        guard let server, let patientId else { return nil }
+        guard let patientId else { return nil }
+        if onDeviceDemo { return ReadingScope(server: URL(string: "neurosense-local://this-phone")!, patientId: patientId) }
+        guard let server else { return nil }
         return ReadingScope(server: server, patientId: patientId)
     }
 
@@ -636,8 +766,9 @@ final class AppModel {
     }
 
     private func pushToWatch() {
+        let decision = latestDecision.flatMap { d in latestAt.map { abs(d.startedAt.timeIntervalSince($0)) < 1 } == true ? d : nil }
         watch.push(PhoneContext(patientId: isSetUp ? patientId : nil, latest: latest, latestAt: latestAt,
-                                usual: baseline?.medianScore))
+                                usual: baseline?.medianScore, decision: decision))
     }
 }
 

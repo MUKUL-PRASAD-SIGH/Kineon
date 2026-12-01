@@ -27,6 +27,8 @@
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>Kineon sends tremor readings to your clinic's server on this network.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>If you turn on location sharing, Kineon sends your location to your guardians while a tremor emergency is open.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Kineon reads your phone's motion sensor during the 30-second tremor test.</string>
 	<key>UILaunchScreen</key>

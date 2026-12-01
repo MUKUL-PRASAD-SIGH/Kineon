@@ -28,6 +28,10 @@ public enum ScoreDisplay: Equatable, Sendable {
         case ("sample_rate_too_low", _): "The sensor was too slow for this reading."
         case ("window_too_short", _): "The reading was too short."
         case ("malformed_data", _): "The reading could not be read."
+        case ("irregular_timestamps", _): "The sensor's samples arrived unevenly, so this reading was not scored."
+        case ("scorer_unavailable", _): "The on-device scorer could not run on this phone."
+        // Set by the iPhone, not the backend: the simulated-tremor demo could not reach the server.
+        case ("server_unreachable", _): "The iPhone could not reach the server, so this was not scored."
         default: "The reading could not be scored."
         }
     }

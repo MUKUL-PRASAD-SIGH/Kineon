@@ -93,6 +93,8 @@ private struct GuardianHome: View {
                         }
                     }
                     GuardianAlertsCard()
+                    GuardianLivePhoneReadingCard()
+                    if model.serverSession.liveReadingAccess != true { GuardianRelayDemoCard() }
                     DailySummarySection(role: .guardian)
                     if let linked = model.linkedPatient { readings(linked) } else { addPatient }
                     Card {

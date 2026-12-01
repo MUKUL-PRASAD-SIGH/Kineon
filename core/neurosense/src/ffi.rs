@@ -1,7 +1,7 @@
 use std::ffi::{CStr, CString, c_char};
 use std::ptr;
 
-use crate::{MotionWindow, score_window};
+use crate::{MotionWindow, TreeModel, score_window};
 
 /// # Safety
 /// A non-null input must point to a readable, NUL-terminated UTF-8 JSON string.
@@ -20,6 +20,18 @@ pub unsafe extern "C" fn neurosense_score_json_v1(input: *const c_char) -> *mut 
     .ok()
     .flatten()
     .unwrap_or(ptr::null_mut())
+}
+
+/// The embedded model's version, or NULL when the build has no usable model. Static: never free it.
+#[unsafe(no_mangle)]
+pub extern "C" fn neurosense_model_version_v1() -> *const c_char {
+    static VERSION: std::sync::OnceLock<Option<CString>> = std::sync::OnceLock::new();
+    VERSION
+        .get_or_init(|| {
+            TreeModel::embedded().and_then(|m| CString::new(m.model_version.clone()).ok())
+        })
+        .as_ref()
+        .map_or(ptr::null(), |v| v.as_ptr())
 }
 
 /// # Safety
@@ -48,7 +60,7 @@ mod tests {
         unsafe { neurosense_free_json_v1(output) };
         let result: serde_json::Value = serde_json::from_slice(&response).unwrap();
         assert_eq!(result["status"], "insufficient_data");
-        assert_eq!(result["classifier_status"], "model_unavailable");
+        assert_eq!(result["classifier_status"], "quality_refused");
         assert!(result["tremor_score"].is_null());
     }
 }
