@@ -93,6 +93,12 @@ class AppLogicTest {
     }
 
     @Test
+    fun accountKeyIgnoresCaseAndPhoneFormatting() {
+        assertEquals(Account.key("Raghu@Example.com "), Account.key("raghu@example.com"))
+        assertEquals(Account.key("+91 98765-43210"), Account.key("919876543210"))
+    }
+
+    @Test
     fun median() {
         assertNull(emptyList<Double>().median())
         assertEquals(2.0, listOf(3.0, 1.0, 2.0).median()!!, 0.0)

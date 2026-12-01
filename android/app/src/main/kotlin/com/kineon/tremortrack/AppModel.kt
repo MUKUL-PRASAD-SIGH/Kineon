@@ -51,14 +51,40 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
 
     var serverText by mutableStateOf(prefs.getString("serverURL", null) ?: "http://192.168.1.10:8000"); private set
     var patientIdText by mutableStateOf(prefs.getString("patientId", null) ?: ""); private set
+    /** "system" (follow the phone, the default), "light" or "dark". */
+    var themeMode by mutableStateOf(prefs.getString("themeMode", null) ?: "system"); private set
+    fun updateThemeMode(v: String) { themeMode = v; prefs.edit().putString("themeMode", v).apply() }
     var isSetUp by mutableStateOf(prefs.getBoolean("setupDone", false)); private set
     /** The signed-in person. Demo sign-in: kept on this phone only, nothing is verified. */
     var account by mutableStateOf(prefs.getString("account", null)?.let {
         runCatching { TremorJson.decodeFromString(Account.serializer(), it) }.getOrNull()
     }); private set
+    /** A guardian (carer) signed in on this phone instead of a patient. Same demo sign-in, kept separately. */
+    var guardianAccount by mutableStateOf(prefs.getString("guardianAccount", null)?.let {
+        runCatching { TremorJson.decodeFromString(Account.serializer(), it) }.getOrNull()
+    }); private set
+    /** Who the guardian looks after. Null until the guardian's setup is done. */
+    var guardianProfile by mutableStateOf(prefs.getString("guardianProfile", null)?.let {
+        runCatching { TremorJson.decodeFromString(GuardianProfile.serializer(), it) }.getOrNull()
+    }); private set
+    /** Which signed-in role the app opens on: "patient" or "guardian". Both can stay signed in on one phone. */
+    var activeRole by mutableStateOf(prefs.getString("activeRole", null)); private set
+    /** The role whose sign-in screen is open (the landing page, or "Switch to ..."). Not saved. */
+    var pickedRole by mutableStateOf<String?>(null)
+    private fun setActive(role: String?) { activeRole = role; prefs.edit().putString("activeRole", role).apply() }
+
+    /** Switches to a role that is already signed in, or opens its sign-in screen. */
+    fun switchRole(role: String) {
+        val signedIn = if (role == "patient") account != null else guardianAccount != null
+        if (signedIn) { pickedRole = null; setActive(role) } else pickedRole = role
+    }
+
+    /** The code a guardian types to add this patient, made once per patient account on this phone. */
+    var patientCode by mutableStateOf<String?>(null); private set
     /** The original medical details remain on this phone. */
     var medical by mutableStateOf(MedicalInfo.load(medicalFile)); private set
     private var approvals by mutableStateOf(loadApprovals())
+    init { syncPatientRef() }
 
     var lastDoseLabel: String
         get() = prefs.getString("lastDoseLabel", null) ?: "Levodopa"
@@ -120,6 +146,7 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
         if (v == patientIdText) return
         patientIdText = v
         prefs.edit().putString("patientId", v).apply()
+        syncPatientRef()
         loadReadingHistory()
     }
 
@@ -178,9 +205,83 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     // Account
 
     fun signIn(a: Account) {
+        remember("patient", a)
         account = a
+        setActive("patient")
         prefs.edit().putString("account", TremorJson.encodeToString(Account.serializer(), a)).apply()
         if (patientIdText.isEmpty()) updatePatientIdText(a.suggestedPatientId)
+        syncPatientRef()
+    }
+
+    // Accounts made on this phone, kept after log out so "Log in" can find them again. Demo only: no password,
+    // and nothing leaves the phone.
+    @Serializable
+    private data class Registered(val role: String, val account: Account)
+
+    private fun registry(): List<Registered> = runCatching {
+        TremorJson.decodeFromString(ListSerializer(Registered.serializer()), prefs.getString("registry", null) ?: "[]")
+    }.getOrDefault(emptyList())
+
+    private fun remember(role: String, a: Account) {
+        val rest = registry().filterNot { it.role == role && it.account.key == a.key }
+        prefs.edit().putString("registry", TremorJson.encodeToString(ListSerializer(Registered.serializer()), rest + Registered(role, a))).apply()
+    }
+
+    /** The account made on this phone with this email or phone number, for "patient" or "guardian". */
+    fun findAccount(role: String, contact: String): Account? {
+        val k = Account.key(contact)
+        return registry().firstOrNull { it.role == role && it.account.key == k }?.account
+    }
+
+    fun signInGuardian(a: Account) {
+        remember("guardian", a)
+        guardianAccount = a
+        setActive("guardian")
+        prefs.edit().putString("guardianAccount", TremorJson.encodeToString(Account.serializer(), a)).apply()
+    }
+
+    // Adding a patient by code, all on this phone. Demo only: the code is not a secret and no server is involved.
+    @Serializable
+    data class PatientRef(val code: String, val key: String, val name: String, val patientId: String)
+
+    private fun patientRefs(): List<PatientRef> = runCatching {
+        TremorJson.decodeFromString(ListSerializer(PatientRef.serializer()), prefs.getString("patientRefs", null) ?: "[]")
+    }.getOrDefault(emptyList())
+
+    /** Keeps this patient's code, name and patient ID current so a guardian who added them sees changes. */
+    private fun syncPatientRef() {
+        val a = account ?: return
+        val refs = patientRefs()
+        val code = refs.firstOrNull { it.key == a.key }?.code
+            ?: generateSequence { "%06d".format(java.security.SecureRandom().nextInt(1_000_000)) }.first { c -> refs.none { it.code == c } }
+        val rest = refs.filter { it.key != a.key }
+        prefs.edit().putString("patientRefs",
+            TremorJson.encodeToString(ListSerializer(PatientRef.serializer()), rest + PatientRef(code, a.key, a.name, patientId ?: ""))).apply()
+        patientCode = code
+    }
+
+    /** The patient a guardian added, as the patient last saved their details. */
+    fun linkedPatient(): PatientRef? = guardianProfile?.patientCode?.let { c -> patientRefs().firstOrNull { it.code == c } }
+
+    /** Adds the patient with this code to the guardian. False when no patient on this phone has it. */
+    fun linkPatient(code: String): Boolean {
+        val ref = patientRefs().firstOrNull { it.code == code.trim() } ?: return false
+        saveGuardianProfile((guardianProfile ?: GuardianProfile(ref.name)).copy(patientName = ref.name, patientCode = ref.code))
+        return true
+    }
+
+    fun unlinkPatient() { guardianProfile?.let { saveGuardianProfile(it.copy(patientCode = null)) } }
+
+    fun saveGuardianProfile(p: GuardianProfile) {
+        guardianProfile = p
+        prefs.edit().putString("guardianProfile", TremorJson.encodeToString(GuardianProfile.serializer(), p)).apply()
+    }
+
+    fun signOutGuardian() {
+        guardianAccount = null
+        guardianProfile = null
+        prefs.edit().remove("guardianAccount").remove("guardianProfile").apply()
+        setActive(if (account != null) "patient" else null)
     }
 
     fun rename(name: String) {
@@ -195,11 +296,23 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
         saved.save(medicalFile)
     }
 
+    /** Adds a contact, or replaces the one with the same id. */
+    fun saveEmergencyContact(c: EmergencyContact) {
+        val list = medical.emergencyContacts
+        saveMedical(medical.copy(emergencyContacts = if (list.any { it.id == c.id }) list.map { if (it.id == c.id) c else it } else list + c))
+    }
+
+    fun removeEmergencyContacts(ids: Set<String>) {
+        saveMedical(medical.copy(emergencyContacts = medical.emergencyContacts.filter { it.id !in ids }))
+    }
+
     /** Signs out and clears this phone's setup and medical details. Readings and any clinic sharing stay on the server. */
     fun signOut() {
         live.stop()
         account = null
         prefs.edit().remove("account").apply()
+        patientCode = null
+        setActive(if (guardianAccount != null) "guardian" else null)
         medical = MedicalInfo()
         medicalFile.delete()
         resetSetup()
@@ -434,6 +547,13 @@ data class Account(
 ) {
     enum class Method(val title: String) { EMAIL("Email"), PHONE("Phone"), APPLE("Apple"), GOOGLE("Google") }
 
+    companion object {
+        fun key(contact: String): String = contact.trim().let { if (it.contains("@")) it.lowercase() else it.filter(Char::isDigit) }
+    }
+
+    /** Email in lower case, or phone digits only, so "Log in" matches however it was typed. */
+    val key: String get() = key(contact)
+
     val firstName: String get() = name.trim().split(" ").firstOrNull { it.isNotEmpty() } ?: name
 
     val initials: String
@@ -450,6 +570,10 @@ data class Account(
             .split('-').filter { it.isNotEmpty() }.joinToString("-")
             .take(40)
 }
+
+/** The person a guardian looks after. Kept on this phone only. */
+@Serializable
+data class GuardianProfile(val patientName: String, val relationship: String = "", val patientCode: String? = null)
 
 /** Sign-in field checks. Twin of `Validate` in LoginView.swift. */
 object Validate {

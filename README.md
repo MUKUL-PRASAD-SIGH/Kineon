@@ -13,15 +13,18 @@ The backend and doctor dashboard are built and tested. The Swift iPhone and Appl
 | Signal-quality gate, tremor score, confidence band | Built. Checked on synthetic signals and the PADS dataset. |
 | Activity separation (voluntary movement vs tremor) | Built, with known limits (below). |
 | Personal baseline | Built. Rolling median over the last 200 good windows. |
+| Tremor model training | Capture mode, shared features, training-set builder and a Colab notebook comparing rules, XGBoost and ssl-wearables are built. No model has been trained on real recordings yet. The backend can load one with `KINEON_MODEL`; without it, scoring is the rules alone. See `Model_Training.md`. |
 | Timeline, dose log, review queue | Built, on SQLite. |
 | Calm Mode decision and outcome log | Built. Thresholds are untuned guesses. |
 | Reports in English, Hindi and Kannada | Built. Hindi and Kannada text is machine-written and unreviewed. |
 | PDF, CSV and PNG export with consent, audit log and signed digest | Built. |
 | Calm voice (ElevenLabs) | Built, never called against the real API. Needs a key. |
 | Doctor dashboard (React) | Saved patient files, two-sided live sharing, historical charts, and signed exports. |
-| iPhone app (SwiftUI) | Runs on an iPhone 17; the watch-to-backend path works. Phone tremor test, watch upload queue, offline reading history, dose log, medical details, doctor access controls, SOS calling to emergency contacts and the regional emergency number, and required health details at sign-up. |
+| iPhone app (SwiftUI) | Runs on an iPhone 17; the watch-to-backend path works. Phone tremor test, watch upload queue, offline reading history, dose log, medical details, doctor access controls, SOS calling to emergency contacts and the regional emergency number, and required health details at sign-up. Patient/Guardian role screens and local patient-code linking have been added; those flows have not been individually device-tested. |
 | Apple Watch app | Runs on an Apple Watch SE 3; its windows are scored by the backend. Sample rate, battery use and all-day recording not yet measured. Live motion at 50 Hz under a workout session, all-day recording, dose log, Calm screen. Relays through the phone. |
 | Android app (Kotlin, Jetpack Compose) | Builds, passes its JVM tests and lint, and its API client passes live tests against the backend. Not yet run on a phone or emulator. Phone tremor test, live recording, offline history, upload queue, dose log, medical details, doctor live sharing, PDF/PNG export. No watch yet (Wear OS is planned). |
+| Patient and Guardian roles (iOS, Android) | Built. Separate local demo accounts and role-specific sign-in/sign-up; accounts have no password. Both roles can stay signed in on one phone and switch roles. A guardian can add a patient with the six-digit code shown in the patient account and view that patient on the same phone. Role flows have not been individually device-tested. |
+| SOS, emergency details and appearance (iOS, Android) | Built. SOS calls go through the system dialer; no alert or data is sent to emergency contacts. Health details and appearance controls are included. |
 | Authentication | Clinic key for saved files and a patient code for live sharing. Use synthetic data on a trusted network. |
 
 ## Run it
@@ -87,6 +90,8 @@ All optional. Set them before starting the backend.
 | `ELEVENLABS_VOICE_ID` | none | Default voice. `ELEVENLABS_VOICE_ID_KN`, `_HI` and `_EN` override it per language. |
 | `ELEVENLABS_MODEL` | `eleven_v3` | The only ElevenLabs model whose language list includes Kannada. Check the id when you add a key. |
 | `KINEON_VOICE_CACHE` | `data/voice_cache` | Generated audio. A hand-made `kn.mp3` here is served first, as a pre-recorded fallback for a demo. |
+| `KINEON_MODEL` | none (rules only) | Path to a trained tremor model (`.onnx` with its `.meta.json`) exported by the Colab notebook. It decides tremor, not tremor or not sure for watch windows; see `GET /v2/model`. A missing or mismatched file falls back to the rules. |
+| `KINEON_CAPTURE_DIR` | none (off) | Capture mode for training data. When set, every uploaded window is also saved raw to `<dir>/<date>.ndjson` with the label set through `POST /v2/capture/label`. Holds health data: keep it out of Git and use it only with consent. |
 
 ## The contract
 
@@ -122,8 +127,8 @@ Exports are hashed with SHA-256 and signed with Ed25519. The digest comes back i
 - **Calm Mode thresholds are guesses.** The outcome log is the data to tune them with.
 - **The Hindi and Kannada text needs a native speaker** before it reaches a doctor.
 - **The PDF is English only.** Its fonts cannot draw Indian scripts.
-- **The iOS app is only partly checked on hardware.** It runs on one iPhone 17 and Apple Watch SE 3, and watch windows are scored end to end. The sample rate, battery use, all-day recording, offline queue and the SOS screen have not been checked on a device, and HealthKit under a free Apple ID is unconfirmed. SOS calls go through the dialer; it does not send alerts or share data with emergency contacts. The Swift package tests and the contract check need a Mac to run.
-- **The app's sign-in is a demo.** The phone keeps the original medical details. Live approval files a copy in the database. The record contains information entered in the app. Hospital records require an external integration. Signed reports come from the dashboard.
+- **The iOS app is only partly checked on hardware.** It runs on one iPhone 17 and Apple Watch SE 3, and watch windows are scored end to end. The sample rate, battery use, all-day recording, offline queue and the SOS screen and patient/guardian role flows have not been checked on a device, and HealthKit under a free Apple ID is unconfirmed. SOS calls go through the dialer; it does not send alerts or share data with emergency contacts. The Swift package tests and the contract check need a Mac to run.
+- **The app's sign-in is a demo.** Accounts are stored locally and have no password. Guardian patient-code links are checked only against patients on the same phone; the code is not a server-verified identity, and there is no backend guardian consent or audit flow. The phone keeps the original medical details. Live approval files a copy in the database. Hospital records require an external integration. Signed reports come from the dashboard.
 - **The watch cannot run live all day.** All-day data comes from the watch's sensor recorder: no heart rate or gyroscope, and it arrives minutes late.
 - **The doctor access flow is for demos.** Saved doctor endpoints use a shared clinic key. The original patient endpoints still allow legacy data access without identity verification. Use synthetic data until the service verifies patient and clinician identities and protects the patient API.
 - **The Android app has not run on a device.** Budget phones may not deliver a steady 50 Hz; the phone test refuses recordings measured below 45 Hz (a provisional threshold). Queued readings retry only while the app is open (no background job yet), and there is no Wear OS app.

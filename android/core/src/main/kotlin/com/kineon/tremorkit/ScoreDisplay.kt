@@ -20,6 +20,7 @@ sealed interface ScoreDisplay {
                 "The watch is not picking up movement. Check it is on your wrist and snug."
             else "The phone is not picking up movement. Hold it in the hand being tested, not on a table."
             "voluntary_movement" -> "You were moving your arm, so tremor could not be measured."
+            "uncertain_activity" -> "This movement could not be told apart from tremor, so it was not scored."
             "motion_artefact_or_noise" -> if (source == Source.WATCH)
                 "The signal was too noisy. Check the watch is not loose."
             else "The signal was too noisy. Hold the phone without tapping or shifting your grip."

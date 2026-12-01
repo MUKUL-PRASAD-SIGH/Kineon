@@ -1,6 +1,7 @@
 // Medical Details: a read-only summary in cards, with a full-screen editor behind "Edit". Twin of MedicalView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -404,10 +405,10 @@ fun MedicalEditorScreen(initial: MedicalInfo, onCancel: () -> Unit, onSave: (Med
     }
 }
 
-private fun sides() = listOf<Pair<String, MedicalInfo.Side?>>("Not set" to null) + MedicalInfo.Side.entries.map { it.title to it }
+internal fun sides() = listOf<Pair<String, MedicalInfo.Side?>>("Not set" to null) + MedicalInfo.Side.entries.map { it.title to it }
 
 @Composable
-private fun EditSection(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun EditSection(title: String, footer: String? = null, content: @Composable ColumnScope.() -> Unit) {
     Text(title.uppercase(), style = MaterialTheme.typography.labelMedium, color = secondaryText,
         modifier = Modifier.padding(start = 16.dp, top = 12.dp))
     Surface(shape = RoundedCornerShape(18.dp), color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
@@ -418,10 +419,10 @@ private fun EditSection(title: String, footer: String? = null, content: @Composa
 
 /** A label on the left and the current choice on the right, opening a menu of options. */
 @Composable
-private fun <T> Picker(label: String, current: String?, options: List<Pair<String, T>>, onPick: (T) -> Unit) {
+internal fun <T> Picker(label: String, current: String?, options: List<Pair<String, T>>, onPick: (T) -> Unit) {
     var open by remember { mutableStateOf(false) }
     Row(verticalAlignment = Alignment.CenterVertically) {
-        Text(label, Modifier.weight(1f))
+        if (label.isEmpty()) Spacer(Modifier.weight(1f)) else Text(label, Modifier.weight(1f))
         Box {
             TextButton({ open = true }) {
                 Text(current ?: options.firstOrNull()?.first ?: "", color = if (current == null) secondaryText else Color.Unspecified)
@@ -435,7 +436,7 @@ private fun <T> Picker(label: String, current: String?, options: List<Pair<Strin
 }
 
 @Composable
-private fun YearPicker(label: String, value: Int?, onPick: (Int?) -> Unit) =
+internal fun YearPicker(label: String, value: Int?, onPick: (Int?) -> Unit) =
     Picker(label, value?.toString(), listOf<Pair<String, Int?>>("Not set" to null) + years.map { "$it" to it }, onPick)
 
 @Composable
@@ -459,7 +460,7 @@ private fun CareEditor(title: String, c: CareContact, onChange: (CareContact) ->
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3Api::class)
 @Composable
-private fun MedicationEditor(med: Medication, onChange: (Medication) -> Unit, onDelete: () -> Unit) {
+internal fun MedicationEditor(med: Medication, onChange: (Medication) -> Unit, onDelete: () -> Unit) {
     var common by remember { mutableStateOf(false) }
     var editingTime by remember { mutableStateOf<Int?>(null) }
     Row(verticalAlignment = Alignment.CenterVertically) {

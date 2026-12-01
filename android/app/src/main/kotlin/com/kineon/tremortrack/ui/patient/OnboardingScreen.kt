@@ -1,6 +1,7 @@
 // First run: a short welcome, then setup (clinic server and patient ID). Twin of OnboardingView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -36,6 +37,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -52,11 +54,14 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun OnboardingScreen(model: AppModel) {
-    var setup by rememberSaveable { mutableStateOf(false) }
-    if (!setup) Welcome { setup = true }
-    else {
-        BackHandler { setup = false }
-        SetupForm(model) { setup = false }
+    var step by rememberSaveable { mutableIntStateOf(0) }
+    when (step) {
+        0 -> Welcome { step = 1 }
+        1 -> HealthBasicsScreen(model, onBack = { step = 0 }) { step = 2 }
+        else -> {
+            BackHandler { step = 1 }
+            SetupForm(model) { step = 1 }
+        }
     }
 }
 
@@ -116,7 +121,8 @@ private fun SetupForm(model: AppModel, back: () -> Unit) {
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text("Set Up", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text("STEP 2 OF 2", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = secondaryText)
+            Text("Connect", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
 
             Text("Clinic server", style = MaterialTheme.typography.titleSmall, color = secondaryText)

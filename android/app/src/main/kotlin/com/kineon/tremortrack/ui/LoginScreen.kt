@@ -3,6 +3,7 @@
 // and a Google OAuth client ID (Credential Manager).
 package com.kineon.tremortrack.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,14 +19,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Email
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -41,17 +43,25 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.kineon.tremortrack.Account
-import com.kineon.tremortrack.AppModel
 import com.kineon.tremortrack.Validate
 
+/** What differs between the patient's and the guardian's sign-in. */
+data class LoginStyle(val icon: ImageVector, val tint: Color, val title: String, val blurb: String)
+
 @Composable
-fun LoginScreen(model: AppModel) {
+fun LoginScreen(
+    style: LoginStyle, signUp: Boolean, onBack: () -> Unit, onSwitch: () -> Unit,
+    find: (String) -> Account?, signIn: (Account) -> Unit,
+) {
+    BackHandler(onBack = onBack)
     var byEmail by rememberSaveable { mutableStateOf(true) }
     var name by rememberSaveable { mutableStateOf("") }
     var email by rememberSaveable { mutableStateOf("") }
@@ -59,27 +69,37 @@ fun LoginScreen(model: AppModel) {
     var google by rememberSaveable { mutableStateOf(false) }
 
     val contact = if (byEmail) email else phone
+    var notFound by rememberSaveable { mutableStateOf(false) }
     val problem = when {
-        name.isBlank() -> "Enter your name."
+        signUp && name.isBlank() -> "Enter your name."
         byEmail -> Validate.email(email)
         else -> Validate.phone(phone)
     }
     fun submit() {
         if (problem != null) return
-        model.signIn(Account(name.trim(), contact.trim(), if (byEmail) Account.Method.EMAIL else Account.Method.PHONE))
+        if (signUp) {
+            signIn(Account(name.trim(), contact.trim(), if (byEmail) Account.Method.EMAIL else Account.Method.PHONE))
+        } else {
+            val found = find(contact)
+            if (found != null) signIn(found) else notFound = true
+        }
     }
 
-    Washed {
+    Washed(style.tint) {
         Column(
             Modifier.fillMaxSize().safeDrawingPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(horizontal = 24.dp).padding(top = 40.dp, bottom = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(24.dp),
         ) {
+            Row(Modifier.fillMaxWidth()) {
+                IconButton(onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+            }
             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                IconTile(Icons.Filled.GraphicEq, Kc.Teal, 84.dp)
-                Text("Kineon", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
-                Text("Sign in to track your tremor and share it with your neurologist.",
+                IconTile(style.icon, style.tint, 84.dp)
+                Text(if (signUp) "Sign up as ${style.title}" else "Log in as ${style.title}",
+                    style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+                Text(if (signUp) style.blurb else "Welcome back. Enter the email or phone number you signed up with.",
                     color = secondaryText, textAlign = TextAlign.Center)
             }
 
@@ -88,26 +108,34 @@ fun LoginScreen(model: AppModel) {
                     SegmentedButton(byEmail, { byEmail = true }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("Email") }
                     SegmentedButton(!byEmail, { byEmail = false }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Phone") }
                 }
-                OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Full name") },
+                if (signUp) OutlinedTextField(name, { name = it }, Modifier.fillMaxWidth(), label = { Text("Full name") },
                     leadingIcon = { Icon(Icons.Filled.Person, null) }, singleLine = true,
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next))
                 if (byEmail) {
-                    OutlinedTextField(email, { email = it }, Modifier.fillMaxWidth(), label = { Text("Email address") },
+                    OutlinedTextField(email, { email = it; notFound = false }, Modifier.fillMaxWidth(), label = { Text("Email address") },
                         leadingIcon = { Icon(Icons.Filled.Email, null) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email, imeAction = ImeAction.Go))
                 } else {
-                    OutlinedTextField(phone, { phone = it }, Modifier.fillMaxWidth(), label = { Text("Phone number") },
+                    OutlinedTextField(phone, { phone = it; notFound = false }, Modifier.fillMaxWidth(), label = { Text("Phone number") },
                         leadingIcon = { Icon(Icons.Filled.Phone, null) }, singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone, imeAction = ImeAction.Go))
                 }
                 if (problem != null && contact.isNotEmpty()) {
                     Text(problem, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
                 }
+                if (notFound) {
+                    Text("No ${style.title.lowercase()} account with that ${if (byEmail) "email" else "number"} on this phone. Check it, or sign up.",
+                        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                }
                 Button(::submit, Modifier.fillMaxWidth().height(52.dp), enabled = problem == null) {
-                    Text("Continue", fontWeight = FontWeight.SemiBold)
+                    Text(if (signUp) "Continue" else "Log in", fontWeight = FontWeight.SemiBold)
+                }
+                TextButton(onSwitch, Modifier.align(Alignment.CenterHorizontally)) {
+                    Text(if (signUp) "Already have an account? Log in" else "No account? Sign up")
                 }
             }
 
+            if (signUp) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 HorizontalDivider(Modifier.weight(1f))
                 Text("or", Modifier.padding(horizontal = 12.dp), color = secondaryText, style = MaterialTheme.typography.bodySmall)
@@ -120,12 +148,14 @@ fun LoginScreen(model: AppModel) {
                 Text("Continue with Google", fontWeight = FontWeight.SemiBold)
             }
 
+            }
+
             Text("Demo sign-in: your details stay on this phone. There's no password or code yet.",
                 style = MaterialTheme.typography.bodySmall, color = secondaryText, textAlign = TextAlign.Center)
         }
     }
 
-    if (google) ProviderDialog(Account.Method.GOOGLE, onDismiss = { google = false }) { model.signIn(it) }
+    if (google) ProviderDialog(Account.Method.GOOGLE, onDismiss = { google = false }, done = signIn)
 }
 
 /** Stands in for the Google sign-in sheet until real sign-in is set up. */

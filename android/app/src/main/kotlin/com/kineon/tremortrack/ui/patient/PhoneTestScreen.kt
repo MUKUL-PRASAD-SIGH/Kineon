@@ -1,7 +1,8 @@
 // The 30-second phone tremor test. On an emulator it plays a synthetic signal and says so on screen.
 // Twin of PhoneTestView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement

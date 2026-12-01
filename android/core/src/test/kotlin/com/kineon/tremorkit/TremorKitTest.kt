@@ -6,6 +6,7 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -60,6 +61,12 @@ class TremorKitTest {
         val refused = TremorJson.decodeFromString(ScoreResult.serializer(),
             """{"status":"insufficient_data","reason":"voluntary_movement","activity":"unknown"}""")
         assertEquals(ScoreDisplay.NotEnoughData(ScoreDisplay.reasonText("voluntary_movement")), ScoreDisplay.of(refused))
+    }
+
+    @Test
+    fun modelUncertaintyHasItsOwnWording() {
+        // The backend's model gate answers "not sure" with this reason; it must not read as a generic failure.
+        assertNotEquals(ScoreDisplay.reasonText("no_such_reason"), ScoreDisplay.reasonText("uncertain_activity"))
     }
 
     @Test

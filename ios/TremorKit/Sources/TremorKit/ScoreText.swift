@@ -21,6 +21,7 @@ public enum ScoreDisplay: Equatable, Sendable {
         case ("no_motion_signal", .watch): "The watch is not picking up movement. Check it is on your wrist and snug."
         case ("no_motion_signal", .phone): "The phone is not picking up movement. Hold it in the hand being tested, not on a table."
         case ("voluntary_movement", _): "You were moving your arm, so tremor could not be measured."
+        case ("uncertain_activity", _): "This movement could not be told apart from tremor, so it was not scored."
         case ("motion_artefact_or_noise", .watch): "The signal was too noisy. Check the watch is not loose."
         case ("motion_artefact_or_noise", .phone): "The signal was too noisy. Hold the phone without tapping or shifting your grip."
         case ("sensor_saturated", _): "The movement was too strong for the sensor."
