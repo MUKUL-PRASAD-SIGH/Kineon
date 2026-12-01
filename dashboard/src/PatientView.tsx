@@ -5,7 +5,7 @@ import LiveSharing from './LiveSharing'
 import Workspace, { Icon } from './Workspace'
 import {
   ApiError, doctorApi, link, sha256Hex, verify,
-  type Alert, type Baseline, type DailySummary, type ExportFormat, type Lang, type MedicalRecord, type Report, type ReviewItem,
+  type Alert, type Baseline, type DailySummary, type ExportFormat, type GuardianInfo, type Lang, type MedicalRecord, type Report, type ReviewItem,
   type LiveLink, type Session, type Timeline, type TimelinePoint, type Verdict, type VerifyResult,
 } from './api'
 
@@ -60,8 +60,9 @@ export default function PatientView({ session, onExit, onLive }: {
   onExit: (notice?: string) => void
   onLive: (live?: LiveLink) => void
 }) {
-  const { patientId, clinicKey, live: liveLink } = session
-  const api = useMemo(() => doctorApi(patientId, clinicKey), [patientId, clinicKey])
+  const { patientId, clinicKey, doctorToken, live: liveLink } = session
+  const api = useMemo(() => doctorApi(patientId, clinicKey, doctorToken), [patientId, clinicKey, doctorToken])
+  const [guardians, setGuardians] = useState<GuardianInfo[] | null>(null)
   const [timeline, setTimeline] = useState<Timeline | null>(null)
   const [baseline, setBaseline] = useState<Baseline | null>(null)
   const [queue, setQueue] = useState<ReviewItem[]>([])
@@ -82,15 +83,18 @@ export default function PatientView({ session, onExit, onLive }: {
   const [liveNotice, setLiveNotice] = useState<string | null>(null)
 
   const fail = useCallback((e: unknown) => {
-    if (e instanceof ApiError && e.status === 401) onExit('The clinic key was rejected. Enter a valid key to open the file.')
+    if (e instanceof ApiError && doctorToken && e.status === 401) onExit('Your sign-in has ended. Sign in again.')
+    else if (e instanceof ApiError && doctorToken && e.status === 403) onExit('This patient is no longer sharing with you.')
+    else if (e instanceof ApiError && e.status === 401) onExit('The clinic key was rejected. Enter a valid key to open the file.')
     else setError(e instanceof Error ? e.message : String(e))
-  }, [onExit])
+  }, [onExit, doctorToken])
 
   const refresh = useCallback(async () => {
     try {
       const [t, b, q, a] = await Promise.all([api.timeline(), api.baseline(), api.queue(), api.alerts()])
       setTimeline(t); setBaseline(b); setQueue(q); setAlerts(a); setUpdatedAt(Date.now()); setOffline(false); setError(null)
       api.daily().then(setDaily).catch(() => setDaily(null))  // optional: an older backend has no daily route
+      api.guardians().then(setGuardians).catch(() => setGuardians(null))
     } catch (e) {
       if (e instanceof ApiError) fail(e)
       else setOffline(true) // the server is unreachable: keep showing the last data and retry
@@ -221,7 +225,7 @@ export default function PatientView({ session, onExit, onLive }: {
             <p className="muted">Tremor readings, care history and shared medical details.</p>
           </div>
           <button className="quiet heading-action" onClick={() => void endAccess(true)}>
-            <Icon name="back" />Back to patient access
+            <Icon name="back" />{doctorToken ? 'Back to your patients' : 'Back to patient access'}
           </button>
         </header>
 
@@ -392,6 +396,10 @@ export default function PatientView({ session, onExit, onLive }: {
           <div className="panel-heading"><h2>Alert log</h2>
             <span className="count-label">{alerts.filter((a) => a.status === 'open').length} open</span></div>
           <p className="muted">Sustained tremor-like episodes, and what the guardian or patient said about each.</p>
+          {guardians && (
+            <p className="muted">{guardians.length === 0 ? 'No guardian is linked, so only the patient can answer alerts.'
+              : `Answered by ${guardians.length === 1 ? 'the guardian' : 'guardians'} ${guardians.map((g) => g.email).join(', ')} (linked by the patient).`}</p>
+          )}
           {alerts.length === 0 ? <p className="muted">No alerts.</p> : (
             <div className="table-scroll">
               <table>

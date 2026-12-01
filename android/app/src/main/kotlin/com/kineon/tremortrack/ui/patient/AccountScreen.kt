@@ -142,6 +142,7 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
             }
             Footer("Give this code to your guardian. In their Guardian home they enter it to add you. Switching keeps you signed in here.")
             GuardianInviteCard(model)
+            DoctorShareCard(model)
             GuardianRelayDemoCard(model.guardianRelayDemo, "patient")
 
             Header("Emergency Contacts")

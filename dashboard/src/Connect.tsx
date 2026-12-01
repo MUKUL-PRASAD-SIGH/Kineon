@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { doctorApi, type Session } from './api'
+import DoctorAccount from './DoctorAccount'
 import Workspace, { Icon } from './Workspace'
 
 const ID_OK = /^[A-Za-z0-9._-]{1,64}$/
@@ -32,11 +33,12 @@ export default function Connect({ notice, onReady }: { notice: string | null; on
         <header className="page-heading">
           <div>
             <h1>Patient access</h1>
-            <p className="muted">Open a saved medical record and tremor history with your clinic key.</p>
+            <p className="muted">Open your patients' files with your doctor account, or a saved file with your clinic key.</p>
           </div>
         </header>
         {notice && <p role="status" className="banner">{notice}</p>}
         {error && <p role="alert" className="banner error">{error}</p>}
+        <DoctorAccount onOpen={(id, token) => onReady({ patientId: id, clinicKey: null, doctorToken: token })} />
         <div className="access-grid">
           <section className="surface access-panel">
             <span className="metric-icon violet"><Icon name="record" /></span>
