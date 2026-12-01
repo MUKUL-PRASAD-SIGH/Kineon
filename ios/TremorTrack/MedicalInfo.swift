@@ -14,7 +14,6 @@ struct MedicalInfo: Codable, Equatable {
 
     // Condition
     var diagnosis: Diagnosis?
-    var diagnosisOther = ""
     var symptomsSinceYear: Int?
     var diagnosedYear: Int?
     var affectedSide: Side?
@@ -59,7 +58,7 @@ struct MedicalInfo: Codable, Equatable {
     /// One line for the Account tab, e.g. "Parkinson's disease · 2 medications · 1 emergency contact".
     var summary: String {
         var parts: [String] = []
-        if let d = diagnosis { parts.append(d == .other && !diagnosisOther.isEmpty ? diagnosisOther : d.title) }
+        if let d = diagnosis { parts.append(d.title) }
         if !medications.isEmpty { parts.append("\(medications.count) medication\(medications.count == 1 ? "" : "s")") }
         if !emergencyContacts.isEmpty {
             parts.append("\(emergencyContacts.count) emergency contact\(emergencyContacts.count == 1 ? "" : "s")")
@@ -85,17 +84,19 @@ struct MedicalInfo: Codable, Equatable {
     }
 
     enum Diagnosis: String, Codable, CaseIterable, Identifiable {
-        case parkinsons, essentialTremor, dystonicTremor, drugInduced, notYet, other
+        case diagnosed, notYet
         var id: Self { self }
         var title: String {
             switch self {
-            case .parkinsons: "Parkinson's disease"
-            case .essentialTremor: "Essential tremor"
-            case .dystonicTremor: "Dystonic tremor"
-            case .drugInduced: "Drug-induced tremor"
-            case .notYet: "Not diagnosed yet"
-            case .other: "Other"
+            case .diagnosed: "Diagnosed"
+            case .notYet: "Not diagnosed"
             }
+        }
+
+        /// Records saved before there were only two options named a specific condition; those count as diagnosed.
+        init(from decoder: Decoder) throws {
+            let raw = try decoder.singleValueContainer().decode(String.self)
+            self = raw == "notYet" ? .notYet : .diagnosed
         }
     }
 
@@ -207,7 +208,7 @@ extension MedicalInfo {
         return SharedRecord(
             birthDate: birthDate.map { formatter.string(from: $0) }, sex: sex, heightCm: heightCm, weightKg: weightKg,
             bloodType: bloodType?.rawValue, dominantHand: dominantHand,
-            diagnosis: diagnosis.map { $0 == .other && !diagnosisOther.isEmpty ? diagnosisOther : $0.title },
+            diagnosis: diagnosis?.title,
             symptomsSinceYear: symptomsSinceYear, diagnosedYear: diagnosedYear, affectedSide: affectedSide,
             symptoms: symptoms.map(\.title).sorted(), stage: stage, hasDbs: hasDBS, dbsSinceYear: dbsSinceYear,
             medications: medications, allergies: allergies, otherConditions: otherConditions, neurologist: neurologist,

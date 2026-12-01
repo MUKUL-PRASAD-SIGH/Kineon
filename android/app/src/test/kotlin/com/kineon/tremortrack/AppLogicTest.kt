@@ -41,7 +41,7 @@ class AppLogicTest {
     fun medicalRecordUsesBackendValues() {
         val m = MedicalInfo(
             birthDate = "1960-05-04", sex = MedicalInfo.Sex.FEMALE, bloodType = MedicalInfo.BloodType.AB_NEG,
-            dominantHand = MedicalInfo.Side.RIGHT, diagnosis = MedicalInfo.Diagnosis.OTHER, diagnosisOther = "Holmes tremor",
+            dominantHand = MedicalInfo.Side.RIGHT, diagnosis = MedicalInfo.Diagnosis.DIAGNOSED,
             symptoms = setOf(MedicalInfo.Symptom.STIFFNESS, MedicalInfo.Symptom.REST_TREMOR), hasDBS = true,
             medications = listOf(Medication(name = "Propranolol", form = Medication.DoseForm.CAPSULE, times = listOf(480, 1200))),
         )
@@ -50,7 +50,7 @@ class AppLogicTest {
         assertEquals("female", r.sex)
         assertEquals("AB−", r.bloodType)
         assertEquals("right", r.dominantHand)
-        assertEquals("Holmes tremor", r.diagnosis)
+        assertEquals("Diagnosed", r.diagnosis)
         assertEquals(listOf("Stiffness", "Tremor at rest"), r.symptoms)
         assertEquals("capsule", r.medications.single().form)
         // The wire record has no phone-only ids, so it matches the MedicalRecord schema exactly.

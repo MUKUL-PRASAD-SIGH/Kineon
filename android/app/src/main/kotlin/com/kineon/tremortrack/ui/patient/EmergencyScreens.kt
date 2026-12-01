@@ -313,8 +313,7 @@ fun HealthBasicsScreen(model: AppModel, onBack: () -> Unit, next: () -> Unit) {
     val missing: String? = when {
         draft.birth == null -> "Set your date of birth."
         draft.dominantHand == null -> "Choose the hand you write with."
-        draft.diagnosis == null -> "Choose your diagnosis, or \"Not diagnosed yet\"."
-        draft.diagnosis == MedicalInfo.Diagnosis.OTHER && draft.diagnosisOther.isBlank() -> "Enter the name of your condition."
+        draft.diagnosis == null -> "Choose Diagnosed or Not diagnosed."
         draft.affectedSide == null -> "Choose the side most affected by tremor."
         !contactOK -> "Add an emergency contact with a name and phone number."
         else -> null
@@ -348,14 +347,10 @@ fun HealthBasicsScreen(model: AppModel, onBack: () -> Unit, next: () -> Unit) {
                 SidePicker(draft.dominantHand) { draft = draft.copy(dominantHand = it) }
             }
 
-            EditSection("Your condition", "Choose \"Not diagnosed yet\" if you haven't been given a diagnosis.") {
+            EditSection("Your condition", "Choose \"Not diagnosed\" if you haven't been given a diagnosis.") {
                 Required("Diagnosis", draft.diagnosis != null)
                 Picker("", draft.diagnosis?.title ?: "Choose", MedicalInfo.Diagnosis.entries.map { it.title to it }) {
                     draft = draft.copy(diagnosis = it)
-                }
-                if (draft.diagnosis == MedicalInfo.Diagnosis.OTHER) {
-                    OutlinedTextField(draft.diagnosisOther, { draft = draft.copy(diagnosisOther = it) }, Modifier.fillMaxWidth(),
-                        label = { Text("Name of the condition") }, singleLine = true)
                 }
                 Required("Side most affected by tremor", draft.affectedSide != null)
                 SidePicker(draft.affectedSide) { draft = draft.copy(affectedSide = it) }
