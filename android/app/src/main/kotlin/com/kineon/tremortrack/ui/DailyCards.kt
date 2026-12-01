@@ -78,6 +78,7 @@ fun DailySummaryCards(model: AppModel, role: AccountRole) {
     }
     KCard {
         CardHeader(dayLabel(today.date), Icons.Filled.BarChart, Kc.Teal)
+        session.replay?.let { ReplayBanner(it) }
         if (today.wornMinutes == 0.0) {
             Text("No watch readings yet", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
             Text("Wear the watch and keep the phone nearby; readings appear here as they are scored.", color = secondaryText)

@@ -52,6 +52,7 @@ struct DailySummarySection: View {
                         .foregroundStyle(.secondary)
                 }
             } else if let daily = session.daily, let today = daily.days.first {
+                if let r = session.replay { ReplayBanner(replay: r) }
                 TodayCard(day: today)
                 HourlyCard(day: today)
                 TwoWeeksCard(days: daily.days)

@@ -93,6 +93,38 @@ private let causes: [(String, String)] = [
     ("loose_watch", "Loose watch"), ("other", "Something else"),
 ]
 
+/// Shown wherever a clinical replay's readings appear: they are a real patient's recording, not this watch's.
+struct ReplayBanner: View {
+    let replay: ClinicalReplay
+
+    private var grade: String? {
+        switch replay.currentClinicianGrade {
+        case 0: "no tremor"
+        case 1: "slight tremor"
+        case 2: "mild tremor"
+        default: nil
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Label(replay.running ? "Clinical replay playing" : "Clinical replay", systemImage: "play.rectangle.fill")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.indigo)
+            Text(replay.label).font(.footnote)
+            Text("\(replay.clinicalCase.title): \(replay.clinicalCase.person)").font(.footnote).foregroundStyle(.secondary)
+            Text("\(replay.played) of \(replay.total) windows"
+                 + (replay.currentExercise.map { " · \($0)" } ?? "")
+                 + (grade.map { " · clinician: \($0)" } ?? ""))
+                .font(.footnote).foregroundStyle(.secondary)
+            Text("Source: \(replay.clinicalCase.source.dataset) (\(replay.clinicalCase.source.licence))")
+                .font(.caption2).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(10)
+        .background(Color.indigo.opacity(0.12), in: .rect(cornerRadius: 10, style: .continuous))
+    }
+}
+
 /// Guardian home: link a patient, see their tremor alerts, and answer each one after calling them.
 struct GuardianAlertsCard: View {
     @Environment(AppModel.self) private var model
@@ -104,6 +136,7 @@ struct GuardianAlertsCard: View {
         Card {
             Label("Tremor alerts", systemImage: "bell.badge.fill")
                 .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+            if let r = session.replay { ReplayBanner(replay: r) }
             if let account = session.account, account.role == .guardian {
                 if account.patients.isEmpty {
                     Text("Ask your patient for their invite code (Account tab, Guardian alerts) and enter it here.")
@@ -137,7 +170,7 @@ struct GuardianAlertsCard: View {
             await session.requestNotificationPermission()
             while !Task.isCancelled && session.signedIn {  // refresh while this card is on screen
                 await session.refreshAlerts(api: model.api)
-                try? await Task.sleep(for: .seconds(30))
+                try? await Task.sleep(for: .seconds(session.replay?.running == true ? 5 : 30))  // quicker during a replay
             }
         }
         .sheet(item: $answering) { a in AnswerSheet(alert: a) }

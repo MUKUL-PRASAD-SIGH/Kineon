@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, auth, guardian, type Account, type Alert, type MonitorStatus } from './api'
+import { ApiError, auth, guardian, type Account, type Alert, type ClinicalReplay, type MonitorStatus } from './api'
 import SignIn from './SignIn'
 import Workspace from './Workspace'
 
@@ -28,6 +28,26 @@ const STATUS: Record<Alert['status'], string> = {
 }
 const KEY = 'kineon.guardian-token'
 const when = (iso: string) => new Date(iso).toLocaleString()
+const GRADES: Record<number, string> = { 0: 'no tremor', 1: 'slight tremor', 2: 'mild tremor' }
+
+/** Shown wherever a clinical replay's readings appear: they are a real patient's recording, not this watch's. */
+function ReplayBanner({ replay }: { replay: ClinicalReplay }) {
+  const grade = replay.current_clinician_grade != null ? GRADES[replay.current_clinician_grade] : undefined
+  const src = replay.case.source
+  return (
+    <div className="replay-banner" role="status">
+      <strong>{replay.running ? 'Clinical replay playing' : 'Clinical replay'}</strong>
+      <span>{replay.label}</span>
+      <span className="muted">{replay.case.title}: {replay.case.person}</span>
+      <span className="muted">
+        {replay.played} of {replay.total} windows
+        {replay.current_exercise ? ` · ${replay.current_exercise}` : ''}
+        {grade ? ` · clinician: ${grade}` : ''}
+      </span>
+      <small className="muted">Source: <a href={src.url} target="_blank" rel="noreferrer">{src.dataset}</a>, {src.citation}, {src.licence}</small>
+    </div>
+  )
+}
 
 function loadToken(): string | null {
   try { return sessionStorage.getItem(KEY) } catch { return null }
@@ -124,12 +144,13 @@ export default function Guardian() {
   const [patientId, setPatientId] = useState('')
   const [alerts, setAlerts] = useState<Alert[] | null>(null)
   const [status, setStatus] = useState<MonitorStatus | null>(null)
+  const [replay, setReplay] = useState<ClinicalReplay | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const signOut = useCallback(() => {
     if (token) void auth.logout(token).catch(() => undefined)
     try { sessionStorage.removeItem(KEY) } catch { /* private window */ }
-    setToken(null); setAccount(null); setAlerts(null); setStatus(null); setPatientId('')
+    setToken(null); setAccount(null); setAlerts(null); setStatus(null); setReplay(null); setPatientId('')
   }, [token])
 
   const refresh = useCallback(async () => {
@@ -140,9 +161,11 @@ export default function Guardian() {
       const id = patientId || a.patients[0] || ''
       if (id !== patientId) setPatientId(id)
       if (!id) return
-      const [al, s] = await Promise.all([guardian.alerts(token, id), guardian.status(token, id)])
+      const [al, s, r] = await Promise.all([guardian.alerts(token, id), guardian.status(token, id),
+        guardian.replay(token, id).catch(() => null)])  // an older server without replay: no banner
       setAlerts(al)
       setStatus(s)
+      setReplay(r)
       setError(null)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) signOut()
@@ -152,9 +175,9 @@ export default function Guardian() {
 
   useEffect(() => {
     const first = window.setTimeout(() => void refresh(), 0)
-    const t = window.setInterval(() => void refresh(), 10000)
+    const t = window.setInterval(() => void refresh(), replay?.running ? 3000 : 10000)  // quicker during a replay
     return () => { window.clearTimeout(first); window.clearInterval(t) }
-  }, [refresh])
+  }, [refresh, replay?.running])
 
   const open = alerts?.filter((a) => a.status === 'open') ?? []
   const done = alerts?.filter((a) => a.status !== 'open') ?? []
@@ -179,10 +202,11 @@ export default function Guardian() {
         {token && account && account.patients.length > 0 && (
           <section className="surface stack" aria-label="Patient">
             <label>Patient
-              <select value={patientId} onChange={(e) => { setPatientId(e.target.value); setAlerts(null); setStatus(null) }}>
+              <select value={patientId} onChange={(e) => { setPatientId(e.target.value); setAlerts(null); setStatus(null); setReplay(null) }}>
                 {account.patients.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             </label>
+            {replay && <ReplayBanner replay={replay} />}
             {status && (
               <p className={status.sustained ? 'error' : status.concern ? 'concern' : 'muted'}>
                 {status.sustained
