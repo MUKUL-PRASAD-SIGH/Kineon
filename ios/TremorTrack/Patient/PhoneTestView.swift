@@ -25,7 +25,9 @@ struct PhoneTestView: View {
             content.frame(maxWidth: .infinity)
             Spacer()
             if simulated || onDevice {
-                Label(simulated ? "Simulated signal" : "On-device rules · Demo",
+                // Both can apply: the simulator's synthetic signal, scored on the phone by the demo build.
+                Label([simulated ? "Simulated signal" : nil, onDevice ? "On-device rules · Demo" : nil]
+                          .compactMap { $0 }.joined(separator: " · "),
                       systemImage: simulated ? "waveform.badge.exclamationmark" : "iphone.gen3")
                     .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
                     .padding(.bottom, 12)
