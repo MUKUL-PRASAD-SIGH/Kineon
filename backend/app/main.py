@@ -13,12 +13,15 @@ from app.report.render import chart_png, csv_bytes, pdf_bytes
 from app.report.summary import DISCLAIMER, compute, summary_text
 from app.trust.signing import Signer
 from app.voice.calm import VoiceFailed, VoiceUnavailable, synthesize
+from app.sense import exam, history, personal
+from app.sense.features import FEATURE_NAMES, extract
 from app.sense.model_gate import load_gate
-from app.sense.score import score_window
+from app.sense.score import QUALITY_REASONS, score_window
 from app.store.db import Store
 from app.twin.baseline import compute_baseline
 from app.schemas import (
-    Baseline, CalmDecision, CalmEvaluateRequest, CalmOutcome, CaptureLabel, CaptureState, DoseEvent,
+    Alert, AlertVerdict, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision, CalmEvaluateRequest,
+    CalmOutcome, CaptureLabel, CaptureState, DoseEvent, ExamProfile, ExamRequest, MonitorStatus,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
     LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, MedicalRecord, ModelInfo,
     ScoreResult, Timeline, TimelinePoint, VerifyResult,
@@ -57,7 +60,16 @@ def post_window(
     store.add_score(w.patient_id, w.started_at, r, watch_upload_id=x_watch_upload_id if w.source == "watch" else None,
                     device_hash=_h(x_patient_device_key) if x_patient_device_key else None, raw=w)
     capture.record(w, route="windows", upload_id=x_watch_upload_id)
+    if w.source == "watch":
+        _monitor(w.patient_id)
     return r
+
+
+def _monitor(pid: str) -> None:
+    """After each watch window: if the recent history adds up to a sustained episode, open or extend an alert."""
+    episode, _, _ = history.find_episode(store.history(pid))
+    if episode is not None:
+        store.record_episode(pid, episode, history.ALERT_MERGE_S)
 
 
 def _score(w: MotionWindow):
@@ -65,7 +77,84 @@ def _score(w: MotionWindow):
     r = score_window(w.accel, w.sample_rate_hz)
     if gate is not None and w.source == "watch":
         r = gate.apply(w.accel, w.sample_rate_hz, r, gyro=w.gyro)
+    if r.status == "ok" and w.source == "watch":
+        r = _personal(w, r)
     return r
+
+
+def _personal(w: MotionWindow, r):
+    """A tremor-like window that matches the person's own recorded everyday movement is withheld, not scored."""
+    calibration = store.calibrations(w.patient_id)
+    if not calibration:
+        return r
+    found = personal.match(extract(w.accel, w.sample_rate_hz, w.gyro), calibration)
+    if found is None:
+        return r
+    return ScoreResult(status="insufficient_data", reason="voluntary_movement",
+                       activity=personal.ACTIVITY_NAMES.get(found[0], "unknown"))
+
+
+def _calibration_status(pid: str) -> CalibrationStatus:
+    counts = {a: len(v) for a, v in store.calibrations(pid).items()}
+    return CalibrationStatus(patient_id=pid, windows=counts,
+                             ready=sorted(a for a, n in counts.items() if n >= personal.MIN_WINDOWS))
+
+
+@app.post("/v2/patients/{pid}/calibration", response_model=CalibrationStatus)
+def add_calibration(pid: str, c: CalibrationWindow):
+    """Record one window of the patient's own everyday movement, done under normal conditions while observed."""
+    if store.illustrative(pid):
+        raise HTTPException(status_code=403, detail="the illustrative patient cannot be calibrated")
+    r = score_window(c.window.accel, c.window.sample_rate_hz)
+    if r.status == "insufficient_data" and r.reason in QUALITY_REASONS:
+        raise HTTPException(status_code=422, detail=f"window not usable for calibration: {r.reason}")
+    f = extract(c.window.accel, c.window.sample_rate_hz, c.window.gyro)
+    store.add_calibration(pid, c.activity, [f[k] for k in FEATURE_NAMES])
+    return _calibration_status(pid)
+
+
+@app.get("/v2/patients/{pid}/calibration", response_model=CalibrationStatus)
+def get_calibration(pid: str):
+    return _calibration_status(pid)
+
+
+@app.delete("/v2/patients/{pid}/calibration", response_model=CalibrationStatus)
+def clear_calibration(pid: str):
+    store.clear_calibrations(pid)
+    return _calibration_status(pid)
+
+
+@app.get("/v2/patients/{pid}/status", response_model=MonitorStatus)
+def monitor_status(pid: str):
+    """Is a sustained episode in progress? Judged on the recent history, against the person's own baseline."""
+    episode, bar, base = history.find_episode(store.history(pid))
+    return MonitorStatus(patient_id=pid, sustained=episode is not None, episode=episode, threshold=round(bar, 1),
+                         baseline_score=base, calibrated_activities=_calibration_status(pid).ready,
+                         open_alerts=sum(a.status == "open" for a in store.alerts(pid)))
+
+
+@app.get("/v2/patients/{pid}/alerts", response_model=list[Alert])
+def patient_alerts(pid: str):
+    """Alerts for the patient's guardian (or the patient) to confirm or mark as a false positive."""
+    return store.alerts(pid)
+
+
+@app.post("/v2/alerts/{alert_id}/verdict", response_model=Alert)
+def alert_verdict(alert_id: str, v: AlertVerdict):
+    """Guardian or patient answers an alert: real tremor, false positive (with its cause), or unsure, plus notes."""
+    a = store.resolve_alert(alert_id, v)
+    if a is None:
+        raise HTTPException(status_code=404, detail="unknown alert")
+    store.add_audit(a.patient_id, f"alert_{v.verdict}")
+    return a
+
+
+@app.post("/v2/patients/{pid}/exam", response_model=ExamProfile)
+def tremor_exam(pid: str, req: ExamRequest):
+    """Guided exam: rest, posture, kinetic, loaded and tapping tasks measured with the watch. Observations, not a diagnosis."""
+    if not any(req.windows.values()):
+        raise HTTPException(status_code=422, detail="send windows for at least one exam task")
+    return exam.profile(pid, req.windows, req.tapping_hz)
 
 
 @app.get("/v2/model", response_model=ModelInfo)
@@ -376,3 +465,10 @@ def doctor_review_queue(pid: str, _: None = Depends(patient_file_access)):
 def doctor_verdict(pid: str, item_id: str, v: ReviewVerdict, _: None = Depends(patient_file_access)):
     if not (item_id.isdigit() and store.add_review(int(item_id), v, pid=pid)):
         raise HTTPException(status_code=404, detail="unknown review item")
+
+
+@app.get("/v2/doctor/patients/{pid}/alerts", response_model=list[Alert])
+def doctor_alerts(pid: str, _: None = Depends(patient_file_access)):
+    """The alert log with guardian verdicts and notes, for the doctor's dashboard."""
+    _known(pid)
+    return store.alerts(pid)
