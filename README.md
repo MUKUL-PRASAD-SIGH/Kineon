@@ -147,6 +147,8 @@ The same-phone Guardian demo has been exercised on Android hardware. The broader
 
 ### Android live phone readings
 
+For server setup and pairing steps, see the [FastAPI phone setup guide](docs/fastapi-phone-setup.md). For iPhone Patient parity and sharing in both directions, see the [iOS and Android interoperability plan](docs/ios-patient-and-cross-platform-guardian-plan.md).
+
 The networked Android build has a **Live phone readings** card on the Guardian home screen. On the private phone demo network, the server operator can enable it for one existing pairing with `KINEON_LIVE_PHONE_PATIENT_ID`, `KINEON_LIVE_PHONE_GUARDIAN_ID`, and `KINEON_LIVE_PHONE_DEVICE_HASH` (the SHA-256 digest of the patient device key). The foreground Guardian app checks the demo API for the latest scored live window every two seconds.
 
 ### Android on-device patient demo
