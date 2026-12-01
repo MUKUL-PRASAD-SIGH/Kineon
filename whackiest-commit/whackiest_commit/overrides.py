@@ -135,8 +135,9 @@ def match_override(change: StagedChange, context: Optional[OverrideContext] = No
     if is_visual_asset(path):
         return OverrideMatch("H8", "polish", reason="visual asset")
     if is_frontend_code(path):
-        if change.status == "A" and cfg.frontend_new_files_as == "whack":
-            return OverrideMatch("H9", "whack", reason="new frontend file (frontend_new_files_as: whack)")
+        component = _ext(path) in ("tsx", "jsx", "vue", "svelte", "astro") or _ext(path) in SCRIPT_EXTENSIONS
+        if change.status == "A" and cfg.frontend_new_files_as == "whack" and component:
+            return OverrideMatch("H9", "whack", reason="new frontend component (frontend_new_files_as: whack)")
         return OverrideMatch("H9", "polish", reason="frontend code")
     return None
 

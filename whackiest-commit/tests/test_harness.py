@@ -52,7 +52,7 @@ def test_config_defaults(repo):
     assert cfg == Config()
     assert set(cfg.prefixes) == set(DEFAULT_PREFIXES) and len(cfg.prefixes) == 9
     assert cfg.share_dominant == 0.70 and cfg.share_mixed == 0.15
-    assert cfg.diff_max_chars == 12000 and cfg.frontend_new_files_as == "polish"
+    assert cfg.diff_max_chars == 12000 and cfg.frontend_new_files_as == "whack"
 
 
 def test_config_overrides_one_value(repo):
@@ -111,6 +111,6 @@ def test_cli_help_runs():
         assert cmd in out.stdout
 
 
-def test_cli_unbuilt_command_is_honest(capsys):
-    assert main(["doctor"]) == 1
-    assert "not implemented" in capsys.readouterr().err
+def test_cli_errors_are_reported_not_raised(capsys):
+    assert main(["replay", "somewhere-that-does-not-exist"]) == 1
+    assert "whack replay:" in capsys.readouterr().err

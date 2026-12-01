@@ -23,13 +23,13 @@ backend/                78 files
 contracts/              2 files
 core/                   13 files
 dashboard/              26 files
-docs/                   18 files
+docs/                   19 files
 handover/               8 files
 ios/                    70 files
-notebooks/              1 file
+notebooks/              2 files
 readme-action/          3 files
 scripts/                14 files
-whackiest-commit/       29 files
+whackiest-commit/       54 files
 ```
 
 ## Features
@@ -52,23 +52,23 @@ _Needs the team's input: Supported OS versions, devices tested and known gaps._
 
 Environment variables read by the code:
 
+- `BASE_URL_ENV`
 - `CONTROL_DATABASE_PASSWORD_FILE`
 - `CONTROL_OIDC_ALGORITHM`
 - `CONTROL_OIDC_JWKS_FILE`
 - `CONTROL_OIDC_JWKS_URL`
 - `CONTROL_OIDC_ORG_CLAIM`
 - `CONTROL_OIDC_ROLE_CLAIM`
+- `EDITOR`
 - `ELEVENLABS_API_KEY`
 - `ELEVENLABS_MODEL`
 - `ELEVENLABS_VOICE_ID`
 - `GEMINI_API_KEY`
+- `GIT_INDEX_FILE`
 - `KINEON_CAPTURE_DIR`
 - `KINEON_CLINICAL_CASES`
 - `KINEON_CLINICAL_REPLAY`
 - `KINEON_CLINIC_KEY`
-- `KINEON_DB`
-- `KINEON_LIVE_PHONE_DEVICE_HASH`
-- `KINEON_LIVE_PHONE_GUARDIAN_ID`
 
 ## Quality and delivery
 
@@ -263,11 +263,33 @@ Every commit in this repo uses the format `<prefix>: <short description>`, for e
 
 Rules: the first line is at most 72 characters, the description is at least 3 characters with no trailing period, and a bare word such as `update`, `changes`, `wip`, `misc`, `stuff` or `fix` is not a description. Say what changed (`whack: add google login`), not `update auth files`. If a change mixes categories, for example a feature plus its tests plus a docs edit, make one commit per category rather than one big commit.
 
-### Setup for everyone on the team
+### Setup for everyone on the team (once per clone)
 
-The commit tool lives in [`whackiest-commit/`](whackiest-commit/) and is built in phases from [`roadmap.md`](roadmap.md). Today its staged-change collector, secret redaction, hard-override rules and per-file scoring engine are built and tested, but the git hooks are still stubs (they are wired up in roadmap Phase 5) and `./setup.sh` is a placeholder (Phase 10). **Until then, write the prefix by hand following the table above.** Once the hooks land, every teammate runs `./setup.sh` once in their clone (it installs the git hooks and asks for an optional Gemini key; without a key it works with rules only), and `whack doctor` checks that the setup is healthy. Do not bypass the hooks with `--no-verify` except for the tool's own split commits. Never commit your API key; it lives in `~/.config/whackiest/env`.
+The commit tool lives in [`whackiest-commit/`](whackiest-commit/). It reads what you staged, picks the prefix, writes the message, lets you review it in the terminal, and splits commits that mix several kinds of change. **Every teammate runs one command, once, in their clone:**
 
-`roadmap.md` is the build plan for the tool: 13 phases from the project setup to the `v0.1.0` release, and the nine categories' detection rules.
+```bash
+./whackiest-commit/setup.sh
+```
+
+What it does (it is safe to run again):
+
+1. Checks git and Python 3.10+, installs the tool with `pre-commit` and `prompt_toolkit` into `~/.local/share/whackiest/venv` and links the `whack` commands into `~/.local/bin`.
+2. Asks for an optional Gemini API key (input hidden). Press **Enter to skip**: the tool then works fully offline with rules. A key is verified and stored in `~/.config/whackiest/env` with mode 600, never in the repository.
+3. Installs the three git hooks through the committed [`.pre-commit-config.yaml`](.pre-commit-config.yaml) and points this clone's `core.editor` at the `whack-editor` shim (your own editor is kept as the fallback).
+4. Runs `whack doctor --offline` and prints anything that needs fixing.
+
+Then commit as usual, from a terminal:
+
+```bash
+git add -A
+git commit            # review the suggested message: [Enter] accept, [e]dit, [r]egenerate, [p]refix, [q]uit
+```
+
+- **Mixed changes** (for example a feature, its tests and a docs edit) open a menu: `[s]plit` makes one commit per category on a new `split/...` branch and pushes it, `[o]ne commit` keeps them together, `[a]bort` changes nothing. `whack undo-split` takes a split back.
+- `git commit -m "<prefix>: ..."` skips the review but the message is still validated. Merges, rebases, amends and `fixup!` commits are left alone. `WHACKIEST_SKIP=1` bypasses the hooks once; do not use `--no-verify`.
+- `whack doctor` checks the setup and says how to fix each problem; `whack uninstall` removes the hooks and restores your editor. On Windows use WSL or Git Bash.
+
+Full documentation: [`whackiest-commit/README.md`](whackiest-commit/README.md). Build plan: [`roadmap.md`](roadmap.md). Scoring design: [`whackiest-commit/docs/design.md`](whackiest-commit/docs/design.md). Accuracy on real commits: [`whackiest-commit/docs/evaluation.md`](whackiest-commit/docs/evaluation.md).
 
 ## wHACKiest brownie challenge
 
@@ -275,8 +297,18 @@ The challenge has two parts: a pre-commit tool that understands code changes and
 
 | Part | Where | Status |
 |---|---|---|
-| 1. Commit classification and messages | [`whackiest-commit/`](whackiest-commit/) | Partly built: change collector, secret redaction, override rules and scoring engine with tests. The hooks do not act yet (roadmap Phase 5). The team already follows its nine prefixes by hand, as the commit history shows. |
+| 1. Commit classification and messages | [`whackiest-commit/`](whackiest-commit/), installed by [`whackiest-commit/setup.sh`](whackiest-commit/setup.sh) | Built: the three git hooks classify staged changes into the nine prefixes, suggest a message, let the developer review it, split mixed changes and validate the format. 800+ tests; 66% exact-prefix accuracy on 68 labelled commits of this repo, rules only. |
 | 2. README generator Action | [`readme-action/`](readme-action/), run by [`.github/workflows/readme.yml`](.github/workflows/readme.yml) | Built and running on `main`. The block at the top of this README is its output, committed by `whackiest-readme[bot]`. |
+
+### How to show Part 1 (the commit hook)
+
+1. **Its commits:** the commits of pull request `brownie-1` were made by the hook on this repository: their messages were written and split by the tool, not typed. On `main`, run `git log --format='%h %s' --grep='^[a-z]*: ' -20` and compare them with the history before (`feat(...)`, `docs:`).
+2. **Live, in 2 minutes, on this repo** (after `./whackiest-commit/setup.sh`):
+   - edit a line of `docs/watch-feasibility.md`, `git add -A`, `git commit`: the suggestion is `scribble: ...`, with the share table and the reason per file. Press Enter.
+   - change a file in `backend/app/`, add a test in `backend/tests/` and edit a doc, `git add -A`, `git commit`: the menu says the commit mixes three kinds of change. Press `s`: three commits on a new `split/<branch>-<time>` branch, pushed. `whack undo-split` brings everything back.
+   - `git commit -m "update stuff"` is rejected with the nine prefixes and an example.
+3. **How good it is:** `cd whackiest-commit && .venv/bin/whack replay .. --labels eval/labels.csv` replays 68 hand-labelled commits of this repo and prints the accuracy, the confusion matrix and every miss with the signals that fired (the classifier never sees the original message).
+4. **Offline:** with no key (or no network) every suggestion is labelled `(rules)` and nothing waits for the network.
 
 ### How the README Action works
 

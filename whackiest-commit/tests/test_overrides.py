@@ -151,8 +151,15 @@ def test_precedence(path, status, kw, expected, rule):
 # --- frontend_new_files_as -----------------------------------------------------------
 
 
-def test_new_frontend_files_default_to_polish():
-    assert apply_overrides(ch("src/Login.tsx", "A")) == "polish"
+def test_new_frontend_components_default_to_whack_after_tuning():
+    assert apply_overrides(ch("src/Login.tsx", "A")) == "whack"  # Phase 11 default
+    assert apply_overrides(ch("src/login.css", "A")) == "polish"  # stylesheets stay polish
+    assert apply_overrides(ch("templates/page.html", "A")) == "polish"  # markup too
+
+
+def test_new_frontend_files_can_be_polish():
+    ctx = OverrideContext(cfg=Config(frontend_new_files_as="polish"))
+    assert apply_overrides(ch("src/Login.tsx", "A"), ctx) == "polish"
 
 
 def test_new_frontend_files_can_be_whack():
@@ -161,6 +168,8 @@ def test_new_frontend_files_can_be_whack():
     assert apply_overrides(ch("src/Login.tsx", "M"), ctx) == "polish"  # edits stay polish
     assert apply_overrides(ch("src/Login.tsx", "D"), ctx) == "polish"
     assert apply_overrides(ch("logo.svg", "A"), ctx) == "polish"  # assets are not code
+    assert apply_overrides(ch("main.css", "A"), ctx) == "polish"  # nor are stylesheets
+    assert apply_overrides(ch("frontend/util.js", "A"), ctx) == "whack"  # scripts in frontend folders are
     assert apply_overrides(ch("Login.test.tsx", "A"), ctx) == "checkpoint"  # tests still win
 
 

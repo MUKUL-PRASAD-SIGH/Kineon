@@ -12,7 +12,15 @@ from typing import Dict, List, Optional, Tuple, Union
 
 from .gitutil import run_git
 
-_DIFF_FLAGS = ["--staged", "-M", "--no-color", "--no-ext-diff", "--no-textconv"]
+_DIFF_FLAGS = ["-M", "--no-color", "--no-ext-diff", "--no-textconv"]
+EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"  # the parent of a root commit
+
+# What to diff: the index (staged changes), or two revisions (a past commit, for `whack replay`).
+Source = Optional[Tuple[str, str]]
+
+
+def _source_args(source: Source) -> List[str]:
+    return ["--staged"] if source is None else [source[0], source[1]]
 
 
 @dataclass
@@ -92,38 +100,45 @@ def _parse_patch(raw: str) -> Tuple[str, str, str]:
     return "\n".join(hunks), "\n".join(added), "\n".join(removed)
 
 
-def _blocks_from_full_diff(cwd, expected: int) -> Optional[List[str]]:
+def _blocks_from_full_diff(cwd, expected: int, source: Source = None) -> Optional[List[str]]:
     """One `git diff` call, split per file. Content lines always carry a ' ', '+' or
     '-' prefix, so a line starting with `diff --git ` is always a file header.
     Returns None if the block count does not match the file list."""
-    raw = run_git(["diff", *_DIFF_FLAGS, "--unified=1"], cwd).decode("utf-8", "replace")
+    raw = run_git(["diff", *_source_args(source), *_DIFF_FLAGS, "--unified=1"], cwd).decode("utf-8", "replace")
     blocks = [b for b in raw.split("diff --git ")[1:]]
     return blocks if len(blocks) == expected else None
 
 
-def _block_for(cwd, entry) -> str:
+def _block_for(cwd, entry, source: Source = None) -> str:
     _status, path, old, _sim = entry
     paths = [old, path] if old else [path]
     return run_git(
-        ["--literal-pathspecs", "diff", *_DIFF_FLAGS, "--unified=1", "--", *paths], cwd
+        ["--literal-pathspecs", "diff", *_source_args(source), *_DIFF_FLAGS, "--unified=1", "--", *paths], cwd
     ).decode("utf-8", "replace")
 
 
-def collect(cwd: Optional[Union[str, Path]] = None) -> List[StagedChange]:
-    """Everything that is staged, as `StagedChange` objects in git's order."""
+def collect_commit(cwd: Optional[Union[str, Path]], rev: str) -> List[StagedChange]:
+    """The changes a past commit made (against its first parent, or nothing for a root commit)."""
+    parent = run_git(["rev-parse", "--verify", "--quiet", f"{rev}^"], cwd, check=False).decode().strip()
+    return collect(cwd, (parent or EMPTY_TREE, rev))
+
+
+def collect(cwd: Optional[Union[str, Path]] = None, source: Source = None) -> List[StagedChange]:
+    """Everything that is staged (or changed between two revisions), as `StagedChange` objects in git's order."""
+    base = _source_args(source)
     entries = _parse_name_status(
-        _split_z(run_git(["diff", *_DIFF_FLAGS, "--name-status", "-z"], cwd))
+        _split_z(run_git(["diff", *base, *_DIFF_FLAGS, "--name-status", "-z"], cwd))
     )
     if not entries:
         return []
-    numstat = _parse_numstat(_split_z(run_git(["diff", *_DIFF_FLAGS, "--numstat", "-z"], cwd)))
-    blocks = _blocks_from_full_diff(cwd, len(entries))
+    numstat = _parse_numstat(_split_z(run_git(["diff", *base, *_DIFF_FLAGS, "--numstat", "-z"], cwd)))
+    blocks = _blocks_from_full_diff(cwd, len(entries), source)
 
     changes: List[StagedChange] = []
     for i, entry in enumerate(entries):
         status, path, old, sim = entry
         added, removed, binary = numstat.get(path, (0, 0, False))
-        raw = blocks[i] if blocks is not None else _block_for(cwd, entry)
+        raw = blocks[i] if blocks is not None else _block_for(cwd, entry, source)
         patch, added_text, removed_text = ("", "", "") if binary else _parse_patch(raw)
         changes.append(
             StagedChange(

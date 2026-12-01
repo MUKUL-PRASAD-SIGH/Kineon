@@ -18,15 +18,15 @@ CONFIG_FILENAME = ".whackiest.yaml"
 
 # The nine prefixes are fixed; only their one-line meanings can be overridden.
 DEFAULT_PREFIXES: Dict[str, str] = {
-    "whack": "new feature or capability",
-    "unbreak": "bug fix: wrong behaviour made right",
-    "polish": "frontend and visual work: UI, styles, images, fonts",
-    "brainwave": "ML and AI work: models, training, notebooks",
-    "experiment": "prototype, spike or throwaway exploration",
-    "blueprint": "refactor, rename/move, structure, lockfiles, generated files",
-    "scribble": "documentation: README, docs, changelog, comments",
-    "tune": "performance: same output, faster or lighter",
-    "checkpoint": "tests",
+    "whack": "new features",
+    "unbreak": "bug fixes",
+    "polish": "UI/UX improvements",
+    "brainwave": "AI/ML implementations",
+    "experiment": "experiments and prototypes",
+    "blueprint": "architecture and refactoring",
+    "scribble": "documentation",
+    "tune": "performance improvements",
+    "checkpoint": "testing and validation",
 }
 
 # Shared pattern tables (used by the safety filters now, by overrides H4 in Phase 2).
@@ -83,6 +83,26 @@ ROLE_CATEGORY = {
 }
 
 
+# Points per named signal (docs/design.md). Keys are "<category>.<signal>".
+DEFAULT_SIGNAL_POINTS: Dict[str, int] = {
+    # whack
+    "whack.new_file_dir": 5, "whack.route": 4, "whack.symbol": 3, "whack.symbol_cap": 6,
+    "whack.cli": 4, "whack.migration": 5, "whack.env_config": 2, "whack.additions_ratio": 3,
+    "whack.new_dependency": 2, "whack.text_hint": 2, "whack.new_file": 4,
+    # unbreak
+    "unbreak.branch": 3, "unbreak.issue_ref": 4, "unbreak.small_diff": 3, "unbreak.guard": 3,
+    "unbreak.try_except": 3, "unbreak.boundary": 3, "unbreak.near_identical": 3,
+    "unbreak.regression_test": 2, "unbreak.small_edit": 2,
+    # tune
+    "tune.cache": 4, "tune.db": 5, "tune.batching": 3, "tune.async": 3, "tune.loop_lookup": 4,
+    "tune.perf_text": 3, "tune.bundle": 3, "tune.neutral": 2, "tune.index_migration": 5,
+    # others
+    "blueprint.refactor_shape": 4, "blueprint.rename_edit": 4, "blueprint.deleted": 4,
+    "scribble.comment_only": 5, "experiment.branch": 3,
+    "brainwave.ml_dependency": 5,
+}
+
+
 def _list(*items: str):
     return field(default_factory=lambda: list(items))
 
@@ -96,35 +116,38 @@ class Config:
     banned_words: List[str] = _list("update", "changes", "wip", "misc", "stuff", "fix")
 
     # --- hard overrides (Phase 2) ---
-    frontend_new_files_as: str = "polish"  # polish | whack
+    # polish | whack. Phase 11: "whack" (new components count as features) scored better on both halves
+    # of the labelled set (61.8% -> 66.2%); stylesheets and markup stay polish either way.
+    frontend_new_files_as: str = "whack"
     locked_weight: float = 2.0  # weight of lockfiles/generated files (H4)
     rename_similarity_min: int = 90  # percent; H5
 
-    # --- scoring (Phase 3) ---
+    # --- scoring (Phase 3, docs/design.md Step 4) ---
     score_min: int = 5  # winner needs at least this many points...
     score_lead: int = 2  # ...and this lead over the runner-up
     points_path_strong: int = 10
     points_path_medium: int = 5
     points_keyword: int = 2  # per distinct keyword hit, added lines only
     points_keyword_cap: int = 6  # max per category
-    refactor_balance: float = 0.30  # adds vs deletes within this fraction => refactor shape
-    points_refactor: int = 4
-    points_structural: int = 4  # strong structural signal (new symbols, refactor shape, ...)
-    points_structural_weak: int = 2  # weak structural signal (small in-place edit, ...)
-    points_comment_only: int = 8  # the change touches comments and docstrings only
-    points_branch_hint: int = 3  # `fix/...`, `feature/...` branch names; alone never enough
-    refactor_min_lines: int = 6  # refactor shape needs at least this many adds and deletes
-    small_diff_max_lines: int = 10  # "small diff" signals apply up to this many changed lines
-    comment_only_ratio: float = 0.8  # share of changed lines that must be comments
-    new_symbol_removal_ratio: float = 0.3  # "adds new symbols" allows removing at most this share
     points_role_hint: int = 4  # project-profile role hint (Phase 9)
+    refactor_balance: float = 0.30  # adds vs deletes within this fraction => refactor shape
+    refactor_min_lines: int = 6  # ...but only when both sides have at least this many lines
+    unbreak_small_diff_lines: int = 30  # "small diff" for unbreak (+3)
+    unbreak_small_edit_lines: int = 10  # structural "under 10 lines, file existed" (+2)
+    additions_ratio: float = 3.0  # additions outnumber deletions this many to 1 (whack)
+    additions_ratio_min_lines: int = 5  # ...with at least this many added lines
+    near_identical_ratio: float = 0.75  # similarity for "replaced by near-identical lines"
+    comment_only_ratio: float = 1.0  # share of changed lines that must be comments
     disambiguation_margin: int = 2  # whack/unbreak/tune closer than this => disambiguate
+    # Points of the named design signals; override single entries in .whackiest.yaml.
+    signal_points: Dict[str, int] = field(default_factory=lambda: dict(DEFAULT_SIGNAL_POINTS))
     tie_break_order: List[str] = _list(
         "unbreak", "whack", "brainwave", "tune", "blueprint",
         "polish", "checkpoint", "experiment", "scribble",
     )
 
     # --- aggregation and decision (Phase 4) ---
+    weight_formula: str = "log2"  # log2: 1 + log2(1 + lines); sqrt: 1 + sqrt(lines)
     share_dominant: float = 0.70  # top share at least this => DOMINANT
     share_mixed: float = 0.15  # two categories at least this => MIXED
     noise_max_lines: int = 5  # a sub-share_mixed category this small is noise
@@ -134,17 +157,22 @@ class Config:
         "polish", "experiment", "checkpoint", "scribble",
     )
 
+    # --- terminal review (Phase 6) ---
+    review: str = "terminal"  # terminal: prompt in the terminal (aborts without one); off: never prompt
+
     # --- split flow (Phase 7) ---
     remote: str = "origin"
     protected_branches: List[str] = _list("main", "master")
     after_split: str = "stay"  # stay | return
+    push_from_protected: bool = False  # push the split branch even if the original branch was protected
 
     # --- Gemini (Phase 8) ---
-    # Empty on purpose: confirm the current Flash model name in Google AI Studio
-    # and set it in .whackiest.yaml. While empty, the tool runs rules-only.
-    llm_model: str = ""
+    # CONFIRM in Google AI Studio that this is the Flash model you want; `whack doctor` and setup.sh
+    # check that it exists. Set it to "" to run rules-only.
+    llm_model: str = "gemini-flash-latest"
     llm_timeout_s: float = 5.0
-    llm_max_retries: int = 1
+    llm_max_retries: int = 1  # one retry on HTTP 429/5xx, no more
+    llm_min_confidence: float = 0.5  # Call A answers below this stay "uncertain"
 
     # --- safety filters and diff trimming (Phase 1) ---
     diff_max_chars: int = 12000
@@ -156,14 +184,17 @@ class Config:
 _CHOICES = {
     "frontend_new_files_as": ("polish", "whack"),
     "after_split": ("stay", "return"),
+    "weight_formula": ("log2", "sqrt"),
+    "review": ("terminal", "off"),
 }
 _RANGES = {  # inclusive (low, high)
     "comment_only_ratio": (0.0, 1.0),
-    "new_symbol_removal_ratio": (0.0, 1.0),
+    "near_identical_ratio": (0.0, 1.0),
     "share_dominant": (0.0, 1.0),
     "share_mixed": (0.0, 1.0),
     "refactor_balance": (0.0, 1.0),
     "rename_similarity_min": (0, 100),
+    "llm_min_confidence": (0.0, 1.0),
 }
 
 
@@ -180,6 +211,8 @@ def _coerce(name: str, default: Any, value: Any) -> Any:
         ok = isinstance(value, (int, float)) and not isinstance(value, bool)
         value = float(value) if ok else value
     elif isinstance(default, str):
+        if isinstance(value, bool):  # YAML 1.1 reads an unquoted `off` / `on` as a boolean
+            value = "on" if value else "off"
         ok = isinstance(value, str)
     elif isinstance(default, list):
         ok = isinstance(value, list) and all(isinstance(v, str) for v in value)
@@ -207,6 +240,16 @@ def config_from_dict(data: Dict[str, Any]) -> Config:
             hint = difflib.get_close_matches(name, known, n=1)
             extra = f" (did you mean '{hint[0]}'?)" if hint else ""
             raise ConfigError(f"{CONFIG_FILENAME}: unknown setting '{name}'{extra}")
+        if name == "signal_points":
+            if not isinstance(value, dict) or not all(
+                isinstance(k, str) and isinstance(v, int) and not isinstance(v, bool) for k, v in value.items()
+            ):
+                raise ConfigError(f"{CONFIG_FILENAME}: 'signal_points' must map signal name to an integer")
+            bad = set(value) - set(DEFAULT_SIGNAL_POINTS)
+            if bad:
+                raise ConfigError(f"{CONFIG_FILENAME}: unknown signal(s) {sorted(bad)}")
+            cfg.signal_points.update(value)
+            continue
         if name == "prefixes":
             if not isinstance(value, dict) or not all(
                 isinstance(k, str) and isinstance(v, str) for k, v in value.items()

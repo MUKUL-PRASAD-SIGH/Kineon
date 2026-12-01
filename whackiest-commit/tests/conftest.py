@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import json
 import os
 import socket
+import threading
+from http.server import BaseHTTPRequestHandler, HTTPServer
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,6 +26,8 @@ def isolated_environment(tmp_path, monkeypatch):
     home = tmp_path / "home"
     home.mkdir()
     monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("WHACKIEST_REVIEW", "off")  # hooks never prompt unless a test turns it on
+    monkeypatch.setenv("PROMPT_TOOLKIT_NO_CPR", "1")  # a pty has no terminal to answer cursor queries
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
     monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path.parent))
@@ -34,12 +39,17 @@ def no_network(monkeypatch):
     real_connect = socket.socket.connect
 
     def guarded(self, address):
-        if self.family in (socket.AF_INET, socket.AF_INET6):
+        host = address[0] if isinstance(address, tuple) else address
+        if self.family in (socket.AF_INET, socket.AF_INET6) and host not in ("127.0.0.1", "::1", "localhost"):
             raise RuntimeError(f"network access is blocked in tests (tried {address!r})")
         return real_connect(self, address)
 
-    def blocked(*args, **kwargs):
-        raise RuntimeError("network access is blocked in tests (DNS lookup)")
+    real_getaddrinfo = socket.getaddrinfo
+
+    def blocked(host, *args, **kwargs):
+        if host not in ("127.0.0.1", "::1", "localhost", None):
+            raise RuntimeError(f"network access is blocked in tests (DNS lookup of {host!r})")
+        return real_getaddrinfo(host, *args, **kwargs)
 
     monkeypatch.setattr(socket.socket, "connect", guarded)
     monkeypatch.setattr(socket.socket, "connect_ex", lambda self, address: guarded(self, address))
@@ -58,6 +68,12 @@ class Repo:
         if check and proc.returncode != 0:
             raise AssertionError(f"git {' '.join(args)} failed: {proc.stderr}")
         return proc.stdout
+
+    def run(self, *args: str, input: str = None) -> subprocess.CompletedProcess:
+        """Run git and return the CompletedProcess (never raises on a non-zero exit)."""
+        # start_new_session: no controlling terminal, so a hook can never block on /dev/tty
+        return subprocess.run(["git", *args], cwd=self.path, capture_output=True, text=True, input=input,
+                              start_new_session=True)
 
     def write(self, rel: str, text: Content) -> Path:
         target = self.path / rel
@@ -133,3 +149,44 @@ def ml_repo(make_repo) -> Repo:
 @pytest.fixture
 def docs_repo(make_repo) -> Repo:
     return _seeded(make_repo, DOCS_ONLY)
+
+
+# --------------------------------------------------------------------------- a local fake of the Gemini API
+
+
+class _Handler(BaseHTTPRequestHandler):
+    calls = []
+    status = 200
+    payload = b""
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers.get("Content-Length", 0)))
+        type(self).calls.append({"path": self.path, "key": self.headers.get("x-goog-api-key"), "body": json.loads(body)})
+        self.send_response(type(self).status)
+        self.send_header("Content-Type", "application/json")
+        self.end_headers()
+        self.wfile.write(type(self).payload)
+
+    def do_GET(self):
+        type(self).calls.append({"path": self.path, "key": self.headers.get("x-goog-api-key"), "body": None})
+        self.send_response(type(self).status)
+        self.end_headers()
+        self.wfile.write(b"{}")
+
+    def log_message(self, *args):
+        pass
+
+
+@pytest.fixture
+def fake_server():
+    class Handler(_Handler):
+        calls = []
+        status = 200
+        payload = json.dumps({"candidates": [{"content": {"parts": [{"text": json.dumps({"message": "scribble: document the install steps"})}]}}]}).encode()
+
+    server = HTTPServer(("127.0.0.1", 0), Handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    Handler.url = f"http://127.0.0.1:{server.server_address[1]}"
+    yield Handler
+    server.shutdown()
