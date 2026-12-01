@@ -178,3 +178,45 @@ public struct MonitorStatus: ContractModel, Equatable, Sendable {
     public static let schemaName = "MonitorStatus"
     public static var wireKeys: [String] { keys(CodingKeys.self) }
 }
+
+/// One local day of watch readings (backend app/sense/daily.py). Minutes are window counts times about 10 s.
+public struct DaySummary: ContractModel, Identifiable, Equatable, Sendable {
+    public var date: String  // "yyyy-MM-dd", the patient's local day
+    public var wornMinutes: Double
+    public var judgedMinutes: Double
+    public var tremorMinutes: Double
+    public var possibleTremorMinutes: Double  // the model was not sure; shown apart, never added to tremor
+    public var tremorShare: Double?
+    public var medianHz: Double?
+    public var medianScore: Double?
+    public var highScore: Double?
+    public var worstHour: Int?
+    public var hourlyTremorMinutes: [Double]  // 24 values, local hours
+    public var tremorBouts: Int
+    public var longestBoutMinutes: Double
+    public var alerts: Int
+    public var id: String { date }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case date, wornMinutes = "worn_minutes", judgedMinutes = "judged_minutes", tremorMinutes = "tremor_minutes"
+        case possibleTremorMinutes = "possible_tremor_minutes", tremorShare = "tremor_share", medianHz = "median_hz"
+        case medianScore = "median_score", highScore = "high_score", worstHour = "worst_hour"
+        case hourlyTremorMinutes = "hourly_tremor_minutes", tremorBouts = "tremor_bouts"
+        case longestBoutMinutes = "longest_bout_minutes", alerts
+    }
+    public static let schemaName = "DaySummary"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+public struct DailySummary: ContractModel, Equatable, Sendable {
+    public var patientId: String
+    public var tzOffsetMinutes: Int
+    public var illustrative: Bool
+    public var days: [DaySummary]  // newest first
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case patientId = "patient_id", tzOffsetMinutes = "tz_offset_minutes", illustrative, days
+    }
+    public static let schemaName = "DailySummary"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}

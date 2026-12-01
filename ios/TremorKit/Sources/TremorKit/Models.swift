@@ -293,5 +293,5 @@ public var contractModels: [any ContractModel.Type] { [
     CalmEvaluateRequest.self, CalmDecision.self, CalmOutcome.self, Consent.self, Report.self, APIClient.ApprovedLink.self,
     RegisterRequest.self, LoginRequest.self, ServerAccount.self, AuthSession.self, GuardianInvite.self,
     GuardianLinkRequest.self, PushTokenRequest.self, TremorAlert.self, AlertVerdict.self, Episode.self,
-    MonitorStatus.self, ModelDecision.self,
+    MonitorStatus.self, ModelDecision.self, DaySummary.self, DailySummary.self,
 ] }

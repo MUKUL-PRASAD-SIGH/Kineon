@@ -22,6 +22,7 @@ import com.kineon.tremorkit.AlertState
 import com.kineon.tremorkit.AlertVerdict
 import com.kineon.tremorkit.ApiClient
 import com.kineon.tremorkit.ApiException
+import com.kineon.tremorkit.DailySummary
 import com.kineon.tremorkit.GuardianInvite
 import com.kineon.tremorkit.LivePhoneDay
 import com.kineon.tremorkit.LivePhoneReading
@@ -36,6 +37,7 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
     var account by mutableStateOf<ServerAccount?>(null); private set
     var alerts by mutableStateOf<List<TremorAlert>>(emptyList()); private set
     var status by mutableStateOf<MonitorStatus?>(null); private set
+    var daily by mutableStateOf<DailySummary?>(null); private set
     var liveReading by mutableStateOf<LivePhoneReading?>(null); private set
     var liveTrends by mutableStateOf<List<LivePhoneDay>?>(null); private set
     var liveReadingAccess by mutableStateOf<Boolean?>(null); private set
@@ -92,6 +94,7 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         account = null
         alerts = emptyList()
         status = null
+        daily = null
         clearLiveReading()
         prefs.edit().remove("serverToken").apply()
     }
@@ -116,6 +119,15 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         keep(t, a)
         choosePatient(a.patients.lastOrNull())
         return true
+    }
+
+    /** Daily totals: a patient sees their own days, a guardian the linked patient's. */
+    suspend fun loadDaily(days: Int = 14) {
+        val t = token ?: return
+        val a = account ?: return
+        val pid = (if (a.role == AccountRole.PATIENT) a.patientId else patientId) ?: return
+        val offset = java.util.TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60_000
+        attempt { client().daily(t, pid, days, offset) }?.let { daily = it }
     }
 
     suspend fun refreshAlerts() {

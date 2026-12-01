@@ -140,6 +140,14 @@ class ApiClient(
         send<Unit, MonitorStatus>("GET", url("v2", "patients", patientId, "status"), null, null,
             MonitorStatus.serializer(), bearer(token))
 
+    /** Daily totals for the last [days] days, newest first; [tzOffsetMinutes] makes the days local. */
+    suspend fun daily(token: String, patientId: String, days: Int = 14, tzOffsetMinutes: Int = 0): DailySummary {
+        val u = url("v2", "patients", patientId, "daily").newBuilder()
+            .addQueryParameter("days", days.toString())
+            .addQueryParameter("tz_offset_minutes", tzOffsetMinutes.toString()).build()
+        return send<Unit, DailySummary>("GET", u, null, null, DailySummary.serializer(), bearer(token))
+    }
+
     suspend fun latestLivePhoneReading(token: String, patientId: String): LivePhoneReading? =
         send<Unit, LivePhoneReading?>("GET", url("v2", "patients", patientId, "live-phone-reading"), null, null,
             LivePhoneReading.serializer().nullable, bearer(token))

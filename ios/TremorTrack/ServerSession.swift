@@ -15,6 +15,7 @@ final class ServerSession {
     private(set) var account: ServerAccount?
     private(set) var alerts: [TremorAlert] = []
     private(set) var status: MonitorStatus?
+    private(set) var daily: DailySummary?
     private(set) var patientId: String? = UserDefaults.standard.string(forKey: "guardianPatient")
     var error: String?
     @ObservationIgnored private var notified = Set(UserDefaults.standard.stringArray(forKey: "notifiedAlerts") ?? [])
@@ -73,7 +74,7 @@ final class ServerSession {
     }
 
     private func signOutLocally() {
-        token = nil; account = nil; alerts = []; status = nil
+        token = nil; account = nil; alerts = []; status = nil; daily = nil
         UserDefaults.standard.removeObject(forKey: "serverToken")
     }
 
@@ -97,6 +98,13 @@ final class ServerSession {
         keep(t, a)
         choosePatient(a.patients.last)
         return true
+    }
+
+    /// Daily totals: a patient sees their own days, a guardian the linked patient's.
+    func loadDaily(api: APIClient?, days: Int = 14) async {
+        guard let t = token, let account else { return }
+        guard let pid = account.role == .patient ? account.patientId : patientId else { return }
+        if let d = await attempt(api, { try await $0.daily(token: t, patientId: pid, days: days) }) { daily = d }
     }
 
     func refreshAlerts(api: APIClient?) async {
