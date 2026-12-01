@@ -70,6 +70,20 @@ Training set: PADS healthy controls (not tremor, all 11 tasks), PADS Parkinson's
 
 Limits: weak labels (selected by the rules, not marked by a clinician), two team people, imitated tremor not usable. Don't compare the rules with the model on the weak tremor windows.
 
+### The Colab comparison (Laptop B, `report-20261201-1421`)
+
+Same 2,534 windows, grouped cross-validation by person:
+
+| | XGBoost (deployed) | ssl-wearables (notebook's pick) | Rules |
+| --- | --- | --- | --- |
+| PADS weak tremor found | 40% (avg. precision 0.993) | 97% | 15–26% |
+| PADS healthy, false tremor per task | 0% | 0–9.5% | 0% |
+| Team look-alikes (held out), false tremor | 0% for all | brushing 69%, stirring 100%, writing 100%, waving 60%, typing 39% | — |
+
+The decision rule picked ssl-wearables because the team had no tremor windows, so it decided on PADS alone and never saw the look-alikes. XGBoost is deployed: for Kineon a false alarm on brushing is worse than a missed weak window. ssl-wearables also carries Oxford's academic-only licence. The rule should cap look-alike false tremor before it compares recall.
+
+Live, on a new person (p03, 1 Dec 2026): brushing 5 of 5 windows not tremor with XGBoost; the rules called 2 of them tremor (scores 94 and 86).
+
 ## Demo: replaying a real patient
 
 Nobody on the team has tremor, and the deployed model (`xgb-fv2-20261201-1421`, tremor at probability ≥ 0.995) does not call imitated tremor tremor. [`scripts/replay_pads.py`](../scripts/replay_pads.py) sends real PADS recordings to the backend through `/v1/windows`, as watch windows, converted the same way as for training, one every 10 s:
