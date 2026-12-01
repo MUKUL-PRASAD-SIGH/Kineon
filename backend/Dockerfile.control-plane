@@ -1,0 +1,11 @@
+FROM python:3.13-slim
+WORKDIR /srv/kineon
+ENV PYTHONDONTWRITEBYTECODE=1 PATH="/srv/kineon/.venv/bin:$PATH"
+RUN pip install --no-cache-dir uv==0.13.9
+COPY pyproject.toml uv.lock ./
+RUN uv sync --locked --only-group control --no-install-project
+COPY alembic.ini ./
+COPY migrations ./migrations
+COPY control_plane ./control_plane
+USER 65532:65532
+CMD ["uvicorn", "control_plane.main:create_app", "--factory", "--host", "0.0.0.0", "--port", "8000", "--workers", "1", "--ws", "websockets", "--ws-max-size", "65536", "--ws-max-queue", "1", "--ws-per-message-deflate", "false", "--no-access-log"]

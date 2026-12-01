@@ -59,15 +59,11 @@ import kotlin.math.ceil
 
 @Composable
 fun PhoneTestScreen(model: AppModel, onBack: () -> Unit) {
-    val api = model.api
     val pid = model.patientId
+    val canScore = pid != null && (model.onDeviceDemo || model.api != null)
     val scope = rememberCoroutineScope()
-    val test = remember {
-        PhoneTest(model.testSource()) { w ->
-            val r = (api ?: error("No server set")).postPhoneTest(w)
-            model.notePhoneTest(r, w.startedAt)
-            r
-        }
+    val test = remember(model) {
+        PhoneTest(model.testSource(), model::scorePhoneTest)
     }
     val phase by test.phase.collectAsState()
     val elapsed by test.elapsed.collectAsState()
@@ -87,7 +83,7 @@ fun PhoneTestScreen(model: AppModel, onBack: () -> Unit) {
     BackHandler { if (phase == PhoneTest.Phase.Recording) run?.cancel() else if (!busy) onBack() }
 
     fun start() {
-        if (pid == null || api == null) return
+        if (pid == null || !canScore) return
         run = scope.launch { runCatching { test.run(pid) } }
     }
 
@@ -131,7 +127,8 @@ fun PhoneTestScreen(model: AppModel, onBack: () -> Unit) {
                 PhoneTest.Phase.Scoring -> {
                     CircularProgressIndicator()
                     Spacer(Modifier.height(14.dp))
-                    Text("Scoring", style = MaterialTheme.typography.titleMedium, color = secondaryText)
+                    Text(if (model.onDeviceDemo) "Scoring on this phone" else "Scoring",
+                        style = MaterialTheme.typography.titleMedium, color = secondaryText)
                 }
                 is PhoneTest.Phase.Finished -> {
                     ResultSummary(p.display)
@@ -146,18 +143,23 @@ fun PhoneTestScreen(model: AppModel, onBack: () -> Unit) {
                 }
             }
         }
-        if (model.simulated) {
+        if (model.simulated || model.onDeviceDemo) {
             Row(Modifier.fillMaxWidth().padding(bottom = 12.dp), horizontalArrangement = Arrangement.Center,
                 verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Warning, null, tint = Kc.Orange, modifier = Modifier.size(16.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Simulated signal", color = Kc.Orange, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
+                val label = when {
+                    model.simulated -> "Simulated signal"
+                    model.onDeviceDemo -> "On-device rules · Demo"
+                    else -> ""
+                }
+                Text(label, color = Kc.Orange, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodySmall)
             }
         }
         Box(Modifier.padding(horizontal = 24.dp, vertical = 8.dp)) {
             val full = Modifier.fillMaxWidth().height(52.dp)
             when (phase) {
-                PhoneTest.Phase.Ready -> Button(::start, full, enabled = pid != null && api != null) { Text("Start Test") }
+                PhoneTest.Phase.Ready -> Button(::start, full, enabled = canScore) { Text("Start Test") }
                 PhoneTest.Phase.Recording -> OutlinedButton({ run?.cancel() }, full) { Text("Cancel") }
                 PhoneTest.Phase.Scoring -> Spacer(Modifier.height(52.dp))
                 is PhoneTest.Phase.Finished -> Button(::start, full) { Text("Test Again") }

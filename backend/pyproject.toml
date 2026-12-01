@@ -16,5 +16,17 @@ dependencies = [
     "h2>=4.4.1",
 ]
 
+[tool.uv]
+default-groups = ["dev", "control"]
+
 [dependency-groups]
 dev = ["pytest", "httpx"]
+control = [
+    "fastapi>=0.121",
+    "uvicorn",
+    "sqlalchemy>=2.1.9",
+    "alembic>=1.20.1",
+    "psycopg[binary]>=3.3.9",
+    "pyjwt[crypto]>=2.15.1",
+    "websockets>=17.4",
+]

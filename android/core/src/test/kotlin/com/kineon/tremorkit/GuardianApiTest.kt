@@ -9,6 +9,7 @@ import okhttp3.mockwebserver.MockWebServer
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
 
@@ -65,6 +66,19 @@ class GuardianApiTest {
         val body = TremorJson.parseToJsonElement(req.body.readUtf8()).jsonObject
         assertEquals("false_positive", body["verdict"]!!.jsonPrimitive.content)
         assertEquals("vehicle", body["cause"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun livePhoneReadingUsesTheGuardianTokenAndAllowsMissingReadings() = runTest {
+        reply("null")
+        assertNull(api.latestLivePhoneReading("tok-1", "p1"))
+        val request = server.takeRequest()
+        assertEquals("/v2/patients/p1/live-phone-reading", request.path)
+        assertEquals("Bearer tok-1", request.getHeader("Authorization"))
+
+        reply("""{"at":"2026-12-01T09:00:00Z","result":{"status":"ok","tremor_score":22.5}}""")
+        val reading = requireNotNull(api.latestLivePhoneReading("tok-1", "p1"))
+        assertEquals(ScoreDisplay.Score(22.5, null, null), ScoreDisplay.of(reading.result, Source.PHONE))
     }
 
     @Test(expected = ApiException.Http::class)

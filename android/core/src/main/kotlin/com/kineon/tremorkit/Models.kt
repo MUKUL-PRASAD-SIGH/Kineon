@@ -75,6 +75,24 @@ data class TimelinePoint(
 )
 
 @Serializable
+data class LivePhoneReading(
+    @SerialName("at") @Serializable(with = InstantSerializer::class) val at: Instant,
+    @SerialName("result") val result: ScoreResult,
+    @SerialName("sample_rate_hz") val sampleRateHz: Double? = null,
+    @SerialName("sample_count") val sampleCount: Int? = null,
+)
+
+@Serializable
+data class LivePhoneDay(
+    @SerialName("day") val day: String,
+    @SerialName("windows") val windows: Int,
+    @SerialName("scored_windows") val scoredWindows: Int,
+    @SerialName("average_score") val averageScore: Double? = null,
+    @SerialName("min_score") val minScore: Double? = null,
+    @SerialName("max_score") val maxScore: Double? = null,
+)
+
+@Serializable
 data class Timeline(
     @SerialName("patient_id") val patientId: String,
     /** True for the seeded demo patient. Show an "Illustrative" note whenever it is set. */

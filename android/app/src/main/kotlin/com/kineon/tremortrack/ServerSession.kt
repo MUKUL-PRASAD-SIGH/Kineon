@@ -9,6 +9,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.os.SystemClock
 import android.content.pm.PackageManager
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,8 @@ import com.kineon.tremorkit.AlertVerdict
 import com.kineon.tremorkit.ApiClient
 import com.kineon.tremorkit.ApiException
 import com.kineon.tremorkit.GuardianInvite
+import com.kineon.tremorkit.LivePhoneDay
+import com.kineon.tremorkit.LivePhoneReading
 import com.kineon.tremorkit.MonitorStatus
 import com.kineon.tremorkit.RegisterRequest
 import com.kineon.tremorkit.ServerAccount
@@ -33,9 +36,14 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
     var account by mutableStateOf<ServerAccount?>(null); private set
     var alerts by mutableStateOf<List<TremorAlert>>(emptyList()); private set
     var status by mutableStateOf<MonitorStatus?>(null); private set
+    var liveReading by mutableStateOf<LivePhoneReading?>(null); private set
+    var liveTrends by mutableStateOf<List<LivePhoneDay>?>(null); private set
+    var liveReadingAccess by mutableStateOf<Boolean?>(null); private set
+    var liveReadingError by mutableStateOf(false); private set
     var patientId by mutableStateOf(prefs.getString("guardianPatient", null)); private set
     var error by mutableStateOf<String?>(null)
     private val notified = (prefs.getStringSet("notifiedAlerts", emptySet()) ?: emptySet()).toMutableSet()
+    private var lastTrendCheck: Long? = null
 
     val signedIn: Boolean get() = token != null
 
@@ -84,10 +92,12 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         account = null
         alerts = emptyList()
         status = null
+        clearLiveReading()
         prefs.edit().remove("serverToken").apply()
     }
 
     fun choosePatient(id: String?) {
+        if (patientId != id) clearLiveReading()
         patientId = id
         prefs.edit().putString("guardianPatient", id).apply()
     }
@@ -118,6 +128,54 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
             notified += a.id
         }
         prefs.edit().putStringSet("notifiedAlerts", notified.toSet()).apply()
+    }
+
+    suspend fun refreshLiveReading() {
+        val t = token ?: return
+        val pid = patientId ?: return
+        try {
+            val apiClient = client()
+            val reading = apiClient.latestLivePhoneReading(t, pid)
+            if (token != t || patientId != pid) return
+            val changed = reading != liveReading
+            liveReading = reading
+            liveReadingAccess = true
+            liveReadingError = false
+            val now = SystemClock.elapsedRealtime()
+            if (changed || lastTrendCheck?.let { now - it >= 60_000 } != false) {
+                lastTrendCheck = now
+                val trends = try {
+                    apiClient.livePhoneTrends(t, pid)
+                } catch (_: ApiException.NotFound) {
+                    null
+                }
+                if (token == t && patientId == pid) liveTrends = trends
+            }
+        } catch (e: IOException) {
+            if (token != t || patientId != pid) return
+            when {
+                e is ApiException.Http && e.status == 401 -> signOutLocally()
+                e is ApiException.NotFound || (e is ApiException.Http && e.status == 403) -> {
+                    clearLiveReading()
+                    liveReadingAccess = false
+                }
+                else -> liveReadingError = true
+            }
+        }
+    }
+
+    private fun clearLiveReading() {
+        liveReading = null
+        liveTrends = null
+        lastTrendCheck = null
+        liveReadingAccess = null
+        liveReadingError = false
+    }
+
+    suspend fun illustrativeLiveTrends(pid: String): List<LivePhoneDay> {
+        val t = token ?: return emptyList()
+        val trends = client().livePhoneTrends(t, pid, illustrative = true)
+        return if (token == t) trends else emptyList()
     }
 
     suspend fun answer(alertId: String, verdict: AlertVerdict): Boolean {

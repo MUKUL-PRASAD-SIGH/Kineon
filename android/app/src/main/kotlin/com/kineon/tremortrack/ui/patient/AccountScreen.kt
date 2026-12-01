@@ -142,6 +142,7 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
             }
             Footer("Give this code to your guardian. In their Guardian home they enter it to add you. Switching keeps you signed in here.")
             GuardianInviteCard(model)
+            GuardianRelayDemoCard(model.guardianRelayDemo, "patient")
 
             Header("Emergency Contacts")
             Group {
@@ -177,67 +178,70 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
                     isError = model.patientProblem != null)
                 model.patientProblem?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             }
-            Footer("Readings are saved on this phone and synced under this patient ID.")
+            Footer(if (model.onDeviceDemo) "Readings are scored and saved on this phone."
+                else "Readings are saved on this phone and synced under this patient ID.")
 
-            Header("Clinic server")
-            Group {
-                OutlinedTextField(model.serverText, { model.updateServerText(it); check = null }, Modifier.fillMaxWidth(),
-                    label = { Text("Server") }, placeholder = { Text("http://<laptop-lan-ip>:8000") },
-                    leadingIcon = { Icon(Icons.Filled.Dns, null) }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Status", Modifier.weight(1f))
-                    val (text, tint) = when (model.serverReachable) {
-                        true -> "Connected" to Kc.Green
-                        false -> "Not reachable" to Kc.Orange
-                        null -> "Checking…" to Kc.Gray
-                    }
-                    Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
-                    Spacer(Modifier.width(6.dp))
-                    Text(text)
-                }
-                OutlinedButton({ scope.launch { checking = true; check = model.testConnection(); checking = false } },
-                    enabled = !checking && model.server != null) { Text(if (checking) "Checking…" else "Test connection") }
-                check?.let {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(if (it.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, tint = if (it.ok) Kc.Green else Kc.Red,
-                            modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
-                        Text(it.message, color = if (it.ok) Kc.Green else Kc.Red, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
-            Footer("Only use a server on a network you trust. It has no sign-in.")
-
-            Header("Live sharing with a doctor")
-            Group {
-                OutlinedTextField(code, { v -> code = v.filter { it.isDigit() }.take(6) }, Modifier.fillMaxWidth(),
-                    label = { Text("Six-digit code") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
-                Button({
-                    val c = code
-                    sharing("Approved. Ask your doctor to confirm on their dashboard.") { model.approveDoctor(c); code = "" }
-                }, enabled = !busy && code.length == 6 && model.patientId != null && model.server != null) {
-                    Text("Approve live sharing")
-                }
-                sharingStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                sharingError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
-            }
-            Footer("Enter your doctor's code to approve live tremor sharing. After they confirm, your readings and medical details are saved in your clinic file. Ending live sharing leaves the saved file available.")
-
-            val approvals = model.doctorApprovals
-            if (approvals.isNotEmpty()) {
-                Header("Approved requests")
+            if (!model.onDeviceDemo) {
+                Header("Clinic server")
                 Group {
-                    approvals.forEachIndexed { i, a ->
-                        if (i > 0) HorizontalDivider()
-                        Text(a.approvedAt.local(DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.systemDefault())))
-                        TextButton({ recordToShare = a }, enabled = !busy) {
-                            Text(if (a.sharedRecord) "Send updated medical record" else "Share medical record")
+                    OutlinedTextField(model.serverText, { model.updateServerText(it); check = null }, Modifier.fillMaxWidth(),
+                        label = { Text("Server") }, placeholder = { Text("http://<laptop-lan-ip>:8000") },
+                        leadingIcon = { Icon(Icons.Filled.Dns, null) }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("Status", Modifier.weight(1f))
+                        val (text, tint) = when (model.serverReachable) {
+                            true -> "Connected" to Kc.Green
+                            false -> "Not reachable" to Kc.Orange
+                            null -> "Checking…" to Kc.Gray
                         }
-                        TextButton({
-                            sharing("Live sharing stopped. Your saved file remains available.") { model.endDoctorAccess(a) }
-                        }, enabled = !busy) { Text("Stop live sharing", color = MaterialTheme.colorScheme.error) }
+                        Box(Modifier.size(8.dp).clip(CircleShape).background(tint))
+                        Spacer(Modifier.width(6.dp))
+                        Text(text)
+                    }
+                    OutlinedButton({ scope.launch { checking = true; check = model.testConnection(); checking = false } },
+                        enabled = !checking && model.server != null) { Text(if (checking) "Checking…" else "Test connection") }
+                    check?.let {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(if (it.ok) Icons.Filled.CheckCircle else Icons.Filled.Cancel, null, tint = if (it.ok) Kc.Green else Kc.Red,
+                                modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(it.message, color = if (it.ok) Kc.Green else Kc.Red, style = MaterialTheme.typography.bodySmall)
+                        }
+                    }
+                }
+                Footer("Only use a server on a network you trust. It has no sign-in.")
+
+                Header("Live sharing with a doctor")
+                Group {
+                    OutlinedTextField(code, { v -> code = v.filter { it.isDigit() }.take(6) }, Modifier.fillMaxWidth(),
+                        label = { Text("Six-digit code") }, singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword))
+                    Button({
+                        val c = code
+                        sharing("Approved. Ask your doctor to confirm on their dashboard.") { model.approveDoctor(c); code = "" }
+                    }, enabled = !busy && code.length == 6 && model.patientId != null && model.server != null) {
+                        Text("Approve live sharing")
+                    }
+                    sharingStatus?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    sharingError?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+                }
+                Footer("Enter your doctor's code to approve live tremor sharing. After they confirm, your readings and medical details are saved in your clinic file. Ending live sharing leaves the saved file available.")
+
+                val approvals = model.doctorApprovals
+                if (approvals.isNotEmpty()) {
+                    Header("Approved requests")
+                    Group {
+                        approvals.forEachIndexed { i, a ->
+                            if (i > 0) HorizontalDivider()
+                            Text(a.approvedAt.local(DateTimeFormatter.ofPattern("d MMM, HH:mm").withZone(ZoneId.systemDefault())))
+                            TextButton({ recordToShare = a }, enabled = !busy) {
+                                Text(if (a.sharedRecord) "Send updated medical record" else "Share medical record")
+                            }
+                            TextButton({
+                                sharing("Live sharing stopped. Your saved file remains available.") { model.endDoctorAccess(a) }
+                            }, enabled = !busy) { Text("Stop live sharing", color = MaterialTheme.colorScheme.error) }
+                        }
                     }
                 }
             }
@@ -252,19 +256,21 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
                 }
             }
 
-            Header("Uploads")
-            Group {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconTile(Icons.Filled.CloudUpload, Kc.Orange, 30.dp)
-                    Spacer(Modifier.width(12.dp))
-                    Text("Waiting to upload", Modifier.weight(1f))
-                    Text("${model.pendingUploads}")
+            if (!model.onDeviceDemo) {
+                Header("Uploads")
+                Group {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconTile(Icons.Filled.CloudUpload, Kc.Orange, 30.dp)
+                        Spacer(Modifier.width(12.dp))
+                        Text("Waiting to upload", Modifier.weight(1f))
+                        Text("${model.pendingUploads}")
+                    }
+                    OutlinedButton({ scope.launch { model.sendPending() } }, enabled = model.pendingUploads > 0) { Text("Send now") }
                 }
-                OutlinedButton({ scope.launch { model.sendPending() } }, enabled = model.pendingUploads > 0) { Text("Send now") }
-                if (model.historyStorageFailed) {
-                    Text("Reading history could not be saved on this phone.", color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall)
-                }
+            }
+            if (model.historyStorageFailed) {
+                Text("Reading history could not be saved on this phone.", color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall)
             }
 
             Spacer(Modifier.height(8.dp))
@@ -283,7 +289,8 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
             title = { Text("Log out of Kineon?") },
-            text = { Text("Your readings and clinic sharing stay on the server. Medical details on this phone are deleted.") },
+            text = { Text(if (model.onDeviceDemo) "Readings stay on this phone. Medical details are deleted."
+                else "Your readings and clinic sharing stay on the server. Medical details on this phone are deleted.") },
             confirmButton = { TextButton({ confirmLogout = false; model.signOut() }) { Text("Log Out", color = MaterialTheme.colorScheme.error) } },
             dismissButton = { TextButton({ confirmLogout = false }) { Text("Cancel") } },
         )

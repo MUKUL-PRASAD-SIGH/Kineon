@@ -7,6 +7,7 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -15,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.Sensors
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
@@ -31,6 +33,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,11 +44,90 @@ import com.kineon.tremorkit.AccountRole
 import com.kineon.tremorkit.AlertState
 import com.kineon.tremorkit.AlertVerdict
 import com.kineon.tremorkit.GuardianInvite
+import com.kineon.tremorkit.GuardianRelayFixture
+import com.kineon.tremorkit.ScoreDisplay
+import com.kineon.tremorkit.Source
 import com.kineon.tremorkit.TremorAlert
 import com.kineon.tremortrack.AppModel
+import com.kineon.tremortrack.GuardianRelayDemo
+import java.time.Instant
+import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+private val windowTime = DateTimeFormatter.ofPattern("EEE HH:mm:ss")
+
+@Composable
+fun GuardianRelayDemoCard(relay: GuardianRelayDemo, role: String) {
+    if (!relay.visibleFor(role)) return
+    KCard {
+        CardHeader("Illustrative live relay", Icons.Filled.Sensors, Kc.Indigo)
+        Text(relay.status)
+        if (role == "patient") {
+            Text("Each live recording window sends a fixed demo sample.", color = secondaryText)
+        } else {
+            val received = relay.receivedAt
+            if (received == null) {
+                Text("Waiting for the first demo sample.", color = secondaryText)
+            } else {
+                Text("Demo score ${GuardianRelayFixture.SAMPLE_SCORE}", fontWeight = FontWeight.SemiBold)
+                Text("Received ${received.local(shortTime)}", color = secondaryText)
+            }
+        }
+    }
+}
+
+@Composable
+fun GuardianLivePhoneReadingCard(model: AppModel) {
+    val session = model.serverSession
+    val patientId = session.patientId ?: return
+    if (session.account?.role != AccountRole.GUARDIAN) return
+    var now by remember { mutableStateOf(Instant.now()) }
+    LaunchedEffect(model.appInForeground, session.token, session.patientId) {
+        if (!model.appInForeground) return@LaunchedEffect
+        while (isActive) {
+            session.refreshLiveReading()
+            now = Instant.now()
+            delay(if (session.liveReadingAccess == false) 15_000 else 2_000)
+        }
+    }
+    KCard {
+        CardHeader("Live phone readings", Icons.Filled.Sensors, Kc.Teal)
+        val reading = session.liveReading
+        when {
+            session.liveReadingAccess == false ->
+                Text("Live phone sharing is disabled for this pairing.", color = secondaryText)
+            reading == null -> Text(when {
+                session.liveReadingError -> "Cannot reach the server."
+                session.liveReadingAccess == true -> "Waiting for a live recording on the patient phone."
+                else -> "Checking for phone readings…"
+            }, color = secondaryText)
+            else -> {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    ResultSummary(ScoreDisplay.of(reading.result, Source.PHONE))
+                }
+                reading.result.dominantHz?.takeIf { reading.result.tremorScore != null }?.let { frequency ->
+                    Text("Dominant frequency ${"%.1f".format(frequency)} Hz", color = secondaryText)
+                }
+                val sampleRate = reading.sampleRateHz
+                val sampleCount = reading.sampleCount
+                if (sampleRate != null && sampleCount != null) {
+                    Text("Motion sensor · $sampleCount samples at ${"%.1f".format(sampleRate)} Hz", color = secondaryText)
+                }
+                Text("Window started ${reading.at.local(windowTime)}", color = secondaryText)
+                Text(when {
+                    session.liveReadingError -> "Connection interrupted. Showing the last reading."
+                    now.epochSecond - reading.at.epochSecond > 30 -> "Waiting for a new window."
+                    else -> "Recent live reading"
+                }, color = secondaryText)
+            }
+        }
+    }
+    session.liveTrends?.let { days ->
+        PhoneTrends(days, now, session.token, patientId) { session.illustrativeLiveTrends(patientId) }
+    }
+}
 
 /** Sign in to the Kineon server, or create an account. A patient account uses this phone's patient ID. */
 @Composable
