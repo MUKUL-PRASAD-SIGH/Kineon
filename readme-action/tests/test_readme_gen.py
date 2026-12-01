@@ -55,3 +55,24 @@ def test_legacy_markers_are_replaced_not_duplicated(tmp_path):
     g.run(tmp_path, "", False)
     r = (tmp_path / "README.md").read_text()
     assert g.LEGACY[0] not in r and r.count(g.START) == 1 and "## Mine\n\nkept" in r
+
+
+def test_markers_mentioned_in_prose_are_not_a_block(tmp_path):
+    # the README explains the marker lines in a sentence; a run on main deleted that sentence
+    old = ("# Demo\n\nIntro.\n\n## How it works\n\nGenerated text sits between the lines " + g.START + " and "
+           + g.END + ", so nothing else is touched.\n\n## Data\n\nKeep this section.\n")
+    mk(tmp_path, {"README.md": old, "app/main.py": "x"})
+    g.run(tmp_path, "", False)
+    r = (tmp_path / "README.md").read_text(encoding="utf-8")
+    for line in old.splitlines():
+        assert line in r                                    # every original line survives
+    assert r.count("\n" + g.START + "\n") == 1              # one real block, on its own line
+    assert g.run(tmp_path, "", True) == 0                   # a second run is a no-op
+
+
+def test_long_readme_is_kept_whole(tmp_path):
+    # files are scanned with a size cap, but the README is written back and must never be cut (main lost its tail)
+    old = "# Big\n\nIntro.\n\n## Notes\n\n" + "".join(f"Line {i} with some words to make it long.\n" for i in range(2000))
+    mk(tmp_path, {"README.md": old, "app/main.py": "x"})
+    g.run(tmp_path, "", False)
+    assert "Line 1999 with some words" in (tmp_path / "README.md").read_text(encoding="utf-8")

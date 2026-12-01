@@ -71,7 +71,7 @@ def list_files(root: Path) -> list[str]:
 
 def read(root: Path, rel: str, limit: int = 20000) -> str:
     try:
-        return (root / rel).read_text(errors="ignore")[:limit]
+        return (root / rel).read_text(encoding="utf-8", errors="ignore")[:limit]
     except OSError:
         return ""
 
@@ -114,7 +114,7 @@ def scan(root: Path, statement_path: str = "") -> dict:
     tech = sorted({label for k, label in TECH.items() if any(k == d or d.startswith(k + "-") for d in deps)})
     sp, st = find_statement(root, files, statement_path)
     readme = next((f for f in ("README.md", "readme.md", "README.rst") if (root / f).exists()), "")
-    old = read(root, readme) if readme else ""
+    old = read(root, readme, limit=10**9) if readme else ""  # whole README: it is written back, so a cut would delete text
     names = " ".join(files).lower()
     blob = " ".join([st, old, " ".join(deps), names]).lower()
     scores = {t: sum(blob.count(w) for w in ws) for t, ws in TYPE_WORDS.items()}
@@ -253,9 +253,11 @@ def build_block(info: dict, summary: str = "") -> str:
 
 def merge(info: dict, block: str) -> str:
     old = info["old"]
+    # a marker counts only on a line of its own, so prose that mentions the marker text keeps its words
     for a, b in ((START, END), LEGACY):
-        if a in old and b in old:
-            return re.sub(re.escape(a) + r".*?" + re.escape(b), lambda _: block, old, flags=re.S)
+        marked = re.compile(r"(?ms)^[ \t]*" + re.escape(a) + r"[ \t]*$.*?^[ \t]*" + re.escape(b) + r"[ \t]*$")
+        if marked.search(old):
+            return marked.sub(lambda _: block, old, count=1)
     if not old.strip():
         title = Path(info["readme_path"]).resolve().parent.name
         return f"# {title}\n\n{intro(info)}\n\n{block}\n".replace("\n\n\n", "\n\n")
@@ -277,7 +279,7 @@ def run(root: Path, statement: str, check: bool) -> int:
     if check:
         print("README is out of date.")
         return 1
-    path.write_text(new)
+    path.write_text(new, encoding="utf-8", newline="\n")
     print(f"Updated {info['readme_path']} as a {LABEL[info['type']]}.")
     return 0
 
