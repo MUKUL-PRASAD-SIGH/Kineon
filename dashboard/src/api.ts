@@ -22,6 +22,7 @@ export type AlertVerdict = S['AlertVerdict']
 export type MonitorStatus = S['MonitorStatus']
 export type DailySummary = S['DailySummary']
 export type DaySummary = S['DaySummary']
+export type ClinicalReplay = S['ClinicalReplay']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
 export type Session = { patientId: string; clinicKey: string | null; live?: LiveLink }
@@ -107,6 +108,10 @@ export const guardian = {
     call('GET', `/v2/patients/${enc(patientId)}/status`, { token }).then(json<MonitorStatus>),
   verdict: (token: string, alertId: string, body: AlertVerdict) =>
     call('POST', `/v2/alerts/${enc(alertId)}/verdict`, { token, body }).then(json<Alert>),
+  /** The clinical replay playing into this patient (a real patient's recording), or null when there is none. */
+  replay: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/clinical-replay`, { token }).then(json<ClinicalReplay>)
+      .catch((e: unknown) => { if (e instanceof ApiError && e.status === 404) return null; throw e }),
 }
 
 export function doctorApi(patientId: string, clinicKey: string | null) {

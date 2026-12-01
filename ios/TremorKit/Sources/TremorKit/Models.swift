@@ -294,4 +294,5 @@ public var contractModels: [any ContractModel.Type] { [
     RegisterRequest.self, LoginRequest.self, ServerAccount.self, AuthSession.self, GuardianInvite.self,
     GuardianLinkRequest.self, PushTokenRequest.self, TremorAlert.self, AlertVerdict.self, Episode.self,
     MonitorStatus.self, ModelDecision.self, DaySummary.self, DailySummary.self,
+    ClinicalCaseSource.self, ClinicalCase.self, ClinicalReplay.self,
 ] }

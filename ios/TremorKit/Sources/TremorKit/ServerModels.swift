@@ -220,3 +220,57 @@ public struct DailySummary: ContractModel, Equatable, Sendable {
     public static let schemaName = "DailySummary"
     public static var wireKeys: [String] { keys(CodingKeys.self) }
 }
+
+public struct ClinicalCaseSource: ContractModel, Equatable, Sendable {
+    public var dataset: String
+    public var citation: String
+    public var licence: String
+    public var url: String
+
+    enum CodingKeys: String, CodingKey, CaseIterable { case dataset, citation, licence, url }
+    public static let schemaName = "ClinicalCaseSource"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+/// A real patient's recorded watch data from a public clinical dataset (backend app/clinical.py).
+public struct ClinicalCase: ContractModel, Equatable, Sendable {
+    public var id: String
+    public var title: String
+    public var person: String
+    public var description: String
+    public var source: ClinicalCaseSource
+    public var windows: Int
+    public var durationS: Double
+    public var clinicianTremorWindows: Int
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case id, title, person, description, source, windows, durationS = "duration_s"
+        case clinicianTremorWindows = "clinician_tremor_windows"
+    }
+    public static let schemaName = "ClinicalCase"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
+/// A clinical replay playing into this patient's history: the readings are a real patient's, not this watch's.
+public struct ClinicalReplay: ContractModel, Equatable, Sendable {
+    public var patientId: String
+    public var clinicalCase: ClinicalCase
+    public var label: String
+    public var running: Bool
+    public var played: Int
+    public var total: Int
+    public var secondsBetween: Double
+    public var startedAt: Date
+    public var clinicianTremorPlayed: Int
+    public var currentExercise: String?
+    public var currentClinicianGrade: Int?  // 0 none, 1 slight, 2 mild; nil where not graded
+    public var error: String?
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case patientId = "patient_id", clinicalCase = "case", label, running, played, total, secondsBetween = "seconds_between"
+        case startedAt = "started_at", clinicianTremorPlayed = "clinician_tremor_played"
+        case currentExercise = "current_exercise", currentClinicianGrade = "current_clinician_grade", error
+    }
+    public static let schemaName = "ClinicalReplay"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}

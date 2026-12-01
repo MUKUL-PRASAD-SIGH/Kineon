@@ -148,6 +148,14 @@ class ApiClient(
         return send<Unit, DailySummary>("GET", u, null, null, DailySummary.serializer(), bearer(token))
     }
 
+    /** The clinical replay playing into this patient, or null when there is none (404). */
+    suspend fun clinicalReplay(token: String, patientId: String): ClinicalReplay? = try {
+        send<Unit, ClinicalReplay>("GET", url("v2", "patients", patientId, "clinical-replay"), null, null,
+            ClinicalReplay.serializer(), bearer(token))
+    } catch (_: ApiException.NotFound) {
+        null
+    }
+
     suspend fun latestLivePhoneReading(token: String, patientId: String): LivePhoneReading? =
         send<Unit, LivePhoneReading?>("GET", url("v2", "patients", patientId, "live-phone-reading"), null, null,
             LivePhoneReading.serializer().nullable, bearer(token))

@@ -190,6 +190,16 @@ public struct APIClient: Sendable {
         return try JSONDecoder.tremor.decode(DailySummary.self, from: data)
     }
 
+    /// The clinical replay playing into this patient, or nil when there is none (404).
+    public func clinicalReplay(token: String, patientId: String) async throws -> ClinicalReplay? {
+        do {
+            let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/clinical-replay"), token))
+            return try JSONDecoder.tremor.decode(ClinicalReplay.self, from: data)
+        } catch APIError.notFound {
+            return nil
+        }
+    }
+
     private func bearer(_ req: URLRequest, _ token: String) -> URLRequest {
         var req = req
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

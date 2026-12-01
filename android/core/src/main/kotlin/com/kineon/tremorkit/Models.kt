@@ -349,6 +349,44 @@ data class DailySummary(
     @SerialName("days") val days: List<DaySummary>,  // newest first
 )
 
+@Serializable
+data class ClinicalCaseSource(
+    @SerialName("dataset") val dataset: String,
+    @SerialName("citation") val citation: String,
+    @SerialName("licence") val licence: String,
+    @SerialName("url") val url: String,
+)
+
+/** A real patient's recorded watch data from a public clinical dataset (backend app/clinical.py). */
+@Serializable
+data class ClinicalCase(
+    @SerialName("id") val id: String,
+    @SerialName("title") val title: String,
+    @SerialName("person") val person: String,
+    @SerialName("description") val description: String,
+    @SerialName("source") val source: ClinicalCaseSource,
+    @SerialName("windows") val windows: Int,
+    @SerialName("duration_s") val durationS: Double,
+    @SerialName("clinician_tremor_windows") val clinicianTremorWindows: Int,
+)
+
+/** A clinical replay playing into this patient's history: readings are a real patient's, not this watch's. */
+@Serializable
+data class ClinicalReplay(
+    @SerialName("patient_id") val patientId: String,
+    @SerialName("case") val case: ClinicalCase,
+    @SerialName("label") val label: String,
+    @SerialName("running") val running: Boolean,
+    @SerialName("played") val played: Int,
+    @SerialName("total") val total: Int,
+    @SerialName("seconds_between") val secondsBetween: Double,
+    @SerialName("started_at") @Serializable(with = InstantSerializer::class) val startedAt: Instant,
+    @SerialName("clinician_tremor_played") val clinicianTremorPlayed: Int,
+    @SerialName("current_exercise") val currentExercise: String? = null,
+    @SerialName("current_clinician_grade") val currentClinicianGrade: Int? = null,
+    @SerialName("error") val error: String? = null,
+)
+
 val contractModels: Map<String, KSerializer<*>> = mapOf(
     "MotionWindow" to MotionWindow.serializer(),
     "ScoreResult" to ScoreResult.serializer(),
@@ -380,4 +418,7 @@ val contractModels: Map<String, KSerializer<*>> = mapOf(
     "MonitorStatus" to MonitorStatus.serializer(),
     "DaySummary" to DaySummary.serializer(),
     "DailySummary" to DailySummary.serializer(),
+    "ClinicalCaseSource" to ClinicalCaseSource.serializer(),
+    "ClinicalCase" to ClinicalCase.serializer(),
+    "ClinicalReplay" to ClinicalReplay.serializer(),
 )
