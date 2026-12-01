@@ -864,6 +864,203 @@
         }
       }
     },
+    "/v2/patients/{pid}/live-phone-reading": {
+      "get": {
+        "summary": "Live Phone Reading",
+        "description": "Latest scored phone window for the explicitly enabled local demo pairing.",
+        "operationId": "live_phone_reading_v2_patients__pid__live_phone_reading_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/LivePhoneReading"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "title": "Response Live Phone Reading V2 Patients  Pid  Live Phone Reading Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/live-phone-trends": {
+      "get": {
+        "summary": "Live Phone Trends",
+        "description": "Daily phone score summaries for the authorized pairing.",
+        "operationId": "live_phone_trends_v2_patients__pid__live_phone_trends_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "months",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "default": false,
+              "title": "Months"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LivePhoneDay"
+                  },
+                  "title": "Response Live Phone Trends V2 Patients  Pid  Live Phone Trends Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/illustrative-live-phone-trends": {
+      "get": {
+        "summary": "Illustrative Live Phone Trends",
+        "description": "Generate synthetic daily trends for preview without storing or reading patient scores.",
+        "operationId": "illustrative_live_phone_trends_v2_patients__pid__illustrative_live_phone_trends_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LivePhoneDay"
+                  },
+                  "title": "Response Illustrative Live Phone Trends V2 Patients  Pid  Illustrative Live Phone Trends Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/alerts/{alert_id}/verdict": {
       "post": {
         "summary": "Alert Verdict",
@@ -3966,6 +4163,94 @@
           "expires_at"
         ],
         "title": "LinkToken"
+      },
+      "LivePhoneDay": {
+        "properties": {
+          "day": {
+            "type": "string",
+            "format": "date",
+            "title": "Day"
+          },
+          "windows": {
+            "type": "integer",
+            "title": "Windows"
+          },
+          "scored_windows": {
+            "type": "integer",
+            "title": "Scored Windows"
+          },
+          "average_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Score"
+          },
+          "min_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Min Score"
+          },
+          "max_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Max Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "day",
+          "windows",
+          "scored_windows",
+          "average_score",
+          "min_score",
+          "max_score"
+        ],
+        "title": "LivePhoneDay"
+      },
+      "LivePhoneReading": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ScoreResult"
+          },
+          "sample_rate_hz": {
+            "type": "number",
+            "title": "Sample Rate Hz"
+          },
+          "sample_count": {
+            "type": "integer",
+            "title": "Sample Count"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "result",
+          "sample_rate_hz",
+          "sample_count"
+        ],
+        "title": "LivePhoneReading"
       },
       "LoginRequest": {
         "properties": {

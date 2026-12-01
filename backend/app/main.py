@@ -3,7 +3,8 @@ import hmac
 import os
 import secrets
 import threading
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from math import sin
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
@@ -28,7 +29,8 @@ from app.schemas import (
     RegisterRequest,
     CalmOutcome, CaptureLabel, CaptureState, DoseEvent, ExamProfile, ExamRequest, MonitorStatus,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
-    LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, MedicalRecord, ModelInfo,
+    LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, LivePhoneDay, LivePhoneReading,
+    MedicalRecord, ModelInfo,
     ScoreResult, Timeline, TimelinePoint, VerifyResult,
 )
 
@@ -256,6 +258,70 @@ def monitor_status(pid: str, _: dict = Depends(patient_or_guardian)):
 def patient_alerts(pid: str, _: dict = Depends(patient_or_guardian)):
     """Alerts for the patient's guardian (or the patient) to confirm or mark as a false positive."""
     return store.alerts(pid)
+
+
+def _configured_guardian_phone_device(pid: str, account: dict) -> str:
+    device_hash = os.environ.get("KINEON_LIVE_PHONE_DEVICE_HASH")
+    if (
+        not device_hash
+        or pid != os.environ.get("KINEON_LIVE_PHONE_PATIENT_ID")
+        or account["role"] != "guardian"
+        or account["id"] != os.environ.get("KINEON_LIVE_PHONE_GUARDIAN_ID")
+    ):
+        raise HTTPException(status_code=403, detail="Live phone sharing is disabled for this pairing")
+    return device_hash
+
+
+def live_phone_device(pid: str, account: dict = Depends(patient_or_guardian)) -> str:
+    return _configured_guardian_phone_device(pid, account)
+
+
+@app.get("/v2/patients/{pid}/live-phone-reading", response_model=LivePhoneReading | None)
+def live_phone_reading(pid: str, response: Response, device_hash: str = Depends(live_phone_device)):
+    """Latest scored phone window for the explicitly enabled local demo pairing."""
+    response.headers["Cache-Control"] = "no-store"
+    return store.latest_live_phone_reading(pid, device_hash)
+
+
+@app.get("/v2/patients/{pid}/live-phone-trends", response_model=list[LivePhoneDay])
+def live_phone_trends(
+    pid: str, response: Response, months: bool = False, device_hash: str = Depends(live_phone_device),
+):
+    """Daily phone score summaries for the authorized pairing."""
+    today = datetime.now(UTC).date()
+    start = _four_month_start(today) if months else today - timedelta(days=today.weekday() + 21)
+    response.headers["Cache-Control"] = "no-store"
+    return store.live_phone_days(pid, device_hash, start, today + timedelta(days=1))
+
+
+def _four_month_start(today: date) -> date:
+    month = today.replace(day=1)
+    for _ in range(3):
+        month = (month - timedelta(days=1)).replace(day=1)
+    return month
+
+
+@app.get("/v2/patients/{pid}/illustrative-live-phone-trends", response_model=list[LivePhoneDay])
+def illustrative_live_phone_trends(pid: str, response: Response, account: dict = Depends(patient_or_guardian)):
+    """Generate synthetic daily trends for preview without storing or reading patient scores."""
+    if pid != os.environ.get("KINEON_LIVE_PHONE_PATIENT_ID"):
+        raise HTTPException(status_code=404, detail="Illustrative history is unavailable")
+    if account["role"] == "guardian":
+        _configured_guardian_phone_device(pid, account)
+    today = datetime.now(UTC).date()
+    start = _four_month_start(today)
+    response.headers["Cache-Control"] = "no-store"
+    days = []
+    for offset in range((today - start).days + 1):
+        day = start + timedelta(days=offset)
+        ordinal = day.toordinal()
+        average = round(27 + 8 * sin(ordinal / 4) + 9 * sin(ordinal / 14) + 4 * sin(ordinal * 1.7), 1)
+        scored = 8 + ordinal % 6
+        days.append(LivePhoneDay(
+            day=day, windows=scored + ordinal % 3, scored_windows=scored,
+            average_score=average, min_score=round(average - 5, 1), max_score=round(average + 9, 1),
+        ))
+    return days
 
 
 @app.post("/v2/alerts/{alert_id}/verdict", response_model=Alert)

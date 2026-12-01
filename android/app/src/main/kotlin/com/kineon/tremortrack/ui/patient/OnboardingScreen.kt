@@ -122,35 +122,40 @@ private fun SetupForm(model: AppModel, back: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Text("STEP 2 OF 2", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold, color = secondaryText)
-            Text("Connect", style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
+            Text(if (model.onDeviceDemo) "Set up on this phone" else "Connect",
+                style = MaterialTheme.typography.headlineLarge, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(8.dp))
 
-            Text("Clinic server", style = MaterialTheme.typography.titleSmall, color = secondaryText)
-            OutlinedTextField(
-                model.serverText, { model.updateServerText(it); check = null }, Modifier.fillMaxWidth(),
-                placeholder = { Text("http://192.168.1.10:8000") }, singleLine = true,
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-            )
-            OutlinedButton(
-                { scope.launch { checking = true; check = model.testConnection(); checking = false } },
-                Modifier.fillMaxWidth(), enabled = !checking && model.server != null,
-            ) {
-                Text("Test Connection")
-                Spacer(Modifier.weight(1f))
-                when {
-                    checking -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                    check?.ok == true -> Icon(Icons.Filled.CheckCircle, "Connected", tint = Kc.Green)
-                    check?.ok == false -> Icon(Icons.Filled.Cancel, "Not connected", tint = Kc.Red)
+            if (!model.onDeviceDemo) {
+                Text("Clinic server", style = MaterialTheme.typography.titleSmall, color = secondaryText)
+                OutlinedTextField(
+                    model.serverText, { model.updateServerText(it); check = null }, Modifier.fillMaxWidth(),
+                    placeholder = { Text("http://192.168.1.10:8000") }, singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                )
+                OutlinedButton(
+                    { scope.launch { checking = true; check = model.testConnection(); checking = false } },
+                    Modifier.fillMaxWidth(), enabled = !checking && model.server != null,
+                ) {
+                    Text("Test Connection")
+                    Spacer(Modifier.weight(1f))
+                    when {
+                        checking -> CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                        check?.ok == true -> Icon(Icons.Filled.CheckCircle, "Connected", tint = Kc.Green)
+                        check?.ok == false -> Icon(Icons.Filled.Cancel, "Not connected", tint = Kc.Red)
+                    }
                 }
-            }
-            val serverNote = when {
-                check != null && check?.ok == false -> check!!.message
-                model.server == null && model.serverText.isNotEmpty() -> "Enter the full address, starting with http://"
-                else -> "The address your clinic gave you."
-            }
-            Text(serverNote, style = MaterialTheme.typography.bodySmall, color = secondaryText)
+                val serverNote = when {
+                    check != null && check?.ok == false -> check!!.message
+                    model.server == null && model.serverText.isNotEmpty() -> "Enter the full address, starting with http://"
+                    else -> "The address your clinic gave you."
+                }
+                Text(serverNote, style = MaterialTheme.typography.bodySmall, color = secondaryText)
 
-            Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(12.dp))
+            } else {
+                Text("The demo scores recordings on this phone and saves the results here.", color = secondaryText)
+            }
             Text("Patient ID", style = MaterialTheme.typography.titleSmall, color = secondaryText)
             OutlinedTextField(model.patientIdText, { model.updatePatientIdText(it) }, Modifier.fillMaxWidth(),
                 placeholder = { Text("Patient ID") }, singleLine = true, isError = model.patientIdText.isNotEmpty() && model.patientProblem != null)
@@ -163,7 +168,7 @@ private fun SetupForm(model: AppModel, back: () -> Unit) {
         Button(
             { scope.launch { finishing = true; model.finishSetup(); finishing = false } },
             Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp).height(52.dp),
-            enabled = model.server != null && model.patientId != null && !finishing,
+            enabled = (model.onDeviceDemo || model.server != null) && model.patientId != null && !finishing,
         ) {
             if (finishing) CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
             else Text("Done", fontWeight = FontWeight.SemiBold)

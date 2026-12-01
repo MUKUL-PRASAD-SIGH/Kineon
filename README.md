@@ -72,6 +72,8 @@ Environment variables read by the code:
 
 ## Status
 
+The privacy-first control plane supports illustrative Guardian sharing and hospital consultations. Its separate FastAPI deployment uses OIDC and a PostgreSQL metadata store. Clinical relay traffic is blocked pending cryptographic review. See [the control-plane guide](docs/control-plane.md).
+
 The backend and doctor dashboard are built and tested. The Swift iPhone and Apple Watch app is in `ios/`, written against `contracts/openapi.json`. It needs a Mac with Xcode. On 1 Dec 2026 it was installed on an iPhone 17 and an Apple Watch SE 3, and watch windows reached the backend and were scored. Other features have not yet been checked one by one on a device.
 
 | Area | State |
@@ -95,9 +97,10 @@ The backend and doctor dashboard are built and tested. The Swift iPhone and Appl
 | Guided tremor exam (backend) | Built as `POST /v2/patients/{pid}/exam`: rest, posture, kinetic, loaded and tapping tasks give frequency, strength, estimated wrist displacement and constancy, for the clinician. No app screen yet. |
 | Patient and Guardian roles (iOS, Android) | Built. Separate local demo accounts and role-specific sign-in/sign-up; accounts have no password. Both roles can stay signed in on one phone and switch roles. A guardian can add a patient with the six-digit code shown in the patient account and view that patient on the same phone. Role flows have not been individually device-tested. |
 | SOS, emergency details and appearance (iOS, Android) | Built. SOS calls go through the system dialer; no alert or data is sent to emergency contacts. Health details and appearance controls are included. |
-| Authentication | Clinic key for saved files and a patient code for live sharing. Use synthetic data on a trusted network. |
+| Local demo authentication | Clinic key for saved files and a patient code for live sharing. Use synthetic data on a trusted network. |
+| Control-plane authentication | OIDC access tokens and device credentials for relay connections. |
 
-## Run it
+## Run the local demo
 
 Needs Python 3.12 or newer with [uv](https://docs.astral.sh/uv/), and Node.
 
@@ -134,7 +137,26 @@ Android app, with JDK 17+ and the Android SDK (Android Studio sets both up), fro
 KINEON_LIVE_URL=http://localhost:8000 ./gradlew :core:test   # also runs LiveBackendTest; use a throwaway KINEON_DB
 ```
 
-The app has not been run on an emulator or phone yet. Before building more Android features, work through the emulator checklist under "Android status and handover" in `KINEON_PLAN.md`.
+The same-phone Guardian demo has been exercised on Android hardware. The broader emulator and device checks are listed under "Android status and handover" in `KINEON_PLAN.md`.
+
+### Android live phone readings
+
+The networked Android build has a **Live phone readings** card on the Guardian home screen. On the private phone demo network, the server operator can enable it for one existing pairing with `KINEON_LIVE_PHONE_PATIENT_ID`, `KINEON_LIVE_PHONE_GUARDIAN_ID`, and `KINEON_LIVE_PHONE_DEVICE_HASH` (the SHA-256 digest of the patient device key). The foreground Guardian app checks the demo API for the latest scored live window every two seconds.
+
+### Android on-device patient demo
+
+The opt-in patient build runs the Rust NeuroSense quality checks and rule-based scorer on the phone for the 30-second test and live recording. It stores scored history locally. This build uses a separate app ID and does not upload recordings to the clinic demo API. Sign-in and the same-phone Guardian view remain local demo features.
+
+Install Android NDK r28 or newer, set `ANDROID_NDK_HOME` to its directory, and install the Rust Android target. Run these commands from `android/` with an ARM64 phone connected:
+
+```sh
+rustup target add aarch64-linux-android
+./gradlew -PkineonOnDeviceDemo=true :app:assembleDebug
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+./gradlew -PkineonOnDeviceDemo=true :app:connectedDebugAndroidTest
+```
+
+Open **Kineon Patient Demo**, finish Patient setup, and start the 30-second test or a live recording. The rule-based scorer is illustrative. For the separately running OIDC control plane and relay, see the [control-plane guide](docs/control-plane.md).
 
 Open `android/` in Android Studio to run it on a phone. On an emulator the app plays a synthetic signal and labels it "Simulated signal". From an emulator the laptop's backend is at `http://10.0.2.2:8000`; from a phone, use the laptop's LAN address with the backend started on `--host 0.0.0.0`.
 

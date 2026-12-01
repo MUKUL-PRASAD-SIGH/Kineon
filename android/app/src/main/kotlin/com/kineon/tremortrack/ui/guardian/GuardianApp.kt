@@ -124,6 +124,10 @@ private fun GuardianHome(model: AppModel) {
                     }
                 }
             }
+            GuardianLivePhoneReadingCard(model)
+            if (model.serverSession.liveReadingAccess != true) {
+                GuardianRelayDemoCard(model.guardianRelayDemo, "guardian")
+            }
             GuardianAlertsCard(model)
             if (linked == null) AddPatientCard(model) else ReadingsCard(model, linked)
             KCard {
