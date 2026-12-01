@@ -210,6 +210,15 @@ struct AccountView: View {
                 Section("Apple Watch") {
                     row("Watch paired", "applewatch", model.watch.paired)
                     row("Kineon on watch", "app.badge.checkmark", model.watch.watchAppInstalled)
+                    LabeledContent {
+                        if let e = model.watch.lastPushError {
+                            Text(e).foregroundStyle(.orange).multilineTextAlignment(.trailing)
+                        } else if let at = model.watch.lastPushAt {
+                            Text(at, format: .dateTime.hour().minute().second())
+                        } else {
+                            Text("Not yet")
+                        }
+                    } label: { tile("Last score sent", "arrow.up.forward.app", .green) }
                     row("In range now", "dot.radiowaves.left.and.right", model.watch.reachable)
                 }
 

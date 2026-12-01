@@ -70,4 +70,3 @@ private fun MainTabs(model: AppModel, route: Route?, setRoute: (Route?) -> Unit)
         }
     }
 }
-

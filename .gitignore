@@ -20,3 +20,4 @@ android/*/bin/
 android/local.properties
 android/.idea/
 *.iml
+exports/

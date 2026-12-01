@@ -1,7 +1,8 @@
 // All-day measurement without draining the battery. A workout session can't run all day, so instead the watch's
 // sensor recorder (CMSensorRecorder) keeps 50 Hz accelerometer data while the app is closed, for up to 12 hours
 // per request, and holds it for 3 days. The app collects it in background refreshes and when it is opened,
-// samples one 10-second window a minute, and sends those to the phone like live windows.
+// samples one 10-second window a minute, and sends those to the phone like live windows. The server keeps the raw
+// window as well as its score, for later analysis (scripts/export_windows.py).
 // Recorded data has no gyroscope or heart rate, and arrives up to 3 minutes late. Live readings need a live session.
 import CoreMotion
 import Foundation
@@ -16,7 +17,8 @@ final class AllDayRecorder: @unchecked Sendable {
     static let refreshTask = "kineon.allday"
     /// The recorder's own limit per request. Re-armed well before it runs out.
     static let recordSpan: TimeInterval = 12 * 3600
-    static let rearmAfter: TimeInterval = 6 * 3600
+    /// Renewed on any wake at least this old, so a long gap between wakes doesn't end the recording.
+    static let rearmAfter: TimeInterval = 3600
     /// Data is available up to 3 minutes after it was recorded.
     static let settle: TimeInterval = 3 * 60
 

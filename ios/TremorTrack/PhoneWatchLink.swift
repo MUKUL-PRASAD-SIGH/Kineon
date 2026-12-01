@@ -12,6 +12,9 @@ final class PhoneWatchLink: NSObject {
     private(set) var paired = false
     private(set) var watchAppInstalled = false
     private(set) var reachable = false
+    /// Diagnostics shown in Account: when a score was last handed to the watch, and the last error iOS gave.
+    private(set) var lastPushAt: Date?
+    private(set) var lastPushError: String?
 
     @ObservationIgnored var onWindow: ((MotionWindow) -> Void)?
     @ObservationIgnored var onDose: ((DoseEvent) -> Void)?
@@ -25,11 +28,25 @@ final class PhoneWatchLink: NSObject {
     }
 
     /// Sends the whole state. Application context survives until the watch next runs; the message is just faster.
+    /// Sends the latest score and setup to the watch. Not gated on `watchAppInstalled`: iOS can report false for a
+    /// watch app installed straight from Xcode, which silently stopped every update. Sending with no app is harmless.
     func push(_ c: PhoneContext) {
-        guard activated, paired, watchAppInstalled else { return }
+        guard activated else { lastPushError = "Watch connection not started yet"; return }
+        guard paired else { lastPushError = "iOS reports no paired watch"; return }
         let d = c.dictionary
-        try? WCSession.default.updateApplicationContext(d)
-        if reachable { WCSession.default.sendMessage(d, replyHandler: nil, errorHandler: nil) }
+        do {
+            try WCSession.default.updateApplicationContext(d)
+            lastPushAt = .now
+            lastPushError = nil
+        } catch {
+            lastPushError = error.localizedDescription
+        }
+        if reachable {
+            WCSession.default.sendMessage(d, replyHandler: nil) { [weak self] e in
+                let text = e.localizedDescription
+                Task { @MainActor in self?.lastPushError = "Message: \(text)" }
+            }
+        }
     }
 
     private func apply(_ state: WatchState) {
