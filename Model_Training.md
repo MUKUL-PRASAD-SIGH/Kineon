@@ -195,7 +195,11 @@ Not built yet: storing the model version on every score and printing it on repor
 | Team recordings (capture mode) | Training and testing | Ours, with each person's written consent |
 | [ssl-wearables](https://github.com/OxWearables/ssl-wearables) pretrained weights | Candidate 3 | Academic Use Licence; commercial use needs a licence from Oxford University Innovation |
 | [Levodopa Response Study](https://www.michaeljfox.org/news/levodopa-response-study) (MJFF, via Synapse) | Possible real-patient tremor data | Research data-use agreement; check whether it has a tremor rating per task |
-| [PADS v1.0.0](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) | Testing data loading only; no per-window tremor labels | Noncommercial |
+| [PADS v1.0.0](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) | Healthy controls as real Apple Watch not-tremor windows (`scripts/import_pads.py`); patients skipped (no per-window tremor labels) | Noncommercial (CC BY-NC-SA 4.0) |
+| Answered alerts (`scripts/export_alert_windows.py`) | False positives with their cause become not-tremor windows; confirmed tremor only after clinician review | Ours, with consent |
+| PD-BioStampRC21, essential-tremor accelerometry | Planned real-tremor positives; importers not built | CC BY |
+
+Which datasets fit, which do not (ALAMEDA has features only) and why team recordings still decide the winner: `docs/public-datasets.md`.
 
 The current rules can still be summarised on PADS: `cd backend && PYTHONPATH=. python -I ../scripts/eval_pads.py data/pads`.
 

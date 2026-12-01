@@ -205,6 +205,20 @@ Otherwise leave it alone: a mismatch makes the backend refuse the model.
 - Decide whether to change any notebook settings (top code cell), for example `MAX_FALSE_TREMOR`. Change them before seeing real results, not after, so the choice isn't tuned to one dataset.
 - Make sure your Colab account has GPU time for the real run: ssl-wearables trains once per participant. If the free GPU is used up, try again later or plan for a much slower CPU run.
 
+### B13b. Add public data (optional, recommended)
+
+Public datasets add people and real Apple Watch negatives; they do not replace Person A's recordings. Read `docs/public-datasets.md` first (5 minutes), especially the licence rules.
+
+1. Download PADS v1.0.0 from <https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/> (free PhysioNet account) and extract it into `backend/data/pads/`.
+2. Import the healthy controls as not-tremor windows:
+
+   ```bash
+   cd "<your Kineon folder>/backend"
+   PYTHONPATH=. uv run python ../scripts/import_pads.py data/pads/<extracted folder> --out data/capture_public
+   ```
+3. When Person A's files arrive (B14), you get a **built** training set, not raw recordings. So ask Person A to copy `data/capture_public/pads_healthy.ndjson` into their `backend/data/capture/` before they build (A21), or send them the file. The training set then has a `dataset` column, and the notebook reports results per dataset and still decides on `team`.
+4. A model trained with PADS is non-commercial (CC BY-NC-SA). Fine for the demo; say so on the slide.
+
 ⏸ **WAIT** for Person A's three files (Checkpoint 2).
 
 ---

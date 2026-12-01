@@ -100,16 +100,22 @@ The backend can learn each person's own way of brushing, writing, stirring and s
 
 1. Make sure the participant has at least 3 windows (30 s) of each everyday activity from A16 or C4.
 2. Decide which patient ID this baseline is for. For the team, use their app ID, such as `capture-rig` for test runs.
-3. In Git Bash, with the backend running:
+3. Get a sign-in token for that patient. Calibration is now protected: only the patient or a linked guardian may file it. Make a patient account once (the dashboard's `/account` page does the same), then copy the `token` from the answer:
+
+   ```bash
+   curl -s -X POST localhost:8000/v2/auth/register -H "Content-Type: application/json"      -d '{"email":"rig@example.com","password":"choose-8-chars","role":"patient","patient_id":"capture-rig"}'
+   # next time: curl -s -X POST localhost:8000/v2/auth/login -H "Content-Type: application/json" -d '{"email":"rig@example.com","password":"choose-8-chars"}'
+   ```
+4. In Git Bash, with the backend running:
 
    ```bash
    cd "/c/Users/Mukul Prasad/Desktop/PROJECTS/Kineon/backend"
-   PYTHONPATH=. uv run python ../scripts/calibrate_from_capture.py data/capture --participant p01 --patient-id capture-rig --server http://localhost:8000
+   PYTHONPATH=. uv run python ../scripts/calibrate_from_capture.py data/capture --participant p01 --patient-id capture-rig --token <token> --server http://localhost:8000
    ```
 
    You should see `filed N windows` and `ready: ['brushing', 'writing', ...]`: activities with 3 or more windows are now used.
-4. Check: `curl localhost:8000/v2/patients/capture-rig/calibration`.
-5. To start over: `curl -X DELETE localhost:8000/v2/patients/capture-rig/calibration`.
+5. Check: `curl -H "Authorization: Bearer <token>" localhost:8000/v2/patients/capture-rig/calibration`.
+6. To start over: `curl -X DELETE -H "Authorization: Bearer <token>" localhost:8000/v2/patients/capture-rig/calibration`.
 
 ## C6. Rehearse the alert story
 
