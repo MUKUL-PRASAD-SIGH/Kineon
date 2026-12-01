@@ -150,6 +150,8 @@ main, main section[id] { scroll-margin-top: 18px; }
 .banner.error { background: #fff0f3; border-color: #f5d4dd; }
 .ok { color: #176749; font-weight: 650; }
 .concern { color: #8a5300; font-weight: 650; }
+.replay-banner { display: grid; gap: 2px; padding: 10px 12px; border-radius: 10px; background: rgba(79, 70, 229, .1); border-left: 3px solid #4f46e5; font-size: .9rem; }
+.replay-banner strong { color: #4338ca; }
 
 .metric-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
 .metric { display: grid; gap: 2px; align-content: start; padding: 16px 18px; font-size: .88rem; font-weight: 610; }

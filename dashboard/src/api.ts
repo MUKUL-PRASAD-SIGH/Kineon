@@ -20,6 +20,9 @@ export type TremorVariant = NonNullable<CaptureLabel['variant']>
 export type Alert = S['Alert']
 export type AlertVerdict = S['AlertVerdict']
 export type MonitorStatus = S['MonitorStatus']
+export type DailySummary = S['DailySummary']
+export type DaySummary = S['DaySummary']
+export type ClinicalReplay = S['ClinicalReplay']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
 export type Session = { patientId: string; clinicKey: string | null; live?: LiveLink }
@@ -105,6 +108,10 @@ export const guardian = {
     call('GET', `/v2/patients/${enc(patientId)}/status`, { token }).then(json<MonitorStatus>),
   verdict: (token: string, alertId: string, body: AlertVerdict) =>
     call('POST', `/v2/alerts/${enc(alertId)}/verdict`, { token, body }).then(json<Alert>),
+  /** The clinical replay playing into this patient (a real patient's recording), or null when there is none. */
+  replay: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/clinical-replay`, { token }).then(json<ClinicalReplay>)
+      .catch((e: unknown) => { if (e instanceof ApiError && e.status === 404) return null; throw e }),
 }
 
 export function doctorApi(patientId: string, clinicKey: string | null) {
@@ -122,6 +129,10 @@ export function doctorApi(patientId: string, clinicKey: string | null) {
     report: (lang: Lang) => call('POST', `${base}/report?lang=${lang}`, access).then(json<Report>),
     queue: () => call('GET', `${base}/review-queue`, access).then(json<ReviewItem[]>),
     alerts: () => call('GET', `/v2/doctor/patients/${enc(patientId)}/alerts`, access).then(json<Alert[]>),
+    // Local days in the browser's time zone (getTimezoneOffset is minutes behind UTC, so negate it).
+    daily: (days = 14) =>
+      call('GET', `/v2/doctor/patients/${enc(patientId)}/daily?days=${days}&tz_offset_minutes=${-new Date().getTimezoneOffset()}`, access)
+        .then(json<DailySummary>),
     verdict: (id: string, label: Verdict) =>
       call('POST', `${base}/review-queue/${enc(id)}`, { ...access, body: { label } }).then(check),
     exportFile: async (format: ExportFormat) => {

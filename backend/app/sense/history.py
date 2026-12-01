@@ -16,6 +16,9 @@ Path 1, one long steady run, all of:
   - at least MIN_CONFIRMED of them are confirmed tremor (scored, not just "not sure"),
   - and their frequency is steady: at least STEADY_SHARE of the confirmed windows within STEADY_HZ of their median.
     Tremor keeps its rhythm; brushing, walking and hand exercises come and go and wander in frequency.
+For chronic tremor (usual_tremor: a median worn hour of the past week with CHRONIC_MEDIAN_MIN or more tremor
+minutes), an episode also needs the last hour to have more tremor than the person's own 90th-percentile hour:
+an alert then means worse than usual, not tremor again.
 Path 2, it keeps coming back: at least RECUR_MIN_BOUTS separate bouts (each at least BOUT_MIN_WINDOWS tremor-like
   windows with no gap over BOUT_GAP_S) within RECUR_LOOKBACK_S, with the same steady-frequency check across them.
   Rest tremor returns every time the hand rests; brushing or a forced shake happens once and does not come back.
@@ -54,8 +57,18 @@ RECUR_MIN_BOUTS = 3       # separate bouts needed; brushing or a forced shake ha
 
 ABS_MIN_SCORE = 10.0      # a window below this never counts, whatever the baseline (was 20: blocked slight tremor)
 ABOVE_BASELINE = 15.0     # points above the person's usual score
-ALERT_MERGE_S = 600       # a new episode within 10 minutes of an open alert extends it instead of alerting again
+ALERT_MERGE_S = 7200      # a new episode within 2 hours of an open alert extends it instead of alerting again
+                          # (was 10 min: a week of home wear in COPS gave 14 alerts a day; 2 hours gave about 2)
 MIN_BASELINE_WINDOWS = 20  # fewer earlier windows than this: no personal baseline yet, the floor alone applies
+
+# Chronic tremor: alert on worse than usual, not on tremor being there (a tremor-dominant patient trembles most hours)
+WINDOW_S = 10.0           # length of one watch window
+CHRONIC_LOOKBACK_S = 7 * 86400  # the usual is taken from the past week
+CHRONIC_MIN_WEAR_S = 1800 # an hour counts as worn with at least 30 minutes of readings
+CHRONIC_MIN_WORN_HOURS = 24  # worn hours needed before the usual is trusted
+CHRONIC_MEDIAN_MIN = 5.0  # a median worn hour with at least this many tremor minutes makes a person chronic
+CHRONIC_PERCENTILE = 0.9  # for them, the last hour must beat their own 90th-percentile hour
+CHRONIC_WINDOW_S = 3600   # 'the last hour'
 
 
 @dataclass(frozen=True)
@@ -85,10 +98,12 @@ def personal_baseline(points: list[TimelinePoint], before: datetime) -> float | 
     return b.median_score if b.windows_seen >= MIN_BASELINE_WINDOWS else None
 
 
-def find_episode(points: list[TimelinePoint], now: datetime | None = None) -> tuple[Episode | None, float, float | None]:
+def find_episode(points: list[TimelinePoint], now: datetime | None = None,
+                 usual: "Usual | None | str" = "auto") -> tuple[Episode | None, float, float | None]:
     """(episode or None, threshold used, baseline used). `points` is the person's history, oldest first.
 
-    `now` defaults to the newest window, not the clock: watch windows can arrive minutes late.
+    `now` defaults to the newest window, not the clock: watch windows can arrive minutes late. `usual` is the
+    person's usual tremor (usual_tremor); "auto" works it out from `points`, a caller replaying data can pass it.
     """
     if not points:
         return None, threshold(None), None
@@ -97,18 +112,53 @@ def find_episode(points: list[TimelinePoint], now: datetime | None = None) -> tu
     base = personal_baseline(points, start)
     bar = threshold(base)
     recent = sorted((p for p in points if start <= p.at <= now), key=lambda p: p.at)
-    episode = _continuous(recent, bar, base)
-    if episode is not None:
-        return episode, bar, base
-    # Path 2: the same tremor keeps coming back in separate bouts (each rest, each time the arm is held out),
-    # while a forced or everyday movement happens once. Judged over a longer look-back, against its own baseline.
-    rstart = now - timedelta(seconds=RECUR_LOOKBACK_S)
-    rbase = personal_baseline(points, rstart)
-    rbar = threshold(rbase)
-    episode = _recurring(sorted((p for p in points if rstart <= p.at <= now), key=lambda p: p.at), rbar, rbase)
-    if episode is not None:
-        return episode, rbar, rbase
-    return None, bar, base
+    found, fbar, fbase = _continuous(recent, bar, base), bar, base
+    if found is None:
+        # Path 2: the same tremor keeps coming back in separate bouts (each rest, each time the arm is held out),
+        # while a forced or everyday movement happens once. Judged over a longer look-back, against its own baseline.
+        rstart = now - timedelta(seconds=RECUR_LOOKBACK_S)
+        fbase = personal_baseline(points, rstart)
+        fbar = threshold(fbase)
+        found = _recurring(sorted((p for p in points if rstart <= p.at <= now), key=lambda p: p.at), fbar, fbase)
+    if found is None:
+        return None, bar, base
+    # Someone whose usual day has a lot of tremor would be alerted all day. For them an episode counts only when
+    # the last hour has more tremor than their own usual busy hour.
+    u = usual_tremor(points, now - timedelta(seconds=CHRONIC_WINDOW_S)) if usual == "auto" else usual
+    if u is not None and u.chronic and _tremor_minutes(points, now - timedelta(seconds=CHRONIC_WINDOW_S), now) \
+            <= u.hourly_minutes:
+        return None, bar, base
+    return found, fbar, fbase
+
+
+@dataclass(frozen=True)
+class Usual:
+    chronic: bool          # the person's median worn hour has at least CHRONIC_MEDIAN_MIN minutes of tremor
+    hourly_minutes: float  # their CHRONIC_PERCENTILE hour: the tremor minutes an hour must beat when chronic
+    worn_hours: int
+
+
+def _tremor_minutes(points: list[TimelinePoint], start: datetime, end: datetime) -> float:
+    return sum(1 for p in points if start <= p.at <= end and _confirmed(p, ABS_MIN_SCORE)) * WINDOW_S / 60
+
+
+def usual_tremor(points: list[TimelinePoint], before: datetime) -> Usual | None:
+    """The person's usual tremor minutes per worn clock hour over the week before `before` (None: too little wear)."""
+    start = before - timedelta(seconds=CHRONIC_LOOKBACK_S)
+    worn: dict[int, int] = {}
+    trem: dict[int, int] = {}
+    for p in points:
+        if start <= p.at < before:
+            h = int(p.at.timestamp() // 3600)
+            worn[h] = worn.get(h, 0) + 1
+            if _confirmed(p, ABS_MIN_SCORE):
+                trem[h] = trem.get(h, 0) + 1
+    hours = [h for h, n in worn.items() if n * WINDOW_S >= CHRONIC_MIN_WEAR_S]
+    if len(hours) < CHRONIC_MIN_WORN_HOURS:
+        return None
+    mins = sorted(trem.get(h, 0) * WINDOW_S / 60 for h in hours)
+    return Usual(chronic=median(mins) >= CHRONIC_MEDIAN_MIN,
+                 hourly_minutes=mins[int(CHRONIC_PERCENTILE * (len(mins) - 1))], worn_hours=len(hours))
 
 
 def _steady(confirmed: list[TimelinePoint]) -> bool:

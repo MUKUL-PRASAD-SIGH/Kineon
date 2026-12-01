@@ -180,6 +180,26 @@ public struct APIClient: Sendable {
                                               PushTokenRequest(platform: "apns", token: deviceToken)), token))
     }
 
+    /// Daily totals for the last `days` days, newest first, with local days from the phone's time zone.
+    public func daily(token: String, patientId: String, days: Int = 14,
+                      tzOffsetMinutes: Int = TimeZone.current.secondsFromGMT() / 60) async throws -> DailySummary {
+        var req = request("GET", "v2/patients/\(patientId.pathEscaped)/daily")
+        req.url = req.url?.appending(queryItems: [URLQueryItem(name: "days", value: String(days)),
+                                                  URLQueryItem(name: "tz_offset_minutes", value: String(tzOffsetMinutes))])
+        let (data, _) = try await perform(bearer(req, token))
+        return try JSONDecoder.tremor.decode(DailySummary.self, from: data)
+    }
+
+    /// The clinical replay playing into this patient, or nil when there is none (404).
+    public func clinicalReplay(token: String, patientId: String) async throws -> ClinicalReplay? {
+        do {
+            let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/clinical-replay"), token))
+            return try JSONDecoder.tremor.decode(ClinicalReplay.self, from: data)
+        } catch APIError.notFound {
+            return nil
+        }
+    }
+
     private func bearer(_ req: URLRequest, _ token: String) -> URLRequest {
         var req = req
         req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")

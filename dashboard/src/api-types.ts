@@ -230,6 +230,68 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/clinical-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clinical Cases
+         * @description Real patients' recordings available for replay (empty when replay is off or no cases are installed).
+         */
+        get: operations["clinical_cases_v2_clinical_cases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/clinical-replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clinical Replay Status */
+        get: operations["clinical_replay_status_v2_patients__pid__clinical_replay_get"];
+        put?: never;
+        /**
+         * Start Clinical Replay
+         * @description Play a case into this patient's history, one window every seconds_between, as if the watch sent it.
+         */
+        post: operations["start_clinical_replay_v2_patients__pid__clinical_replay_post"];
+        /** Stop Clinical Replay */
+        delete: operations["stop_clinical_replay_v2_patients__pid__clinical_replay_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Patient Daily
+         * @description Per day: time worn, minutes of tremor, its rhythm, worst hour and bouts. Watch readings only.
+         */
+        get: operations["patient_daily_v2_patients__pid__daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/patients/{pid}/alerts": {
         parameters: {
             query?: never;
@@ -869,6 +931,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/doctor/patients/{pid}/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Daily
+         * @description The same daily summary for the doctor's dashboard (clinic key).
+         */
+        get: operations["doctor_daily_v2_doctor_patients__pid__daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/doctor/patients/{pid}/alerts": {
         parameters: {
             query?: never;
@@ -1132,10 +1214,132 @@ export interface components {
              */
             phone: string;
         };
+        /**
+         * ClinicalCase
+         * @description A real patient's recorded watch data from a public clinical dataset (app/clinical.py).
+         */
+        ClinicalCase: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Person */
+            person: string;
+            /** Description */
+            description: string;
+            source: components["schemas"]["ClinicalCaseSource"];
+            /** Windows */
+            windows: number;
+            /** Duration S */
+            duration_s: number;
+            /** Clinician Tremor Windows */
+            clinician_tremor_windows: number;
+        };
+        /** ClinicalCaseSource */
+        ClinicalCaseSource: {
+            /** Dataset */
+            dataset: string;
+            /** Citation */
+            citation: string;
+            /** Licence */
+            licence: string;
+            /** Url */
+            url: string;
+        };
+        /** ClinicalReplay */
+        ClinicalReplay: {
+            /** Patient Id */
+            patient_id: string;
+            case: components["schemas"]["ClinicalCase"];
+            /** Label */
+            label: string;
+            /** Running */
+            running: boolean;
+            /** Played */
+            played: number;
+            /** Total */
+            total: number;
+            /** Seconds Between */
+            seconds_between: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Clinician Tremor Played */
+            clinician_tremor_played: number;
+            /** Current Exercise */
+            current_exercise?: string | null;
+            /** Current Clinician Grade */
+            current_clinician_grade?: number | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** ClinicalReplayRequest */
+        ClinicalReplayRequest: {
+            /** Case Id */
+            case_id: string;
+            /**
+             * Seconds Between
+             * @default 10
+             */
+            seconds_between: number;
+        };
         /** Consent */
         Consent: {
             /** Consent Id */
             consent_id: string;
+        };
+        /** DailySummary */
+        DailySummary: {
+            /** Patient Id */
+            patient_id: string;
+            /** Tz Offset Minutes */
+            tz_offset_minutes: number;
+            /**
+             * Illustrative
+             * @default false
+             */
+            illustrative: boolean;
+            /** Days */
+            days: components["schemas"]["DaySummary"][];
+        };
+        /**
+         * DaySummary
+         * @description One local day of watch readings (app/sense/daily.py). Minutes are window counts times ~10 s.
+         */
+        DaySummary: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Worn Minutes */
+            worn_minutes: number;
+            /** Judged Minutes */
+            judged_minutes: number;
+            /** Tremor Minutes */
+            tremor_minutes: number;
+            /** Possible Tremor Minutes */
+            possible_tremor_minutes: number;
+            /** Tremor Share */
+            tremor_share?: number | null;
+            /** Median Hz */
+            median_hz?: number | null;
+            /** Median Score */
+            median_score?: number | null;
+            /** High Score */
+            high_score?: number | null;
+            /** Worst Hour */
+            worst_hour?: number | null;
+            /** Hourly Tremor Minutes */
+            hourly_tremor_minutes: number[];
+            /** Tremor Bouts */
+            tremor_bouts: number;
+            /** Longest Bout Minutes */
+            longest_bout_minutes: number;
+            /** Alerts */
+            alerts: number;
         };
         /** DoseEvent */
         DoseEvent: {
@@ -2227,6 +2431,176 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitorStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clinical_cases_v2_clinical_cases_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalCase"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clinical_replay_status_v2_patients__pid__clinical_replay_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalReplay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_clinical_replay_v2_patients__pid__clinical_replay_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicalReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalReplay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_clinical_replay_v2_patients__pid__clinical_replay_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalReplay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patient_daily_v2_patients__pid__daily_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                tz_offset_minutes?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummary"];
                 };
             };
             /** @description Validation Error */
@@ -3480,6 +3854,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_daily_v2_doctor_patients__pid__daily_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                tz_offset_minutes?: number;
+            };
+            header?: {
+                "x-clinic-key"?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummary"];
                 };
             };
             /** @description Validation Error */

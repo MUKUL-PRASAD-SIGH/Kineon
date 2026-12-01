@@ -52,6 +52,9 @@ struct HistoryView: View {
                         }
                     }
 
+                    sectionTitle("Daily summary")
+                    DailySummarySection(role: .patient)
+
                     if afterDose.count >= 3 {
                         sectionTitle("After a dose")
                         AfterDoseCard(buckets: afterDose, usual: model.usual)
