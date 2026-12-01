@@ -120,6 +120,7 @@ struct HealthBasicsView: View {
             .padding(.bottom, 8)
         }
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() } }
         .sheet(isPresented: $picking) {
             ContactPicker { name, phone in
                 contact.name = name
