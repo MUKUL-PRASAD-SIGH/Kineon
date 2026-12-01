@@ -145,6 +145,18 @@ At the hackathon Kineon has no data moat yet: XGBoost is open source and the UK 
 
 **Be honest on stage about the model.** Say "we use XGBoost on features we designed", or "we compared against Oxford's pretrained wrist model as a research baseline". Do not call either one proprietary. If the Oxford model is shown at all, present it as a research comparison, because its licence is academic-only.
 
+**Where the UK model fits in the demo.** The demo is the app: judges see the Apple Watch and the iPhone app. Scoring runs in the backend on a laptop on the same hotspot, as in the 1 Dec 2026 device test, so changing the model changes nothing in the app.
+
+| Use of the UK model (ssl-wearables) | At the hackathon | In a product |
+| --- | --- | --- |
+| Candidate in the head-to-head test | Yes: the strongest comparison we can show | Yes, as research |
+| Live scorer in the demo, in the backend | Only if it wins the test and the organisers or Oxford confirm the licence covers it | No, unless Oxford grants a commercial licence |
+| Built into the iPhone or Android app | No: the licence forbids it, and it would split scoring between app and backend | No |
+
+If the UK model loses the test or the licence answer is no, XGBoost takes the same place in the backend and the demo looks identical. XGBoost is also the model to use if scoring ever moves onto the phone: its licence allows it and it is far smaller.
+
+**If a competitor builds on Apple's API.** Apple's API is a sensor reading, not a product, and StrivePD already uses it. Kineon competes on reach (Android, no Apple approval, 3–12 Hz), trust (refusal, signed reports, consent) and the doctor workflow. If Apple's readings become available to us, Kineon can show them next to its own. Never claim to be more accurate than Apple.
+
 ## Does the model learn on its own?
 
 No. An XGBoost model is trained once, saved, and then only used: making a prediction never changes it. It gets better only when we deliberately retrain it on newly labelled data, test the new version against the old one, and ship it if it wins.
@@ -219,6 +231,8 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 | Question | Answer |
 | --- | --- |
 | Why not just use Apple's Movement Disorder API? | It needs Apple's approval, is limited to diagnosed patients, runs only on Apple Watch, and its documented band is resting tremor at 3–7 Hz. Kineon reads the raw signal, covers 3–12 Hz, refuses when unsure, and runs on Android too. If Apple grants the entitlement, we can show both side by side. |
+| What if someone builds this on Apple's API? | "Apple's API tells you how much someone shook in a minute. It doesn't tell a doctor whether to trust that number, it doesn't work on Android, and it only covers resting Parkinson's tremor. Kineon is the layer doctors need around the signal." |
+| Does the AI run on the phone? | The watch and phone capture motion; scoring runs in our backend, so the model can be upgraded without updating the app. |
 | How accurate is it? | Give the head-to-head numbers on held-out people: false-tremor rate on brushing and writing, tremor recall, "Not sure" rate. Say plainly that the tremor was imitated by the team, not recorded from patients. |
 | What data did you train on? | Our own Apple Watch recordings, labelled by activity; public data if access was granted. Name each source. |
 | Your model is XGBoost; what is proprietary? | Not the algorithm. Today it is the working system and its refusal and trust design; next it is the consented, labelled data and the test results. |
