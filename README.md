@@ -23,7 +23,7 @@ backend/                77 files
 contracts/              2 files
 core/                   13 files
 dashboard/              26 files
-docs/                   15 files
+docs/                   17 files
 handover/               8 files
 ios/                    70 files
 notebooks/              1 file
@@ -236,10 +236,4 @@ Exports are hashed with SHA-256 and signed with Ed25519. The digest comes back i
 - **The watch cannot run live all day.** All-day data comes from the watch's sensor recorder: no heart rate or gyroscope, and it arrives minutes late.
 - **The doctor access flow is for demos.** Saved doctor endpoints use a shared clinic key. The original patient endpoints still allow legacy data access without identity verification. Use synthetic data until the service verifies patient and clinician identities and protects the patient API.
 - **The Android app has not run on a device.** Budget phones may not deliver a steady 50 Hz; the phone test refuses recordings measured below 45 Hz (a provisional threshold). Queued readings retry only while the app is open (no background job yet), and there is no Wear OS app.
-- **The signing key is an unencrypted file, and Ed25519 is not post-quantum.** Production needs a KMS or HSM and a post-quantum scheme.
-
-## Commit messages (wHACKiest Commit)
-
-Every commit in this repo uses the format `<prefix>: <short description>`, for example `whack: add guardian patient-code linking`. The prefix tells a reader at a glance what kind of change the commit is, so a commit holds one kind of change. Use exactly one of these nine:
-
-| Prefix | Use it fo
+- **Th
