@@ -125,6 +125,7 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                 "variant": w.get("variant") or "", "wrist": w.get("wrist") or "",
                 "dominant_hand": "" if w.get("dominant_hand") is None else str(bool(w["dominant_hand"])).lower(),
                 "strap": w.get("strap") or "",
+                "dataset": w.get("dataset", "team"),
                 "source": w.get("source"), "started_at": w.get("started_at"), "sample_rate_hz": fs,
                 "seconds": round(len(accel) / fs, 2), "synthetic": bool(w.get("synthetic", False)),
                 "rules_status": rules.status, "rules_reason": rules.reason or "",
@@ -161,6 +162,7 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
         "tremor_windows": sum(r["y"] for r in rows), "participants": dict(sorted(participants.items())),
         "synthetic_windows": sum(r["synthetic"] for r in rows),
         "look_alikes": dict(sorted(look_alikes.items())),
+        "datasets": dict(sorted(Counter(r["dataset"] for r in rows).items())),
         # The watch measures its real rate from timestamps; a rate well under 50 Hz means CoreMotion fell behind.
         "sample_rate_hz": {"min": round(float(rates.min()), 2), "median": round(float(np.median(rates)), 2),
                            "max": round(float(rates.max()), 2), "under_45hz": int((rates < 45).sum())},
