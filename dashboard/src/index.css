@@ -68,15 +68,11 @@ button svg, .text-action svg { width: 17px; height: 17px; flex: none; }
   white-space: nowrap;
 }
 .brand-mark {
-  display: grid;
-  place-items: center;
   width: 36px;
   height: 36px;
-  color: #2c224e;
-  background: #d7c8ff;
+  object-fit: cover;
   border-radius: 11px;
 }
-.brand-mark svg { width: 23px; height: 23px; }
 .brand-plus { color: #dacaff; }
 .side-nav { display: grid; gap: 5px; margin-top: 42px; }
 .side-nav a {
@@ -304,7 +300,6 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
   .sidebar { z-index: 2; height: auto; padding: 9px 13px 8px; }
   .brand { font-size: 1.02rem; padding: 0 4px; }
   .brand-mark { width: 30px; height: 30px; }
-  .brand-mark svg { width: 20px; height: 20px; }
   .side-nav { display: flex; margin-top: 8px; overflow-x: auto; scrollbar-width: thin; }
   .side-nav a { min-height: 34px; padding: 5px 8px; gap: 6px; font-size: .8rem; }
   .side-nav a svg { width: 15px; height: 15px; }
