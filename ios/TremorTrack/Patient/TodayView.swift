@@ -7,6 +7,7 @@ struct TodayView: View {
     @State private var loggingDose = false
     @State private var testing = false
     @State private var emergency = false
+    @State private var decisions: [ModelDecision] = []
 
     var body: some View {
         NavigationStack {
@@ -15,7 +16,7 @@ struct TodayView: View {
                     Greeting(name: model.account?.firstName)
                     if model.pendingUploads > 0 { QueueRow() }
                     TremorCard()
-                    ModelCheckCard()
+                    if !decisions.isEmpty { ModelCheckCard(rows: decisions) }
                     if let week = WeekCompare(timeline: model.timeline) {
                         sectionTitle("Highlights")
                         WeekCard(week: week)
@@ -35,6 +36,14 @@ struct TodayView: View {
                 .padding(.bottom, 24)
             }
             .headerWash()
+            // The model check card's data: polled here, because a hidden card never starts its own task.
+            .task(id: model.patientId) {
+                while !Task.isCancelled {
+                    if let api = model.api, let pid = model.patientId,
+                       let r = try? await api.recentModelDecisions(patientId: pid, limit: 6) { decisions = r }
+                    try? await Task.sleep(for: .seconds(5))
+                }
+            }
             .navigationTitle("Summary")
             .toolbarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
@@ -93,14 +102,11 @@ private struct Greeting: View {
 }
 
 /// Live check of the backend's tremor model: the latest windows with the model's answer and probability next to the
-/// rules. Shown only once the backend has decisions for this patient id; refreshes every 5 s while on screen.
+/// rules. Shown only once the backend has decisions for this patient id; TodayView refreshes them every 5 s.
 private struct ModelCheckCard: View {
-    @Environment(AppModel.self) private var model
-    @State private var rows: [ModelDecision] = []
+    let rows: [ModelDecision]
 
     var body: some View {
-        Group {
-            if !rows.isEmpty {
                 Card {
                     CardHeader(title: "Model check", symbol: "cpu", tint: .indigo,
                                detail: rows.first?.modelVersion ?? "Rules only")
@@ -110,15 +116,6 @@ private struct ModelCheckCard: View {
                     Text("What the tremor model decided for the latest watch windows, next to the rules. For testing the model.")
                         .font(.caption).foregroundStyle(.secondary)
                 }
-            }
-        }
-        .task(id: model.patientId) {
-            while !Task.isCancelled {
-                if let api = model.api, let pid = model.patientId,
-                   let r = try? await api.recentModelDecisions(patientId: pid, limit: 6) { rows = r }
-                try? await Task.sleep(for: .seconds(5))
-            }
-        }
     }
 
     private func row(_ d: ModelDecision) -> some View {
