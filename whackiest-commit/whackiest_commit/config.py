@@ -76,6 +76,13 @@ FRONTEND_DIRS = (  # a directory name, or a consecutive pair such as src/hooks
 )
 
 
+# Project-profile role -> the category it hints at (Phase 9). `backend` is deliberately absent.
+ROLE_CATEGORY = {
+    "frontend": "polish", "ml": "brainwave", "tests": "checkpoint",
+    "docs": "scribble", "infra": "blueprint", "experiments": "experiment",
+}
+
+
 def _list(*items: str):
     return field(default_factory=lambda: list(items))
 
@@ -102,6 +109,14 @@ class Config:
     points_keyword_cap: int = 6  # max per category
     refactor_balance: float = 0.30  # adds vs deletes within this fraction => refactor shape
     points_refactor: int = 4
+    points_structural: int = 4  # strong structural signal (new symbols, refactor shape, ...)
+    points_structural_weak: int = 2  # weak structural signal (small in-place edit, ...)
+    points_comment_only: int = 8  # the change touches comments and docstrings only
+    points_branch_hint: int = 3  # `fix/...`, `feature/...` branch names; alone never enough
+    refactor_min_lines: int = 6  # refactor shape needs at least this many adds and deletes
+    small_diff_max_lines: int = 10  # "small diff" signals apply up to this many changed lines
+    comment_only_ratio: float = 0.8  # share of changed lines that must be comments
+    new_symbol_removal_ratio: float = 0.3  # "adds new symbols" allows removing at most this share
     points_role_hint: int = 4  # project-profile role hint (Phase 9)
     disambiguation_margin: int = 2  # whack/unbreak/tune closer than this => disambiguate
     tie_break_order: List[str] = _list(
@@ -143,6 +158,8 @@ _CHOICES = {
     "after_split": ("stay", "return"),
 }
 _RANGES = {  # inclusive (low, high)
+    "comment_only_ratio": (0.0, 1.0),
+    "new_symbol_removal_ratio": (0.0, 1.0),
     "share_dominant": (0.0, 1.0),
     "share_mixed": (0.0, 1.0),
     "refactor_balance": (0.0, 1.0),
@@ -204,6 +221,9 @@ def config_from_dict(data: Dict[str, Any]) -> Config:
             cfg.prefixes.update(value)
             continue
         setattr(cfg, name, _coerce(name, getattr(cfg, name), value))
+    for name in ("tie_break_order", "group_order"):
+        if sorted(getattr(cfg, name)) != sorted(DEFAULT_PREFIXES):
+            raise ConfigError(f"{CONFIG_FILENAME}: '{name}' must list each of the nine prefixes exactly once")
     return cfg
 
 
