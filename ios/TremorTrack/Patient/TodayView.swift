@@ -62,8 +62,8 @@ struct TodayView: View {
             .refreshable { await model.refresh() }
             .sheet(isPresented: $loggingDose) { DoseLogView() }
             .navigationDestination(isPresented: $testing) {
-                if let api = model.api, let pid = model.patientId {
-                    PhoneTestView(api: api, patientId: pid) { r, at in model.notePhoneTest(r, at: at) }
+                if let pid = model.patientId, model.onDeviceDemo || model.api != nil {
+                    PhoneTestView(patientId: pid, onDevice: model.onDeviceDemo) { w in try await model.scorePhoneTest(w) }
                 }
             }
         }

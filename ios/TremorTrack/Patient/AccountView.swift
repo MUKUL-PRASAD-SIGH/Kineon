@@ -139,8 +139,12 @@ struct AccountView: View {
                             .textInputAutocapitalization(.never).autocorrectionDisabled()
                     } label: { tile("Patient ID", "number", .teal) }
                     if let p = model.patientProblem { Text(p).font(.footnote).foregroundStyle(.red) }
-                } header: { Text("Readings") } footer: { Text("Readings are saved on this iPhone and synced under this patient ID.") }
+                } header: { Text("Readings") } footer: {
+                    Text(model.onDeviceDemo ? "Readings are scored and saved on this iPhone."
+                         : "Readings are saved on this iPhone and synced under this patient ID.")
+                }
 
+                if !model.onDeviceDemo {
                 Section {
                     LabeledContent {
                         TextField("http://<mac-lan-ip>:8000", text: $model.serverText)
@@ -208,6 +212,7 @@ struct AccountView: View {
                         }
                     }
                 }
+                }
 
                 Section("Apple Watch") {
                     row("Watch paired", "applewatch", model.watch.paired)
@@ -224,13 +229,15 @@ struct AccountView: View {
                     row("In range now", "dot.radiowaves.left.and.right", model.watch.reachable)
                 }
 
+                if !model.onDeviceDemo {
                 Section {
                     LabeledContent { Text("\(model.pendingUploads)") } label: { tile("Waiting to upload", "icloud.and.arrow.up.fill", .orange) }
                     Button("Send now") { Task { await model.sendPending() } }.disabled(model.pendingUploads == 0)
-                    if model.watchStorageFailed {
-                        Text("A reading could not be saved on this iPhone.").font(.footnote).foregroundStyle(.red)
-                    }
                 } header: { Text("Uploads") }
+                }
+                if model.watchStorageFailed {
+                    Text("A reading could not be saved on this iPhone.").font(.footnote).foregroundStyle(.red)
+                }
 
                 Section {
                     Button(role: .destructive) { confirmLogout = true } label: {
@@ -253,7 +260,8 @@ struct AccountView: View {
             .confirmationDialog("Log out of Kineon?", isPresented: $confirmLogout, titleVisibility: .visible) {
                 Button("Log Out", role: .destructive) { model.signOut() }
             } message: {
-                Text("Your readings and clinic sharing stay on the server. Medical details on this iPhone are deleted. The watch stops tracking until you sign in again.")
+                Text(model.onDeviceDemo ? "Readings stay on this iPhone. Medical details are deleted."
+                     : "Your readings and clinic sharing stay on the server. Medical details on this iPhone are deleted. The watch stops tracking until you sign in again.")
             }
             .alert("Share your medical record?", isPresented: Binding(
                 get: { recordToShare != nil },

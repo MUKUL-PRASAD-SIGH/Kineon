@@ -9,6 +9,7 @@ node_modules/
 xcuserdata/
 DerivedData/
 ios/Config/Local.xcconfig
+ios/build/
 .DS_Store
 .serena/
 # Android (android/)

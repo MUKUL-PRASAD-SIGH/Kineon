@@ -92,6 +92,12 @@ private struct SetupForm: View {
                     .listRowBackground(Color.clear)
                     .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
             }
+            if model.onDeviceDemo {
+                Section {
+                    Label("Kineon Patient Demo scores recordings on this phone and saves the results here. Nothing is uploaded.",
+                          systemImage: "iphone.gen3")
+                } header: { Text("On this phone") }
+            } else {
             Section {
                 TextField("http://192.168.1.10:8000", text: $model.serverText)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -117,6 +123,7 @@ private struct SetupForm: View {
                 else if model.server == nil, !model.serverText.isEmpty { Text("Enter the full address, starting with http://") }
                 else { Text("The address your clinic gave you.") }
             }
+            }
 
             Section {
                 TextField("Patient ID", text: $model.patientIdText)
@@ -128,7 +135,7 @@ private struct SetupForm: View {
             }
 
         }
-        .navigationTitle("Connect")
+        .navigationTitle(model.onDeviceDemo ? "Set Up" : "Connect")
         .toolbar { ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() } }
         .navigationBarTitleDisplayMode(.large)
         .safeAreaInset(edge: .bottom) {
@@ -142,7 +149,7 @@ private struct SetupForm: View {
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
-            .disabled(model.server == nil || model.patientId == nil || finishing)
+            .disabled((!model.onDeviceDemo && model.server == nil) || model.patientId == nil || finishing)
             .padding(.horizontal, 24)
             .padding(.bottom, 8)
         }

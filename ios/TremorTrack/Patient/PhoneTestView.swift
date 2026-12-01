@@ -8,16 +8,15 @@ struct PhoneTestView: View {
     @State private var test: PhoneTest
     @State private var run: Task<Void, Never>?
 
-    /// `onResult` gets each score the server returns, with the window's start time.
-    init(api: APIClient, patientId: String, onResult: @escaping @MainActor @Sendable (ScoreResult, Date) -> Void = { _, _ in }) {
+    let onDevice: Bool
+
+    /// `score` scores the recorded window: on the server, or on this phone in the Patient Demo build.
+    init(patientId: String, onDevice: Bool, score: @escaping @Sendable (MotionWindow) async throws -> ScoreResult) {
         self.patientId = patientId
+        self.onDevice = onDevice
         simulated = !PhoneMotionSource.isAvailable
         let source: any MotionSource = simulated ? SyntheticMotionSource() : PhoneMotionSource()
-        _test = State(initialValue: PhoneTest(source: source, score: { w in
-            let r = try await api.postPhoneTest(w)
-            await onResult(r, w.startedAt)
-            return r
-        }))
+        _test = State(initialValue: PhoneTest(source: source, score: score))
     }
 
     var body: some View {
@@ -25,8 +24,9 @@ struct PhoneTestView: View {
             Spacer()
             content.frame(maxWidth: .infinity)
             Spacer()
-            if simulated {
-                Label("Simulated signal", systemImage: "waveform.badge.exclamationmark")
+            if simulated || onDevice {
+                Label(simulated ? "Simulated signal" : "On-device rules · Demo",
+                      systemImage: simulated ? "waveform.badge.exclamationmark" : "iphone.gen3")
                     .font(.footnote.weight(.semibold)).foregroundStyle(.orange)
                     .padding(.bottom, 12)
             }
@@ -85,7 +85,7 @@ struct PhoneTestView: View {
         case .scoring:
             VStack(spacing: 14) {
                 ProgressView().controlSize(.large)
-                Text("Scoring").font(.headline).foregroundStyle(.secondary)
+                Text(onDevice ? "Scoring on this phone" : "Scoring").font(.headline).foregroundStyle(.secondary)
             }
         case let .finished(display):
             VStack(spacing: 20) {
@@ -128,6 +128,6 @@ struct PhoneTestView: View {
 
 #Preview {
     NavigationStack {
-        PhoneTestView(api: APIClient(baseURL: URL(filePath: "/")), patientId: "preview")
+        PhoneTestView(patientId: "preview", onDevice: false) { _ in ScoreResult(status: .ok, tremorScore: 20) }
     }
 }

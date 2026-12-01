@@ -47,7 +47,12 @@ final class AppModel {
     var server: URL? { SetupInput.serverURL(serverText) }
     var patientProblem: String? { SetupInput.patientIdProblem(patientIdText) }
     var patientId: String? { patientProblem == nil ? SetupInput.patientId(patientIdText) : nil }
-    var api: APIClient? { server.map { APIClient(baseURL: $0, patientDeviceKey: patientDeviceKey) } }
+    /// The Patient Demo build (TremorTrackPatientDemo): readings are scored on this phone by the Rust NeuroSense rules
+    /// and saved here; nothing is uploaded. Twin of Android's ON_DEVICE_DEMO build.
+    var onDeviceDemo: Bool { NeuroSense.isAvailable }
+    var api: APIClient? {
+        onDeviceDemo ? nil : server.map { APIClient(baseURL: $0, patientDeviceKey: patientDeviceKey) }
+    }
 
     /// Sign-in to the Kineon server for guardian invites and tremor alerts (ServerSession.swift).
     let serverSession = ServerSession()
@@ -460,6 +465,10 @@ final class AppModel {
     func ingestLive(_ w: MotionWindow) async -> (ScoreResult?, Bool) {
         var w = w
         if let patientId { w.patientId = patientId }
+        if onDeviceDemo {
+            let r = (try? await scoreLocally(w)) ?? ScoreResult(status: .insufficientData, reason: "scorer_unavailable")
+            return (r, false)
+        }
         do {
             let r = try await post(.window(w))
             show(r, at: w.startedAt, source: .phone)
@@ -471,16 +480,47 @@ final class AppModel {
         }
     }
 
-    /// A phone test result, so it shows on the home screen too.
-    func notePhoneTest(_ r: ScoreResult, at: Date) {
-        show(r, at: at, source: .phone)
+    /// Scores a 30-second phone test: on this phone in the Patient Demo build, otherwise on the server.
+    func scorePhoneTest(_ w: MotionWindow) async throws -> ScoreResult {
+        if onDeviceDemo { return try await scoreLocally(w) }
+        guard let api else { throw URLError(.badURL) }
+        let r = try await api.postPhoneTest(w)
+        show(r, at: w.startedAt, source: .phone)
         Task { await refresh() }
+        return r
+    }
+
+    /// Patient Demo: score with NeuroSense and add the reading to this phone's history.
+    private func scoreLocally(_ w: MotionWindow) async throws -> ScoreResult {
+        let scope = readingScope
+        let r = try await NeuroSense.score(w)
+        guard let scope, scope == readingScope, scope.patientId == w.patientId, account != nil else { return r }
+        var history = timeline ?? Timeline(patientId: scope.patientId)
+        history.points.removeAll { $0.at == w.startedAt }
+        history.points.append(TimelinePoint(at: w.startedAt, result: r))
+        history.points.sort { $0.at < $1.at }
+        saveLocalHistory(history, scope)
+        show(r, at: w.startedAt, source: .phone)
+        return r
+    }
+
+    private func saveLocalHistory(_ history: Timeline, _ scope: ReadingScope) {
+        timeline = history
+        do { try scope.saveHistory(history); watchStorageFailed = false } catch { watchStorageFailed = true }
     }
 
     /// Posts a dose, or queues it. Returns true if it reached the server now.
     @discardableResult
     func logDose(_ d: DoseEvent) async -> Bool {
         guard let patientId else { return false }
+        if onDeviceDemo {
+            guard let scope = readingScope else { return false }
+            var history = timeline ?? Timeline(patientId: patientId)
+            history.doses.append(d)
+            history.doses.sort { $0.takenAt < $1.takenAt }
+            saveLocalHistory(history, scope)
+            return !watchStorageFailed
+        }
         do {
             _ = try await post(.dose(patientId: patientId, d))
             await refreshTimeline()
@@ -492,6 +532,7 @@ final class AppModel {
     }
 
     func refresh() async {
+        if onDeviceDemo { await drainWatch(); return }
         await sendPending()
         await refreshTimeline()
     }
@@ -518,7 +559,11 @@ final class AppModel {
                     let window = try JSONDecoder.tremor.decode(MotionWindow.self, from: Data(contentsOf: file))
                     let result: ScoreResult
                     do {
-                        result = try await client.postWindow(window, uploadId: file.deletingPathExtension().lastPathComponent)
+                        if onDeviceDemo {
+                            result = try await NeuroSense.score(window)
+                        } else {
+                            result = try await client.postWindow(window, uploadId: file.deletingPathExtension().lastPathComponent)
+                        }
                         if readingScope == scope { serverReachable = true }
                     } catch {
                         if readingScope == scope { serverReachable = error is APIError }
@@ -590,7 +635,9 @@ final class AppModel {
     }
 
     private var readingScope: ReadingScope? {
-        guard let server, let patientId else { return nil }
+        guard let patientId else { return nil }
+        if onDeviceDemo { return ReadingScope(server: URL(string: "neurosense-local://this-phone")!, patientId: patientId) }
+        guard let server else { return nil }
         return ReadingScope(server: server, patientId: patientId)
     }
 
