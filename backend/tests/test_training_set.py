@@ -84,3 +84,21 @@ def test_windows_are_labelled_by_when_they_were_recorded(tmp_path):
     assert [r["label"] for r in rows] == ["brushing", "tremor_mimic"]
     assert m["relabelled_by_record_time"] == 1
     assert m["dropped"]["label_unknown_or_changed_during_window"] == 2
+
+
+def test_look_alikes_are_never_tremor(tmp_path):
+    cap = tmp_path / "capture"
+    cap.mkdir()
+    lines = [_line("other", brushing(seed=5), upload_id="a"), _line("tremor_mimic", window(tremor_hz=5, tremor_amp=0.1),
+                                                                    upload_id="b")]
+    rows = [json.loads(x) for x in lines]
+    rows[0]["detail"] = "auto_rickshaw"
+    rows[1]["detail"] = "auto_rickshaw"  # a hand-edited file: tremor with a look-alike tag must not be trained on
+    (cap / "2026-12-01.ndjson").write_text("\n".join(json.dumps(r) for r in rows) + "\n")
+    m = bts.build(cap, tmp_path / "out")
+    import csv
+    (row,) = list(csv.DictReader((tmp_path / "out" / "windows.csv").open()))
+    assert row["detail"] == "auto_rickshaw" and row["y"] == "0"
+    assert m["look_alikes"] == {"other:auto_rickshaw": 1}
+    assert m["dropped"]["look_alike_detail_on_tremor_label"] == 1
+    assert m["sample_rate_hz"]["median"] == 50.0

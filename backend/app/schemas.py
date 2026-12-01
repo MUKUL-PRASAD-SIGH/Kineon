@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Lang = Literal["en", "hi", "kn"]
 Activity = Literal["resting", "walking", "eating", "writing", "brushing", "unknown"]
@@ -213,6 +213,15 @@ class CaptureLabel(BaseModel):
     participant: str = Field(pattern=CODE_PATTERN)
     session: str = Field(pattern=CODE_PATTERN)
     label: CaptureLabelName
+    # Optional look-alike tag for a not-tremor activity, such as "auto_rickshaw" or "electric_toothbrush"
+    # (docs/false-positives.md). Not a label: it never changes the class, and it is refused on tremor labels.
+    detail: str | None = Field(default=None, pattern=CODE_PATTERN)
+
+    @model_validator(mode="after")
+    def _detail_only_on_not_tremor(self):
+        if self.detail is not None and self.label in ("tremor_mimic", "postural_bottle", "none", "unsure"):
+            raise ValueError("a look-alike detail can only tag a not-tremor activity label")
+        return self
 
 
 class CaptureState(CaptureLabel):

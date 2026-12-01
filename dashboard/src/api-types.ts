@@ -591,6 +591,8 @@ export interface components {
              * @enum {string}
              */
             label: "rest" | "tremor_mimic" | "postural_bottle" | "brushing" | "writing" | "stirring" | "walking" | "waving" | "typing" | "other" | "unsure" | "none";
+            /** Detail */
+            detail?: string | null;
         };
         /** CaptureState */
         CaptureState: {
@@ -605,6 +607,8 @@ export interface components {
              * @enum {string}
              */
             label: "rest" | "tremor_mimic" | "postural_bottle" | "brushing" | "writing" | "stirring" | "walking" | "waving" | "typing" | "other" | "unsure" | "none";
+            /** Detail */
+            detail?: string | null;
             /**
              * Set At
              * Format: date-time

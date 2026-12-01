@@ -46,7 +46,8 @@ class Capture:
         with self._lock:
             self._labels[c.patient_id] = state
             self._append(LABELS_FILE, {"set_at": state.set_at.isoformat(), "stream": stream_id(c.patient_id),
-                                       "participant": c.participant, "session": c.session, "label": c.label})
+                                       "participant": c.participant, "session": c.session, "label": c.label,
+                                       "detail": c.detail})
         return state
 
     def state(self, patient_id: str) -> CaptureState | None:
@@ -65,6 +66,7 @@ class Capture:
                 "participant": state.participant if state else UNASSIGNED,
                 "session": state.session if state else UNASSIGNED,
                 "label": state.label if state else "none",
+                "detail": state.detail if state else None,
                 "route": route,
                 "source": w.source,
                 "upload_id": upload_id,
