@@ -115,6 +115,7 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 ## Conventions
 
 - Tuning knobs are module-level constants at the top of each file (e.g. thresholds in `sense/score.py`, `calm.py`). Untuned/provisional choices are marked with `shortcut:` comments explaining what needs real data — preserve and update these when changing thresholds.
+- **Public data must look like the watch:** the watch sends gravity included at 50 Hz. PADS is gravity-free user acceleration at 100 Hz, so `import_pads.py` trims the 0.5 s start vibration, rebuilds gravity from the gyroscope (`app/sense/gravity.py`) and decimates to 50 Hz. Don't feed gravity-free data to the features or to ssl-wearables (it expects ~1 g).
 - Tests use synthetic, seeded accelerometer windows from `backend/tests/synth.py` (50 Hz, in g, gravity on z). `tests/conftest.py` forces an in-memory DB, temp signing key and voice cache, and strips `ELEVENLABS_*` env vars — tests must never hit the real API or files.
 - The demo patient is invented and flagged `illustrative` everywhere; keep that flag surfaced in any new view or export.
 - Hindi/Kannada strings are machine-written and unreviewed; the PDF is English-only (fonts can't render Indic scripts).

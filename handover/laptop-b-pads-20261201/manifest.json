@@ -1,5 +1,5 @@
 {
- "built_at": "2026-12-01T12:50:34.574541+00:00",
+ "built_at": "2026-12-01T13:55:38.913898+00:00",
  "feature_version": 2,
  "feature_names": [
   "low_rms_g",
@@ -23,24 +23,24 @@
   "seconds": 10,
   "units": "g, gravity included"
  },
- "lines_read": 2639,
- "windows_kept": 2426,
- "ssl_windows": 2426,
+ "lines_read": 2658,
+ "windows_kept": 2445,
+ "ssl_windows": 2445,
  "relabelled_by_record_time": 5,
  "dropped": {
-  "duplicate_upload": 19,
-  "label_none": 31,
+  "duplicate_upload": 20,
+  "label_none": 32,
   "label_unknown_or_changed_during_window": 43,
   "quality_motion_artefact_or_noise": 7,
-  "quality_no_motion_signal": 5
+  "quality_no_motion_signal": 3
  },
  "labels": {
   "other": 1574,
-  "rest": 627,
-  "tremor_pads_weak": 225
+  "rest": 629,
+  "tremor_pads_weak": 242
  },
- "tremor_windows": 225,
- "participants": 139,
+ "tremor_windows": 242,
+ "participants": 143,
  "synthetic_windows": 0,
  "look_alikes": {
   "other:pads_cross_arms": 157,
@@ -52,11 +52,11 @@
   "other:pads_stretch_hold": 158,
   "other:pads_touch_index": 157,
   "other:pads_touch_nose": 156,
-  "rest:pads_relaxed": 311,
+  "rest:pads_relaxed": 313,
   "rest:pads_relaxed_task": 316
  },
  "datasets": {
-  "pads": 2426
+  "pads": 2445
  },
  "sample_rate_hz": {
   "min": 49.95,
@@ -64,5 +64,6 @@
   "max": 50.0,
   "under_45hz": 0
  },
- "handover_note": "PADS rows only (public, CC BY-NC-SA 4.0). The team's own recordings are sent separately and privately. Tremor windows are PADS Parkinson's/essential-tremor rest and arms-out windows with rules score >= 33 (weak labels). Set DECIDE_ON = 'all' in the notebook."
+ "conversion_note": "PADS: first 0.5 s (start vibration) dropped; gravity rebuilt from the gyroscope (app/sense/gravity.py) so it turns with the wrist as on Kineon's watch (|mean| 0.985 g, same as the watch); decimated to 50 Hz. Weak tremor = PADS Parkinson's/essential-tremor rest and arms-out windows with rules score >= 34. See docs/pads-evaluation.md.",
+ "handover_note": "PADS rows only (public). The team's recordings are sent privately."
 }

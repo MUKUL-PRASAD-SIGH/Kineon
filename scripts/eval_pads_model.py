@@ -11,9 +11,9 @@ accuracy test. It measures two things that are valid without them:
      clearly higher than healthy people. Not every patient trembles in every task, so this is a direction check.
 Each recording is low-pass filtered and decimated to 50 Hz (the watch rate) and cut into 10 s windows (a final
 part of at least 5 s is kept), then scored with app.sense.score and the model gate exactly as /v1/windows does.
-PADS acceleration has gravity removed (Apple's user acceleration, |a| ~ 0.006 g) while Kineon's watch sends gravity
-included, so a constant 1 g is added on z. The rules detrend it away; for the model's gravity-angle feature it stands
-for an arm held still, which suits these seated tasks but is an approximation.
+PADS acceleration has gravity removed (Apple's user acceleration, |mean| ~0.01 g) while Kineon's watch sends gravity
+included. As in import_pads.py, the first 0.5 s (start vibration) is dropped and gravity is rebuilt from the gyroscope
+at 100 Hz (app.sense.gravity), so it turns with the wrist as a raw accelerometer would see it; then decimated.
 Writes a per-window CSV to --out (outside Git: patient data under a licence). Cite: Varghese et al., npj Parkinson's
 Disease 2024; PADS v1.0.0, doi:10.13026/m0w9-zx22.
 """
@@ -28,6 +28,7 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import decimate
 
+from app.sense.gravity import with_gravity
 from app.sense.model_gate import load_gate
 from app.sense.score import QUALITY_REASONS, score_window
 
@@ -47,14 +48,14 @@ def group(condition: str) -> str:
 
 
 def windows(x: np.ndarray):
-    """(accel, gyro) at 50 Hz, 10 s each; a last part of at least 5 s is kept."""
-    acc = decimate(x[:, 1:4], 2, axis=0, zero_phase=True) + np.array([0.0, 0.0, 1.0])
-    gyr = decimate(x[:, 4:7], 2, axis=0, zero_phase=True) if x.shape[1] >= 7 else None
-    n, step = len(acc), int(WINDOW_S * WATCH_HZ)
-    for s in range(0, n, step):
-        e = min(n, s + step)
-        if e - s >= MIN_S * WATCH_HZ:
-            yield acc[s:e], (gyr[s:e] if gyr is not None else None)
+    """(accel, gyro) at 50 Hz, ~10 s each, after the 0.5 s start trim, with gravity rebuilt from the gyroscope."""
+    parts = max(1, len(x) // 1024)
+    for seg in np.array_split(x[50:], parts):
+        if len(seg) < MIN_S * PADS_HZ:
+            continue
+        acc = decimate(with_gravity(seg[:, 1:4], seg[:, 4:7], PADS_HZ), 2, axis=0, zero_phase=True)
+        gyr = decimate(seg[:, 4:7], 2, axis=0, zero_phase=True)
+        yield acc, gyr
 
 
 def main() -> None:

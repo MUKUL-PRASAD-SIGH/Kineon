@@ -37,7 +37,7 @@ Checked 1 Dec 2026 against the repository and the files on the laptop where the 
 | B11b Newest notebook | ✅ Checked | The notebook on `main` has the look-alike report, results by condition and results by dataset |
 | B12 Feature freeze | ⬜ Ongoing | `FEATURE_VERSION = 2`; `features.py` unchanged since the training set format was fixed |
 | B13 Preparation | ✅ Done | Notebook settings and Colab GPU time checked |
-| B13b Public data (PADS) | ⏸ Waiting | PADS downloaded to `backend/data/pads/`. **Do not import yet:** PADS is 100 Hz with gravity removed, while the watch sends 50 Hz with gravity. A teammate is fixing `import_pads.py`; run it after that fix is merged |
+| B13b Public data (PADS) | ✅ Done by Laptop A | `import_pads.py` is fixed (all 11 tasks, 0.5 s start trim, gravity rebuilt from the gyroscope, 50 Hz) and the PADS windows are already inside Laptop A's training set, so Laptop B doesn't need to import anything. The PADS part is in `handover/laptop-b-pads-20261201/`; the full set (with the team's recordings) comes privately |
 | B14–B21 Real training | ⬜ Waiting | Needs Laptop A's 3 files (Checkpoint 2). No real recordings exist yet: `backend/data/capture/` is empty on Laptop A |
 | B22 Pitch numbers | ⬜ Waiting | After B21 |
 
@@ -219,7 +219,8 @@ Public datasets add people and real Apple Watch negatives; they do not replace P
    cd "<your Kineon folder>/backend"
    PYTHONPATH=. uv run python ../scripts/import_pads.py data/pads/<extracted folder> --out data/capture_public
    ```
-3. When Person A's files arrive (B14), you get a **built** training set, not raw recordings. So ask Person A to copy `data/capture_public/pads_healthy.ndjson` into their `backend/data/capture/` before they build (A21), or send them the file. The training set then has a `dataset` column, and the notebook reports results per dataset and still decides on `team`.
+3. When Person A's files arrive (B14), you get a **built** training set, not raw recordings. Person A already adds PADS before building (A21), so skip steps 1–2 if their set has a `dataset` column with `pads` rows. The notebook reports results per dataset; it decides on `team` when the team has tremor windows, otherwise on all held-out people.
+5. Don't import PADS with an older `import_pads.py`: it kept 100 Hz, gravity-free data and skipped the rest tasks, and ssl-wearables then stops at "input does not look like g with gravity included" (median 0.03 g). The fixed importer rebuilds gravity from the gyroscope (median 0.99 g).
 4. A model trained with PADS is non-commercial (CC BY-NC-SA). Fine for the demo; say so on the slide.
 
 ⏸ **WAIT** for Person A's three files (Checkpoint 2).

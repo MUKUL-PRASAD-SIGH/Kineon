@@ -27,6 +27,12 @@ import numpy as np
 from app.sense.features import FEATURE_NAMES, FEATURE_VERSION, SSL_HZ, SSL_SECONDS, extract, ssl_input
 from app.sense.score import QUALITY_REASONS, score_window
 
+# ssl-wearables was pre-trained on raw wrist acceleration with gravity included (~1 g). PADS lines from
+# import_pads.py already carry gravity rebuilt from the gyroscope. Lines still marked "gravity_removed" (another
+# gravity-free source without a gyroscope) get a constant 1 g for the ssl input, in the direction Kineon's watch
+# measures at rest, and their gravity-angle feature is left missing.
+from app.sense.gravity import RESTING_GRAVITY  # noqa: E402
+
 TREMOR_LABELS = {"tremor_mimic", "postural_bottle", "tremor_observed", "tremor_pads_weak"}  # observed: real tremor from answered alerts; pads_weak: import_pads.py --weak-tremor
 DROPPED_LABELS = {"none", "unsure"}
 LABELS_FILE = "labels.ndjson"  # label changes with their times, written by app/capture.py
@@ -134,7 +140,8 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                 "rules_score": rules.tremor_score if rules.tremor_score is not None else "",
                 **feats,
             })
-            x = ssl_input(accel, fs)
+            x = ssl_input(accel + RESTING_GRAVITY / np.linalg.norm(RESTING_GRAVITY) if w.get("gravity_removed")
+                          else accel, fs)
             if x is None:
                 dropped["ssl_only_too_short"] += 1  # still in windows.csv
             else:

@@ -29,7 +29,9 @@ No public dataset has all four. The closest, PADS, has 1, 4 (Apple Watch) and pa
 
 ## Plan
 
-1. **Now (built):** import PADS healthy controls with `import_pads.py`, build them with the team recordings, train in Colab. The notebook prints results by dataset and decides on `team`.
+1. **Now (built):** import PADS with `import_pads.py` (healthy controls as not tremor; with `--weak-tremor`, clear Parkinson's and essential-tremor windows at rest or arms out as weak tremor), build them with the team recordings, train in Colab. The notebook prints results by dataset and decides on `team` when the team has tremor windows, otherwise on all held-out people.
+
+   **How PADS is converted to look like the watch** (details and evidence: `docs/pads-evaluation.md`): PADS stores Apple's *user acceleration* (gravity removed, |mean| ~0.01 g) at 100 Hz; the watch sends gravity included (~0.985 g) at 50 Hz. The importer drops the first 0.5 s of each recording (start vibration), rebuilds gravity from the gyroscope so it turns with the wrist (`app/sense/gravity.py`), and decimates to 50 Hz. A constant 1 g is not enough: rotating tremor and arm movement change gravity's share on each axis, and that is part of what the watch measures.
 2. **Next:** add importers for PD-BioStampRC21 (rest tremor) and the essential-tremor set (postural and kinetic tremor). Without public tremor positives, all tremor examples come from team recordings, which are mostly imitated tremor. Real patient tremor matters more than more negatives.
 3. **Ongoing:** answered alerts flow in through `export_alert_windows.py`, so the model learns the look-alikes that really fooled it.
 
@@ -44,7 +46,7 @@ No public dataset has all four. The closest, PADS, has 1, 4 (Apple Watch) and pa
 
 ```
 cd backend
-PYTHONPATH=. uv run python ../scripts/import_pads.py data/pads/<extracted folder> --out data/capture_public
+PYTHONPATH=. uv run python ../scripts/import_pads.py data/pads/<extracted folder> --out data/capture_public --weak-tremor
 cp data/capture_public/*.ndjson data/capture/        # next to the team's recordings, not labels.ndjson
 PYTHONPATH=. uv run python ../scripts/build_training_set.py data/capture
 KINEON_DB=kineon.sqlite3 PYTHONPATH=. uv run python ../scripts/export_alert_windows.py --out data/capture_alerts

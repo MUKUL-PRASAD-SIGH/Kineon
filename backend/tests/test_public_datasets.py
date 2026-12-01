@@ -33,7 +33,7 @@ def _fake_pads(root: Path):
             for wrist in ("LeftWrist", "RightWrist"):
                 n = int(seconds * 100)  # PADS is 100 Hz; synth.window is 50 Hz, so stretch it to n samples
                 acc = np.resize(window(seconds=seconds, tremor_hz=5 if condition != "Healthy" else None,
-                                       tremor_amp=0.1), (n, 3))
+                                       tremor_amp=0.1), (n, 3)) - [0.0, 0.0, 1.0]  # gravity-free, like PADS
                 t = np.arange(n) / 100.0
                 rows = np.column_stack([t, acc, np.zeros((n, 3))])
                 np.savetxt(root / "movement" / "timeseries" / f"{pid}_{task}_{wrist}.txt", rows, delimiter=",")
@@ -51,15 +51,16 @@ def test_pads_healthy_controls_become_not_tremor_and_patients_are_skipped(tmp_pa
     assert {x["detail"] for x in lines} == {"pads_relaxed", "pads_drink_glass"}
     right_handed = [x for x in lines if x["participant"] == "pads001"]
     assert {(x["wrist"], x["dominant_hand"]) for x in right_handed} == {("left", False), ("right", True)}
-    # Decimated to the watch's 50 Hz and marked gravity-free (PADS is Apple's user acceleration).
-    assert len(lines[0]["accel"]) == 512 and len(lines[0]["gyro"][0]) == 3
-    assert all(x["sample_rate_hz"] == 50.0 and x["gravity_removed"] for x in lines)
+    # Start vibration trimmed (0.5 s), gravity rebuilt from the gyroscope, decimated to the watch's 50 Hz.
+    assert {len(x["accel"]) for x in lines} == {487, 500} and len(lines[0]["gyro"][0]) == 3  # 9.74 s and ~9.99 s
+    assert all(x["sample_rate_hz"] == 50.0 and x["gravity_reconstructed"] for x in lines)
+    assert all(0.9 < np.linalg.norm(np.mean(x["accel"], axis=0)) < 1.1 for x in lines)  # ~1 g, like the watch
 
     m = bts.build(out, tmp_path / "training")
     rows = list(csv.DictReader((tmp_path / "training" / "windows.csv").open()))
     assert m["datasets"] == {"pads": len(rows)} and all(r["y"] == "0" for r in rows)
     assert m["sample_rate_hz"]["median"] == 50.0
-    assert all(r["gravity_angle_drift_deg"] == "nan" for r in rows)
+    assert all(np.isfinite(float(r["gravity_angle_drift_deg"])) for r in rows)  # usable now that gravity is back
 
 
 def test_answered_alerts_become_training_windows(tmp_path):
@@ -121,3 +122,13 @@ def test_weak_tremor_keeps_only_clear_patient_tremor_from_rest_and_arms_out(tmp_
     rows = list(csv.DictReader((tmp_path / "training" / "windows.csv").open()))
     assert {r["y"] for r in rows if r["participant"] == "pads002"} == {"1"}
     assert {r["y"] for r in rows if r["participant"] != "pads002"} == {"0"}
+
+
+def test_ssl_input_has_gravity_for_pads_windows(tmp_path):
+    # ssl-wearables expects ~1 g; PADS (Apple user acceleration) has none until import_pads.py rebuilds it.
+    root, out = tmp_path / "pads", tmp_path / "capture"
+    _fake_pads(root)
+    pads.convert(root, out)
+    bts.build(out, tmp_path / "training")
+    x = np.load(tmp_path / "training" / "windows_ssl.npz")["X"]
+    assert 0.9 < np.median(np.linalg.norm(x, axis=1)) < 1.1
