@@ -36,6 +36,39 @@ class Capture:
         self.root = Path(root) if root else None
         self._labels: dict[str, CaptureState] = {}
         self._lock = threading.Lock()
+        # The last label per stream from labels.ndjson, so a backend restart keeps labelling where it left off
+        # (build_training_set.py treats the last change as still in force too). The log has no patient id, so a
+        # restored label is matched to a patient id by its stream id on first use.
+        self._restored: dict[str, dict] = self._load_last_labels()
+
+    def _load_last_labels(self) -> dict[str, dict]:
+        if self.root is None or not (self.root / LABELS_FILE).exists():
+            return {}
+        last: dict[str, dict] = {}
+        try:
+            for line in (self.root / LABELS_FILE).read_text(encoding="utf-8").splitlines():
+                try:
+                    d = json.loads(line)
+                    last[d["stream"]] = d
+                except (ValueError, KeyError, TypeError):
+                    continue
+        except OSError:
+            log.exception("could not read %s; labels start empty", LABELS_FILE)
+        return last
+
+    def _current(self, patient_id: str) -> CaptureState | None:
+        """Caller holds the lock."""
+        state = self._labels.get(patient_id)
+        if state is None and (d := self._restored.pop(stream_id(patient_id), None)) is not None:
+            try:
+                state = CaptureState(patient_id=patient_id, participant=d["participant"], session=d["session"],
+                                     label=d["label"], detail=d.get("detail"), variant=d.get("variant"),
+                                     wrist=d.get("wrist"), dominant_hand=d.get("dominant_hand"), strap=d.get("strap"),
+                                     set_at=datetime.fromisoformat(d["set_at"]), windows_recorded=0)
+                self._labels[patient_id] = state
+            except (ValueError, KeyError, TypeError):
+                state = None
+        return state
 
     @property
     def enabled(self) -> bool:
@@ -53,13 +86,13 @@ class Capture:
 
     def state(self, patient_id: str) -> CaptureState | None:
         with self._lock:
-            return self._labels.get(patient_id)
+            return self._current(patient_id)
 
     def record(self, w: MotionWindow, *, route: str, upload_id: str | None = None) -> None:
         if not self.enabled:
             return
         with self._lock:
-            state = self._labels.get(w.patient_id)
+            state = self._current(w.patient_id)
             line = {
                 "capture_version": CAPTURE_VERSION,
                 "received_at": datetime.now(UTC).isoformat(),

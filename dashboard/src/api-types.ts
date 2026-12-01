@@ -349,6 +349,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/model/recent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Recent Model Decisions
+         * @description The latest windows' decisions for one patient id, newest first: model answer, probability, rules, label.
+         *     In memory only (cleared on restart), for checking a model live; the patient's history is the timeline.
+         */
+        get: operations["recent_model_decisions_v2_model_recent_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/model": {
         parameters: {
             query?: never;
@@ -1462,6 +1483,54 @@ export interface components {
             notes: string;
         };
         /**
+         * ModelDecision
+         * @description What decided one window: the model's answer and probability next to the rules, for checking a model live.
+         *     Kept in memory for the latest windows of each patient id; not stored, not part of the patient's history.
+         */
+        ModelDecision: {
+            /** Patient Id */
+            patient_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "watch" | "phone";
+            /**
+             * Decision
+             * @enum {string}
+             */
+            decision: "tremor" | "not_tremor" | "not_sure" | "quality" | "rules_only";
+            /** Probability */
+            probability?: number | null;
+            /** Model Version */
+            model_version?: string | null;
+            /**
+             * Rules Status
+             * @enum {string}
+             */
+            rules_status: "ok" | "insufficient_data";
+            /** Rules Reason */
+            rules_reason?: string | null;
+            /** Rules Score */
+            rules_score?: number | null;
+            /**
+             * Final Status
+             * @enum {string}
+             */
+            final_status: "ok" | "insufficient_data";
+            /** Final Reason */
+            final_reason?: string | null;
+            /** Final Score */
+            final_score?: number | null;
+            /** Label */
+            label?: string | null;
+        };
+        /**
          * ModelInfo
          * @description Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide.
          */
@@ -2358,6 +2427,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExamProfile"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    recent_model_decisions_v2_model_recent_get: {
+        parameters: {
+            query: {
+                patient_id: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelDecision"][];
                 };
             };
             /** @description Validation Error */

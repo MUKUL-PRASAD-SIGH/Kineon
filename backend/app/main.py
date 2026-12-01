@@ -1,3 +1,4 @@
+import collections
 import hashlib
 import hmac
 import os
@@ -30,7 +31,7 @@ from app.schemas import (
     CalmOutcome, CaptureLabel, CaptureState, DoseEvent, ExamProfile, ExamRequest, MonitorStatus,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
     LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, LivePhoneDay, LivePhoneReading,
-    MedicalRecord, ModelInfo,
+    MedicalRecord, ModelDecision, ModelInfo,
     ScoreResult, Timeline, TimelinePoint, VerifyResult,
 )
 
@@ -39,6 +40,10 @@ store = Store(os.environ.get("KINEON_DB", "kineon.sqlite3"))
 signer = Signer(os.environ.get("KINEON_SIGNING_KEY", "data/signing_key.pem"))
 capture = Capture(os.environ.get("KINEON_CAPTURE_DIR"))  # off unless set: raw labelled windows for training
 gate, gate_error = load_gate(os.environ.get("KINEON_MODEL"))  # off unless set: trained tremor model
+# Latest model decisions per patient id, for checking a model live (labeller page, the app's Model check card).
+RECENT_DECISIONS = 50
+_recent: dict[str, collections.deque] = collections.defaultdict(lambda: collections.deque(maxlen=RECENT_DECISIONS))
+_recent_lock = threading.Lock()
 notifier = Notifier()  # pushes to guardians when APNs / FCM keys are set; otherwise logs
 
 
@@ -195,12 +200,41 @@ def link_patient(r: GuardianLinkRequest, account: dict = Depends(signed_in)):
 
 def _score(w: MotionWindow):
     # The model was trained on watch windows only, so phone readings stay with the rules.
-    r = score_window(w.accel, w.sample_rate_hz)
+    rules = r = score_window(w.accel, w.sample_rate_hz)
+    p = None
     if gate is not None and w.source == "watch":
+        if not (rules.status == "insufficient_data" and rules.reason in QUALITY_REASONS):
+            try:
+                p = gate.probability(w.accel, w.sample_rate_hz, w.gyro)
+            except Exception:  # apply() below falls back to the rules and logs it
+                p = None
         r = gate.apply(w.accel, w.sample_rate_hz, r, gyro=w.gyro)
     if r.status == "ok" and w.source == "watch":
         r = _personal(w, r)
+    _note_decision(w, rules, r, p)
     return r
+
+
+def _note_decision(w: MotionWindow, rules: ScoreResult, final: ScoreResult, p: float | None) -> None:
+    if rules.status == "insufficient_data" and rules.reason in QUALITY_REASONS:
+        decision = "quality"
+    elif p is None:
+        decision = "rules_only"
+    elif p >= gate.tremor_at_or_above:
+        decision = "tremor"
+    elif p <= gate.not_tremor_at_or_below:
+        decision = "not_tremor"
+    else:
+        decision = "not_sure"
+    state = capture.state(w.patient_id) if capture.enabled else None
+    d = ModelDecision(patient_id=w.patient_id, started_at=w.started_at, source=w.source, decision=decision,
+                      probability=None if p is None else round(float(p), 4),
+                      model_version=gate.version if gate is not None and w.source == "watch" else None,
+                      rules_status=rules.status, rules_reason=rules.reason, rules_score=rules.tremor_score,
+                      final_status=final.status, final_reason=final.reason, final_score=final.tremor_score,
+                      label=state.label if state else None)
+    with _recent_lock:
+        _recent[w.patient_id].append(d)
 
 
 def _personal(w: MotionWindow, r):
@@ -342,6 +376,15 @@ def tremor_exam(pid: str, req: ExamRequest, _: dict = Depends(patient_or_guardia
     if not any(req.windows.values()):
         raise HTTPException(status_code=422, detail="send windows for at least one exam task")
     return exam.profile(pid, req.windows, req.tapping_hz)
+
+
+@app.get("/v2/model/recent", response_model=list[ModelDecision])
+def recent_model_decisions(patient_id: str = Query(min_length=1, max_length=80), limit: int = Query(20, ge=1, le=RECENT_DECISIONS)):
+    """The latest windows' decisions for one patient id, newest first: model answer, probability, rules, label.
+    In memory only (cleared on restart), for checking a model live; the patient's history is the timeline."""
+    with _recent_lock:
+        items = list(_recent.get(patient_id, ()))
+    return sorted(items, key=lambda d: d.started_at, reverse=True)[:limit]
 
 
 @app.get("/v2/model", response_model=ModelInfo)

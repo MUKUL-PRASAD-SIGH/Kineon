@@ -257,11 +257,41 @@ public struct Report: ContractModel, Sendable {
     public static var wireKeys: [String] { keys(CodingKeys.self) }
 }
 
+/// What decided one window: the backend model's answer and probability next to the rules (GET /v2/model/recent).
+/// For checking a model live; the patient's history is the timeline.
+public struct ModelDecision: ContractModel, Equatable, Sendable, Identifiable {
+    public var patientId: String
+    public var startedAt: Date
+    public var source: String
+    /// "tremor", "not_tremor", "not_sure", "quality" (refused by the signal check) or "rules_only" (no model).
+    public var decision: String
+    public var probability: Double?
+    public var modelVersion: String?
+    public var rulesStatus: ScoreStatus
+    public var rulesReason: String?
+    public var rulesScore: Double?
+    public var finalStatus: ScoreStatus
+    public var finalReason: String?
+    public var finalScore: Double?
+    public var label: String?
+
+    public var id: String { "\(startedAt.timeIntervalSince1970)-\(source)" }
+
+    enum CodingKeys: String, CodingKey, CaseIterable {
+        case patientId = "patient_id", startedAt = "started_at", source, decision, probability,
+             modelVersion = "model_version", rulesStatus = "rules_status", rulesReason = "rules_reason",
+             rulesScore = "rules_score", finalStatus = "final_status", finalReason = "final_reason",
+             finalScore = "final_score", label
+    }
+    public static let schemaName = "ModelDecision"
+    public static var wireKeys: [String] { keys(CodingKeys.self) }
+}
+
 /// Every model the apps send or receive, for the contract test.
 public var contractModels: [any ContractModel.Type] { [
     MotionWindow.self, ScoreResult.self, DoseEvent.self, TimelinePoint.self, Timeline.self, Baseline.self,
     CalmEvaluateRequest.self, CalmDecision.self, CalmOutcome.self, Consent.self, Report.self, APIClient.ApprovedLink.self,
     RegisterRequest.self, LoginRequest.self, ServerAccount.self, AuthSession.self, GuardianInvite.self,
     GuardianLinkRequest.self, PushTokenRequest.self, TremorAlert.self, AlertVerdict.self, Episode.self,
-    MonitorStatus.self,
+    MonitorStatus.self, ModelDecision.self,
 ] }

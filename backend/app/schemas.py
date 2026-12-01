@@ -266,6 +266,24 @@ class ModelInfo(BaseModel):
     error: str | None = None  # why KINEON_MODEL was set but not loaded
 
 
+class ModelDecision(BaseModel):
+    """What decided one window: the model's answer and probability next to the rules, for checking a model live.
+    Kept in memory for the latest windows of each patient id; not stored, not part of the patient's history."""
+    patient_id: str
+    started_at: datetime
+    source: Literal["watch", "phone"]
+    decision: Literal["tremor", "not_tremor", "not_sure", "quality", "rules_only"]
+    probability: float | None = None  # the model's tremor probability; None for quality refusals and rules-only
+    model_version: str | None = None
+    rules_status: Status
+    rules_reason: str | None = None
+    rules_score: float | None = None
+    final_status: Status  # what the app was told
+    final_reason: str | None = None
+    final_score: float | None = None
+    label: str | None = None  # the labeller's label at arrival, in capture mode
+
+
 # History-aware monitoring (v2): episodes, alerts with a guardian's verdict, personal movement baselines.
 CalibrationActivity = Literal["brushing", "writing", "stirring", "walking", "eating", "typing", "waving",
                               "washing", "cooking", "other"]
