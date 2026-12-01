@@ -16,12 +16,18 @@ from app import clinical
 from app.calm import decide
 from app.capture import Capture
 from app.notify import Notifier
+from app.report import visit
 from app.report.render import chart_png, csv_bytes, pdf_bytes
+from app.report.visit_render import daily_csv, visit_html, visit_pdf
 from app.report.summary import DISCLAIMER, compute, summary_text
 from app.trust.signing import Signer
 from app.voice.calm import VoiceFailed, VoiceUnavailable, synthesize
 from app.sense import daily, exam, history, personal
+import numpy as np
+from scipy.signal import detrend
+
 from app.sense.features import FEATURE_NAMES, extract
+from app.sense.features import _spectrum as feature_spectrum
 from app.sense.model_gate import load_gate
 from app.sense.score import QUALITY_REASONS, score_window
 from app.store.db import Store
@@ -29,7 +35,7 @@ from app.twin.baseline import compute_baseline
 from app.schemas import (
     Account, Alert, AlertVerdict, AuthSession, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision,
     CalmEvaluateRequest, DailySummary, DoctorInvite, DoctorInviteRequest, DoctorLinkRequest, DoctorPatient,
-    DoctorShare, Emergency, EmergencyAnswer, FalseAlarm, GuardianInfo, GuardianInvite, GuardianLinkRequest,
+    DoctorReading, DoctorShare, VisitSummary, Emergency, EmergencyAnswer, FalseAlarm, RawWindow, GuardianInfo, GuardianInvite, GuardianLinkRequest,
     GuardianLive, LoginRequest, PatientLocation, PushTokenRequest,
     RegisterRequest,
     CalmOutcome, CaptureLabel, CaptureState, ClinicalCase, ClinicalReplay, ClinicalReplayRequest, DoseEvent,
@@ -801,15 +807,17 @@ def _export(pid: str, format: str, consent_id: str | None, *, archived: bool = F
         "csv": (csv_bytes, "text/csv"),
         "png": (chart_png, "image/png"),
     }[format]
-    body_bytes = data(tl)
-    digest = hashlib.sha256(body_bytes).hexdigest()
-    store.add_export(digest, pid, format, datetime.now(UTC), signer.sign(digest))
-    store.add_audit(pid, "export", consent_id, format, digest)
-    return Response(
-        body_bytes,
-        media_type=media,
-        headers={"X-Report-Digest": digest, "Content-Disposition": f'attachment; filename="tremortrack-report.{format}"'},
-    )
+    return _signed_file(pid, data(tl), media, format, f"tremortrack-report.{format}", consent_id)
+
+
+def _signed_file(pid: str, body: bytes, media: str, fmt: str, filename: str, consent_id: str | None = None,
+                 action: str = "export") -> Response:
+    """Sign a file's SHA-256 (checkable at /v1/verify/{digest}) and send it with the digest in X-Report-Digest."""
+    digest = hashlib.sha256(body).hexdigest()
+    store.add_export(digest, pid, fmt, datetime.now(UTC), signer.sign(digest))
+    store.add_audit(pid, action, consent_id, fmt, digest)
+    return Response(body, media_type=media,
+                    headers={"X-Report-Digest": digest, "Content-Disposition": f'attachment; filename="{filename}"'})
 
 
 @app.get("/v1/verify/{digest}", response_model=VerifyResult)
@@ -1046,6 +1054,80 @@ def doctor_alerts(pid: str, _: dict | None = Depends(doctor_file_access)):
 
 
 # The patient file for a doctor the patient shares with (or the clinic key): v2 twins of the /v1/doctor file routes.
+
+# --- The clinic dashboard (dashboard /clinic): every reading, its raw signal, and emergencies.
+
+@app.get("/v2/doctor/patients/{pid}/readings", response_model=list[DoctorReading])
+def doctor_readings(pid: str, since: datetime | None = None, limit: int = Query(5000, ge=1, le=20000),
+                    _: dict | None = Depends(doctor_file_access)):
+    """Readings after `since` (all if omitted), at most `limit` of the newest, oldest first. Poll with the last `at`."""
+    return store.readings(pid, since, limit)
+
+
+@app.get("/v2/doctor/patients/{pid}/readings/{reading_id}/raw", response_model=RawWindow)
+def doctor_raw_window(pid: str, reading_id: int, _: dict | None = Depends(doctor_file_access)):
+    """One reading's raw signal, its spectrum, and what the deployed model makes of it now."""
+    w = store.raw_window(pid, reading_id)
+    if w is None:
+        raise HTTPException(status_code=404, detail="No raw signal was kept for this reading")
+    a = np.asarray(w["accel"], dtype=float)
+    spectrum: list[tuple[float, float]] = []
+    if len(a) >= 16:
+        f, p = feature_spectrum(detrend(a, axis=0), w["sample_rate_hz"])
+        spectrum = [(round(float(hz), 3), float(pw)) for hz, pw in zip(f, p) if hz <= 25]
+    prob = decision = None
+    if gate is not None and w["source"] == "watch":
+        rules = score_window(w["accel"], w["sample_rate_hz"])
+        if rules.status == "insufficient_data" and rules.reason in QUALITY_REASONS:
+            decision = "quality"
+        else:
+            prob = gate.probability(w["accel"], w["sample_rate_hz"], w["gyro"])
+            if prob is not None:
+                decision = ("tremor" if prob >= gate.tremor_at_or_above else
+                            "not_tremor" if prob <= gate.not_tremor_at_or_below else "not_sure")
+    return RawWindow(**w, spectrum=spectrum, model_version=gate.version if gate is not None and w["source"] == "watch" else None,
+                     model_probability=None if prob is None else round(float(prob), 4), model_decision=decision)
+
+
+def _visit(pid: str, days: int, change: date | None, tz_offset_minutes: int) -> VisitSummary:
+    _known(pid)
+    return visit.build(pid, store.history(pid), store.doses(pid), store.emergencies(pid, 500),
+                       illustrative=store.illustrative(pid), days=days, tz_offset_minutes=tz_offset_minutes,
+                       change_date=change)
+
+
+@app.get("/v2/doctor/patients/{pid}/visit-summary", response_model=VisitSummary)
+def doctor_visit_summary(pid: str, days: int = Query(28, ge=7, le=90), change: date | None = None,
+                         tz_offset_minutes: int = Query(0, ge=-840, le=840), _: dict | None = Depends(doctor_file_access)):
+    """One page for the visit: tremor time and share, by hour and after doses, wear, emergencies, and optionally
+    before vs after a medication change (`change`, a local date). Findings are observations; caveats always come."""
+    return _visit(pid, days, change, tz_offset_minutes)
+
+
+@app.post("/v2/doctor/patients/{pid}/visit-export", response_class=Response)
+def doctor_visit_export(pid: str, format: str = Query(pattern="^(pdf|html|csv)$"), days: int = Query(28, ge=7, le=90),
+                        change: date | None = None, tz_offset_minutes: int = Query(0, ge=-840, le=840),
+                        share: dict | None = Depends(doctor_file_access)):
+    """The visit summary as a signed file: a one-page PDF, the interactive HTML report, or the daily totals as CSV."""
+    s = _visit(pid, days, change, tz_offset_minutes)
+    if format == "pdf":
+        body, media = visit_pdf(s), "application/pdf"
+    elif format == "csv":
+        body, media = daily_csv(s), "text/csv"
+    else:
+        since = datetime.combine(s.period.start, datetime.min.time(), UTC) - timedelta(minutes=tz_offset_minutes)
+        body, media = visit_html(s, store.history(pid, since=since), store.doses(pid)), "text/html"
+    name = f"kineon-{pid}-{'daily' if format == 'csv' else 'visit'}-{s.period.end:%Y%m%d}.{format}"
+    who = f"doctor_visit_export:{share['doctor_id']}" if share else "doctor_visit_export"
+    return _signed_file(pid, body, media, f"visit-{format}", name, action=who)
+
+
+@app.get("/v2/doctor/patients/{pid}/emergencies", response_model=list[Emergency])
+def doctor_emergencies(pid: str, _: dict | None = Depends(doctor_file_access)):
+    """The guardian emergencies, with how each ended (the patient's false alarm, a guardian's answer, or timeout)."""
+    _end_quiet_emergencies(pid)
+    return store.emergencies(pid, 50)
+
 
 @app.get("/v2/doctor/patients/{pid}/timeline", response_model=Timeline)
 def doctor2_timeline(pid: str, _: dict | None = Depends(doctor_file_access)):
