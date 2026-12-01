@@ -50,6 +50,18 @@ public struct APIClient: Sendable {
         try await send("GET", "v1/patients/\(patientId.pathEscaped)/baseline")
     }
 
+    /// The latest windows' model decisions for this patient id, newest first (in memory on the backend).
+    public func recentModelDecisions(patientId: String, limit: Int = 10) async throws -> [ModelDecision] {
+        var c = URLComponents(url: baseURL.appending(path: "v2/model/recent"), resolvingAgainstBaseURL: false)!
+        c.queryItems = [URLQueryItem(name: "patient_id", value: patientId), URLQueryItem(name: "limit", value: String(limit))]
+        var req = URLRequest(url: c.url!)
+        req.httpMethod = "GET"
+        req.timeoutInterval = 15
+        req.setValue(patientDeviceKey, forHTTPHeaderField: "X-Patient-Device-Key")
+        let (data, _) = try await perform(req)
+        return try JSONDecoder.tremor.decode([ModelDecision].self, from: data)
+    }
+
     // MARK: Consent
 
     public func giveConsent(patientId: String) async throws -> Consent {

@@ -63,6 +63,13 @@ export const link = {
 }
 
 /** Capture mode: label the training windows a patient id sends. Works only when the backend has KINEON_CAPTURE_DIR set. */
+/** The latest windows' decisions for one patient id: the model's answer and probability next to the rules. */
+export type ModelDecision = S['ModelDecision']
+export const model = {
+  recent: (patientId: string, limit = 12) =>
+    call('GET', `/v2/model/recent?patient_id=${enc(patientId)}&limit=${limit}`).then(json<ModelDecision[]>),
+}
+
 export const capture = {
   set: (body: CaptureLabel) => call('POST', '/v2/capture/label', { body }).then(json<CaptureState>),
   get: (patientId: string) => call('GET', '/v2/capture/label?patient_id=' + enc(patientId)).then(json<CaptureState>),

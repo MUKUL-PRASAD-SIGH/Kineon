@@ -146,7 +146,7 @@ At the hackathon Kineon has no data moat yet: XGBoost is open source and the UK 
 | No Apple entitlement needed, and an Android app from the same contract | Products built on Apple's API cannot move to Android | Partial |
 | Data engine designed in: raw capture, doctor review queue, dose log, consent records | This is how the future data moat gets built; competitors would start from zero | Built: every scored window's raw signal is stored, capture mode labels training sessions, team consent forms signed. Training consent for patients not yet |
 | Real patient tremor, converted to look like our watch (PADS) | Public data from another device only helps once it is measured and aligned to ours; see the next section | Built: 2,445 PADS windows aligned and tested |
-| Head-to-head model test on our own watch recordings | Shows judges we choose models by evidence, not hype | Partial: local XGBoost vs rules on held-out people done; the three-way Colab run is next |
+| Head-to-head model test on our own watch recordings | Shows judges we choose models by evidence, not hype | Built: three-way Colab run on 2,534 real windows. XGBoost deployed: 0% false tremor on every look-alike and PADS task; ssl-wearables found more tremor but called brushing, stirring and writing tremor |
 
 ### Preprocessing: making public patient data look like our watch
 

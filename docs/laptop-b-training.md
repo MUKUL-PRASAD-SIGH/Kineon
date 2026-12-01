@@ -305,8 +305,9 @@ Once Person A confirms the model is live, delete `Kineon/backend/data/training/`
 
 ### B22. Help with the demo numbers
 
-- While Person A tests on the wrist (A29), compare what happens with the table: brushing should be refused, imitated tremor scored.
-- Write the pitch lines from the real numbers only, for example: "Tested on people it never saw, one at a time: brushing wrongly called tremor in X% of windows." Always add: "The tremor was imitated by the team, not recorded from patients."
+- While Person A tests on the wrist (A29), compare what happens with the table: brushing should be refused. With the PADS training set, imitated tremor usually is not scored; tremor is shown by replaying real PADS patients (A30).
+- **Don't trust the "Decision rule picks" line alone.** On 1 Dec 2026 it picked ssl-wearables, which called held-out team brushing tremor 69% and stirring and writing 100%, because the team had no tremor windows to decide on. Read `false_tremor_*` in each `.meta.json` and send the model with 0% look-alike false tremor (that run: XGBoost).
+- Write the pitch lines from the real numbers only, for example: "Tested on people it never saw, one at a time: brushing wrongly called tremor in X% of windows." Say where the tremor came from: weak labels from PADS patients, picked by the rules, not marked by a clinician.
 
 ## Quick reference
 
