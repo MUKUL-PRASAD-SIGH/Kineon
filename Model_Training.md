@@ -6,7 +6,7 @@ The model answers one question per 10-second window: tremor or not. A window it 
 
 Why this matters: today a steady 4 Hz brushing motion scores 69.2 and is called resting tremor. The model's job is to stop that without missing real tremor. For the pitch and the competitive context, see [`docs/model-moats-and-positioning.md`](docs/model-moats-and-positioning.md).
 
-**New to this? Follow [`docs/recording-and-training-guide.md`](docs/recording-and-training-guide.md)**: every step on the laptop, iPhone, watch and Colab, with what you should see.
+**Step-by-step guides, one per laptop:** [`docs/laptop-a-data-and-backend.md`](docs/laptop-a-data-and-backend.md) (recording with the iPhone and watch, running the backend, deploying the model) and [`docs/laptop-b-training.md`](docs/laptop-b-training.md) (dry run, Colab training, picking the winner). Each says when to wait for the other laptop.
 
 ## The pipeline at a glance
 

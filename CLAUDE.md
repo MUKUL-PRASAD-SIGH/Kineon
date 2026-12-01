@@ -82,7 +82,7 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - **Demo-only features:** `LoginView` keeps a local account. Live approval sends a copy of `MedicalInfo` to the saved patient file. The patient can send an updated copy while sharing. `TremorReport` exports an unsigned PDF/PNG from the phone. The dashboard issues signed reports.
 - **Emergency features:** `EmergencyContactView` (SOS screen on Summary, emergency contacts in Account) places calls only through the system dialer, to each contact and the regional emergency number (112/911/999/000). `HealthBasicsView` is the sign-up step "About your health": date of birth, writing hand, diagnosis, most-affected side and one emergency contact are required; it saves to Medical Details. Emergency contacts are part of `MedicalInfo.sharedRecord`, so live-sharing approval sends them to the backend with the rest of the record.
 - Anything built from `SyntheticSignal` must be labelled "Simulated signal" on screen.
-- `docs/` holds the video voiceover scripts, `watch-feasibility.md` (what is built and what is not on the watch) and `model-moats-and-positioning.md` (model plan, competitors, moats and pitch claims).
+- `docs/` holds the video voiceover scripts, `watch-feasibility.md` (what is built and what is not on the watch), `model-moats-and-positioning.md` (model plan, competitors, moats and pitch claims), `labeling.md` (labelling rules for training recordings) and the two step-by-step training guides, `laptop-a-data-and-backend.md` (recording, backend, deploy) and `laptop-b-training.md` (Colab training).
 
 ## Android app (`android/`)
 
