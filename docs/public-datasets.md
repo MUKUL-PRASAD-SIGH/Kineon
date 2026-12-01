@@ -78,6 +78,33 @@ What it means:
 - **Next:** choose the cutoff on training data with a tremor-recall target as well as the false-alarm limit, then test here again. Don't tune it on Monipar.
 
 
+## Clinical replay: a real patient for the live demo
+
+None of the team has Parkinson's, so the live tremor demo plays a real patient's recording through the backend
+instead of a team member's wrist. Only the sensor is replaced: every window goes through the same path as a watch
+upload (quality checks, model, history, concern, alert, guardian, daily summary).
+
+- **Case:** Monipar SUPERVISED_4, week 6: man, 70, symptoms since 2012, diagnosed 2013, Hoehn & Yahr 1. One weekly
+  exam (about 400 s, 40 windows) with a smartwatch on the wrist. A clinician graded 19 windows as rest tremor, nearly
+  all mild (MDS-UPDRS 2, 1-3 cm), at about 4.5-5 Hz. The tremor stops during the action exercises and comes back at
+  rest: classic Parkinson's rest tremor. Never used for training.
+- **Control:** healthy control 3, week 3: the same exam, including fast rhythmic hand exercises.
+- **Result (live server, 2 Dec 2026, model `xgb-fv2-20261201-1421-c080`):** the patient raises a concern within the
+  first rest period and an alert at window 20-21, during clinician-graded mild tremor; the concern clears while walking;
+  the daily summary shows 3.7 min of tremor at 5.0 Hz in 2 bouts and 1 alert. The control raises nothing. With the
+  strict 0.995 cutoff the patient raises a concern only, so run the demo with the 0.8 cutoff model.
+- **Honesty rule:** say "a real patient's recording, replayed through our pipeline", never "this watch detected it".
+  The iPhone, Android and dashboard guardian screens show a "Clinical replay" banner
+  with that label, the case, the clinician's grade for the current window and the source while it plays.
+
+```
+cd backend
+PYTHONPATH=. uv run python ../scripts/make_clinical_cases.py data/monipar        # once: data/clinical_cases/*.json
+KINEON_CLINICAL_REPLAY=1 KINEON_MODEL=data/models/xgb-fv2-20261201-1421-c080.onnx uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+python ../scripts/play_clinical_case.py --email <demo patient> --password <...>  # patient case, about 2 min
+python ../scripts/play_clinical_case.py --email <control patient> --password <...> --case monipar-hc3-w3
+```
+
 ## Rules for public data
 
 - **Never let a person appear in both training and test.** The notebook splits by person, and public datasets get their own participant codes.
