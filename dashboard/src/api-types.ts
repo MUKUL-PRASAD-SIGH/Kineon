@@ -230,6 +230,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/clinical-cases": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Clinical Cases
+         * @description Real patients' recordings available for replay (empty when replay is off or no cases are installed).
+         */
+        get: operations["clinical_cases_v2_clinical_cases_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/clinical-replay": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Clinical Replay Status */
+        get: operations["clinical_replay_status_v2_patients__pid__clinical_replay_get"];
+        put?: never;
+        /**
+         * Start Clinical Replay
+         * @description Play a case into this patient's history, one window every seconds_between, as if the watch sent it.
+         */
+        post: operations["start_clinical_replay_v2_patients__pid__clinical_replay_post"];
+        /** Stop Clinical Replay */
+        delete: operations["stop_clinical_replay_v2_patients__pid__clinical_replay_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/patients/{pid}/daily": {
         parameters: {
             query?: never;
@@ -1171,6 +1213,77 @@ export interface components {
              * @default
              */
             phone: string;
+        };
+        /**
+         * ClinicalCase
+         * @description A real patient's recorded watch data from a public clinical dataset (app/clinical.py).
+         */
+        ClinicalCase: {
+            /** Id */
+            id: string;
+            /** Title */
+            title: string;
+            /** Person */
+            person: string;
+            /** Description */
+            description: string;
+            source: components["schemas"]["ClinicalCaseSource"];
+            /** Windows */
+            windows: number;
+            /** Duration S */
+            duration_s: number;
+            /** Clinician Tremor Windows */
+            clinician_tremor_windows: number;
+        };
+        /** ClinicalCaseSource */
+        ClinicalCaseSource: {
+            /** Dataset */
+            dataset: string;
+            /** Citation */
+            citation: string;
+            /** Licence */
+            licence: string;
+            /** Url */
+            url: string;
+        };
+        /** ClinicalReplay */
+        ClinicalReplay: {
+            /** Patient Id */
+            patient_id: string;
+            case: components["schemas"]["ClinicalCase"];
+            /** Label */
+            label: string;
+            /** Running */
+            running: boolean;
+            /** Played */
+            played: number;
+            /** Total */
+            total: number;
+            /** Seconds Between */
+            seconds_between: number;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /** Clinician Tremor Played */
+            clinician_tremor_played: number;
+            /** Current Exercise */
+            current_exercise?: string | null;
+            /** Current Clinician Grade */
+            current_clinician_grade?: number | null;
+            /** Error */
+            error?: string | null;
+        };
+        /** ClinicalReplayRequest */
+        ClinicalReplayRequest: {
+            /** Case Id */
+            case_id: string;
+            /**
+             * Seconds Between
+             * @default 10
+             */
+            seconds_between: number;
         };
         /** Consent */
         Consent: {
@@ -2318,6 +2431,140 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitorStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clinical_cases_v2_clinical_cases_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalCase"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clinical_replay_status_v2_patients__pid__clinical_replay_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalReplay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    start_clinical_replay_v2_patients__pid__clinical_replay_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ClinicalReplayRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalReplay"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_clinical_replay_v2_patients__pid__clinical_replay_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ClinicalReplay"];
                 };
             };
             /** @description Validation Error */
