@@ -10,8 +10,11 @@ during 11 neurological exam tasks, from 469 people. Its labels are per person (c
   "tremor_pads_weak" only when the rules give them a clear tremor score (>= WEAK_TREMOR_SCORE); the rest are skipped.
   These are weak labels chosen by the rules: real patient tremor waveforms, but not clinician-marked windows, so
   never compare the model with the rules on them (see docs/pads-evaluation.md).
-Windows are decimated to 50 Hz (the watch's rate) and marked "gravity_removed": PADS acceleration is Apple's user
-acceleration, so the builder sets the gravity-angle feature to missing for them instead of inventing gravity.
+Each recording loses its first 0.5 s (the watch vibrated to mark the start; PADS recommends cutting it). PADS
+acceleration is Apple's user acceleration (gravity removed; |mean| ~0.01 g against ~1 g on Kineon's watch), so
+gravity is rebuilt from the gyroscope (app.sense.gravity.with_gravity) at 100 Hz: it turns with the wrist, as a raw
+accelerometer would see it. Then windows are decimated to 50 Hz, the watch's rate. Lines are marked
+"gravity_reconstructed". Why rotating and not a constant 1 g: docs/pads-evaluation.md (gravity section).
 
 Output is capture-format NDJSON (one line per 10.24 s window) tagged "dataset": "pads", so the normal builder
 turns it into training rows next to the team's recordings:
@@ -29,13 +32,20 @@ import json
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+import sys
+
 import numpy as np
 from scipy.signal import decimate
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
+from app.sense.gravity import with_gravity  # noqa: E402
+
 FS = 100.0
 OUT_HZ = 50.0          # the watch's rate; see docs/pads-evaluation.md (alignment check)
-# shortcut: score cutoff that gave about 1% false tremor on unseen PADS healthy controls (docs/pads-evaluation.md).
-WEAK_TREMOR_SCORE = 33.0
+TRIM_START = 50        # samples (0.5 s) of start vibration to drop, as PADS recommends
+# shortcut: rules score at which every PADS healthy task has at most 5% false tremor, with rebuilt gravity
+# (docs/pads-evaluation.md). Re-derive if the rules or the conversion change.
+WEAK_TREMOR_SCORE = 34.0
 WEAK_TREMOR_TASKS = {"Relaxed", "RelaxedTask", "StretchHold", "HoldWeight"}  # rest and postural tasks
 WEAK_TREMOR_CONDITIONS = {"Parkinson's", "Essential Tremor"}
 WINDOW = 1024  # PADS files are 1024 samples (10.24 s); some tasks have 2048
@@ -102,9 +112,13 @@ def convert(root: Path, out_dir: Path, tasks: list[str] | None = None, limit: in
                         continue
                     counts["files"] += 1
                     side = "left" if wrist == "LeftWrist" else "right"
-                    for k in range(len(x) // WINDOW):
-                        seg = x[k * WINDOW:(k + 1) * WINDOW]
-                        acc, gyr = seg[:, 1:4], seg[:, 4:7]
+                    parts = len(x) // WINDOW
+                    if parts == 0:
+                        continue
+                    x = x[TRIM_START:]
+                    for k, seg in enumerate(np.array_split(x, parts)):  # 10.24 s files: one 9.74 s window; 20.48 s: two of ~9.99 s
+                        gyr = seg[:, 4:7]
+                        acc = with_gravity(seg[:, 1:4], gyr, FS)
                         if step > 1:
                             acc = decimate(acc, step, axis=0, zero_phase=True)
                             gyr = decimate(gyr, step, axis=0, zero_phase=True)
@@ -118,7 +132,7 @@ def convert(root: Path, out_dir: Path, tasks: list[str] | None = None, limit: in
                             counts["weak_tremor_windows"] += 1
                         line = {
                             "capture_version": 2, "dataset": "pads", "licence": LICENCE, "synthetic": False,
-                            "gravity_removed": True,
+                            "gravity_reconstructed": True,
                             "condition": people[pid].get("condition"),
                             "participant": f"pads{int(pid):03d}" if pid.isdigit() else f"pads_{pid}",
                             "session": task.lower(), "label": win_label, "detail": win_detail,

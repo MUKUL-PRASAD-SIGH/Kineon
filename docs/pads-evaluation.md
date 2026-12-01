@@ -1,75 +1,78 @@
-# Testing on real patients: PADS
+# Public data and real patients: PADS
 
-Run on Laptop A, 1 Dec 2026. Script: [`scripts/eval_pads_model.py`](../scripts/eval_pads_model.py).
+Laptop A, 1 Dec 2026. Scripts: [`scripts/import_pads.py`](../scripts/import_pads.py), [`scripts/eval_pads_model.py`](../scripts/eval_pads_model.py), [`scripts/check_pads_alignment.py`](../scripts/check_pads_alignment.py); gravity rebuild in [`backend/app/sense/gravity.py`](../backend/app/sense/gravity.py).
 
 ## Which public datasets fit
 
 | Dataset | Fits Kineon? | Why |
 | --- | --- | --- |
-| [PADS](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) (PhysioNet) | **Yes, for testing** | Open access (also on [AWS Open Data](https://registry.opendata.aws/parkinsons-disease-smartwatch/)). Apple Watch Series 4 on both wrists, 100 Hz acceleration and rotation, 469 people (Parkinson's, essential tremor, other disorders, healthy), 11 seated tasks of 10–20 s. Diagnosis per person, no per-window tremor labels. CC BY-NC-SA 4.0 |
-| [ALAMEDA PD tremor](https://zenodo.org/records/10782573) (Zenodo) | Not directly | Has rest/postural/kinetic tremor labels, but ships 92 pre-computed features from GENEActiv bracelets, not raw signal, so our features and model can't be applied |
-| [PD-BioStampRC21](https://ieee-dataport.org/node/3437) (IEEE DataPort) | Later, needs an IEEE login | 10.8 GB, MC10 BioStamp patches over ~2 days, MDS-UPDRS; annotation format not checked |
+| [PADS](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) (PhysioNet; also [AWS Open Data](https://registry.opendata.aws/parkinsons-disease-smartwatch/)) | **Yes** | Open access. Apple Watch Series 4 on both wrists, 100 Hz acceleration (g) and rotation (rad/s), 469 people (Parkinson's, essential tremor, other disorders, healthy), 11 seated tasks of 10–20 s. Diagnosis per person, no per-window tremor labels. CC BY-NC-SA 4.0 |
+| [ALAMEDA PD tremor](https://zenodo.org/records/10782573) (Zenodo) | Not directly | Rest/postural/kinetic tremor labels, but 92 pre-computed features from GENEActiv bracelets, no raw signal |
+| [PD-BioStampRC21](https://ieee-dataport.org/node/3437) (IEEE DataPort) | Later, needs an IEEE login | 10.8 GB, MC10 BioStamp patches over ~2 days, MDS-UPDRS |
 | [mPower](https://synapse.org/mPower) (Synapse) | No | iPhone sensors, self-reported diagnosis, access by application |
 | [TremorSense](https://www.cs.wm.edu/~wsjung/resources/TremorSenseChase.pdf) | No | A paper; no public dataset found |
 
-## Method
+## Making PADS look like the watch
 
-Every PADS recording is low-pass filtered and decimated to 50 Hz, cut into 10 s windows, and scored by the backend's own code (quality gate, rules, model gate). PADS acceleration has gravity removed, so 1 g is added on z: the rules ignore it, and for the model's gravity-angle feature it stands for an arm held still.
+### What each side records (measured)
 
-Without window labels, two things are still valid:
-1. **False tremor on healthy controls** (no pathological tremor, so any "tremor" is a false alarm).
-2. **Tremor answers by diagnosis and task** (patients should be higher; not every patient trembles in every task).
+| | Kineon's watch | PADS |
+| --- | --- | --- |
+| Acceleration | gravity + user acceleration (`MotionCapture.swift`; raw accelerometer as fallback) | Apple's **user acceleration**: gravity removed |
+| Steady part, \|mean acceleration\| | **0.985 g** (204 windows) | **0.011 g** (400 random recordings; a raw accelerometer reads ~1 g) |
+| Rate | 50 Hz | 100 Hz |
+| Start of each recording | — | the watch vibrated; PADS recommends cutting ~0.5 s |
 
-## Results (13,103 windows)
+Neither the PADS documentation nor the ssl-wearables paper ([Yuan et al.](https://arxiv.org/html/2206.02909v3)) says outright whether gravity is included; the measurement above settles PADS. ssl-wearables was pre-trained on raw UK Biobank AX3 wrist data at 30 Hz in 10 s windows, with random axis swaps and rotations for orientation invariance.
 
-The trial XGBoost model (6 synthetic people + one real person, p01) with its own cutoff calls **49% of healthy windows tremor**: the cutoff learnt from synthetic data (0.06) does not transfer. Synthetic data only shows the pipeline runs.
+### Why a constant 1 g is not enough
 
-With the tremor cutoff set on PADS healthy controls (at most 5% false tremor in every task), calibrated on half the healthy people and tested on the other half, 20 random splits:
+14 of the 15 features detrend the signal first, so a constant gravity changes nothing for them, and the gravity-angle feature becomes meaningless. But on a real wrist gravity is not constant: when the wrist turns, gravity's share on each axis changes, and a rotating (pronation–supination) tremor makes it swing at the tremor frequency, often the largest part of the accelerometer's tremor signal. User acceleration removes all of that. So the importer **rebuilds gravity from the gyroscope** (in the device frame, dg/dt = −ω × g), starting from the direction Kineon's watch measures at rest (−0.25, 0.52, −0.82), at 100 Hz, then decimates to 50 Hz.
 
-| Detector | False tremor, unseen healthy | Tremor answers, Parkinson's | Tremor answers, essential tremor |
+### Evidence (team rest windows, p01 + p02, against PADS healthy controls at rest)
+
+"Which dataset?" classifier, ROC AUC (0.5 = can't tell apart), next to the same test for one PADS person against the other 78:
+
+| PADS input | ssl-wearables embeddings (pre-trained harnet10) | The 15 XGBoost features |
+| --- | --- | --- |
+| No gravity (old importer) | **0.999** (a different world to the model) | — |
+| Constant 1 g | 0.769 | 0.932; gaps: gravity-angle 4.6 IQRs, slow/tremor ratio 1.5, slow movement 1.5 |
+| **Gravity rotated by the gyroscope** | **0.763** | **0.915**; gravity-angle gap 0.56, slow-movement gaps under 0.5 |
+| Baseline: one PADS person vs the rest | 0.89–0.90 | 0.885 |
+
+With gravity rebuilt, our watch looks to both models like just another PADS person. The slow-movement gap seen earlier came from the missing rotating gravity. Peak concentration still differs a little (1.3 IQRs) for both team members. After the fix, PADS windows read 0.985 g, the same as the watch, and the ssl input passes the notebook's "expect ~1 g" check (median 0.99 g).
+
+## Results
+
+### Rules on real patients (13,000+ PADS windows, all 11 tasks)
+
+No window labels, so two things are measured: false tremor on healthy controls, and tremor answers by diagnosis. Cutoff set on half the healthy people and tested on the other half (20 splits), with the new conversion:
+
+| Rules, score ≥ cutoff (~45 across all tasks) | False tremor, unseen healthy | Parkinson's | Essential tremor |
 | --- | --- | --- | --- |
-| Rules (score ≥ cutoff, ~33) | 1.2% (0.3–2.3) | 4.5% | 21.1% |
-| Trial XGBoost (p ≥ cutoff, ~0.64) | 1.4% (0.5–2.3) | 6.1% | 14.6% |
+| | 0.6% (0.0–1.6) | 3.2% | 15.7% |
 
-By task (cutoffs set on all healthy controls): essential tremor stands out most with the arms held out (StretchHold, HoldWeight: about 23–30%), as expected for postural tremor; Parkinson's at rest (Relaxed) about 5–8%.
+Essential tremor shows most with the arms held out, as expected for postural tremor. An early XGBoost trained on synthetic people called 49% of healthy windows tremor: synthetic data only proves the pipeline runs.
 
-## What this means
+### XGBoost on real data
 
-- PADS gives a real-patient benchmark and a real **cutoff calibration** for the model: use the healthy controls to set the tremor cutoff, not synthetic data.
-- The rules and the recalibrated trial model are about equal. The model needs **real labelled recordings** (more people, careful imitated tremor) before it can beat the rules.
-- Don't add PADS windows to training as they are: the recordings differ from ours (gravity removed, 100 Hz, other device setup), so a model could learn the dataset instead of tremor.
-- Cite PADS (Varghese et al., npj Parkinson's Disease 2024; doi:10.13026/m0w9-zx22) on any screen or slide that uses it; non-commercial use only.
-
-## Does PADS line up with our watch? (normalisation check)
-
-Script: [`scripts/check_pads_alignment.py`](../scripts/check_pads_alignment.py). Our rest windows (p01, 10 windows) against PADS healthy controls at rest (Relaxed, RelaxedTask: 632 windows, 79 people), with the backend's 15 features. A "which dataset?" classifier (ROC AUC; 0.5 = indistinguishable) is compared with the same test for one PADS person against the other 78.
-
-| Comparison | All 15 features | Without gravity-angle drift | Frequency/shape only |
-| --- | --- | --- | --- |
-| One PADS healthy person vs the other 78 (median [10th–90th pct]) | 0.85 [0.64–0.97] | 0.85 [0.68–0.97] | 0.75 [0.52–0.89] |
-| Our p01 vs PADS healthy | 0.94 | 0.90 | 0.97 |
-
-- Without gravity-angle drift, our watch differs from PADS about as much as a distinctive PADS person differs from the others: mostly a person effect, not a device effect.
-- **Gravity-angle drift can't be aligned**: PADS has gravity removed. Adding a constant gravity makes it worse (gap 8–9 IQRs). Mark that feature as missing for PADS rows (XGBoost handles NaN) rather than inventing gravity.
-- Slow-movement power (0.3–3 Hz) is lower in PADS (Apple's user acceleration filters slow motion into gravity). High-pass filtering our data to imitate it did not help, so keep our data as recorded.
-- Sample rate barely matters (100 Hz vs decimated 50 Hz score alike); decimate to 50 Hz anyway so both go through the same code.
-- Frequency/shape features differ a little more than for a typical person (peak concentration most). With one recorded person this can't be separated from "just p01": record 2–3 more people resting the PADS way (hands still on the lap) and rerun.
-- `scripts/import_pads.py` maps `Relaxed1`, `Relaxed2`, `Entrainment1`… but PADS v1.0.0 files are named `Relaxed`, `RelaxedTask`, `Entrainment`, so the rest tasks are skipped (a 3-person test imported only StretchHold, HoldWeight, DrinkGlas, CrossArms, TouchNose).
-
-## Second person (p02) and a real-data model
-
-**Alignment, per person** (rest vs PADS healthy rest): p01's large slow-movement gap does not appear for p02, so it was a person effect. Peak concentration is lower than PADS for both (1.2 and 1.5 IQRs), so it may be a real watch/setting difference. p02 has only 5 usable rest windows, too few for the classifier test.
-
-**Model trained on real data only** (PADS healthy as not tremor, PADS patient windows with rules score ≥ 33 as weak tremor, team everyday activities as not tremor; team imitated tremor left out). Grouped 5-fold by person, results on held-out people:
+Training set: PADS healthy controls (not tremor, all 11 tasks), PADS Parkinson's/essential-tremor rest and arms-out windows with rules score ≥ 34 (weak tremor, 242 windows), team everyday activities (p01, p02). Team imitated tremor left out. Grouped 5-fold by person; every result is on people the model never saw:
 
 | Held out | Model | Rules (score ≥ 33) |
 | --- | --- | --- |
-| PADS healthy, 11 tasks | 0–0.6% false tremor | 0–4.7% |
-| PADS weak patient tremor | 96% found | 100% (selected by the rules) |
-| p02 brushing | 0% | 80% |
-| p01 brushing | 36% | 64% |
-| p01 stirring / waving / writing / walking / typing | 0% / 10% / 0% / 0% / 0% | 0% / 10% / 0% / 0% / 0% |
+| PADS healthy, each of 11 tasks | 0–0.3% false tremor | 0–6.4% |
+| PADS weak patient tremor | 90% found, 3% unsure | 100% (selected by the rules) |
+| p01 brushing / p02 brushing | **0% / 0%** | 64% / 80% |
+| p01 stirring, writing, walking, typing, rest | 0% | 0% |
+| p01 waving | 10% | 10% |
 
-With only p01's activities in training, p01's brushing (held out) was 64% and stirring 80%: PADS has no brushing or stirring. Adding one more person's brushing fixed p02's and halved p01's. **The rules score brushing as tremor 64–80% of the time**, so the live brushing demo needs the model, and more team people's brushing, stirring, waving and writing (about 5 minutes per person; no tremor imitation needed).
+**The rules score brushing as tremor 64–80% of the time**, so the live brushing demo needs the model. Before gravity was rebuilt, p01's brushing was 36% (and 64% with only p01's activities in training): PADS has no brushing, so team recordings of everyday look-alikes are what teach it. More people's brushing, stirring, waving and writing (about 5 minutes per person; no tremor imitation) will make this hold for new people.
 
-Hand-over to Laptop B: `backend/data/handover-laptop-b-20261201/` (team imitated tremor removed; set `DECIDE_ON = "all"`).
+Limits: weak labels (selected by the rules, not marked by a clinician), two team people, imitated tremor not usable. Don't compare the rules with the model on the weak tremor windows.
+
+## Hand-over to Laptop B
+
+- `handover/laptop-b-pads-20261201/` in the repo: PADS rows only (2,445 windows, 143 people), public data.
+- The full set (2,534 windows, 145 people, with p01/p02) goes privately. Put the three files in `backend/data/training/` and run the notebook from `main`; it falls back to deciding on all held-out people when the team has no tremor windows.
+
+Cite PADS (Varghese et al., npj Parkinson's Disease 2024; doi:10.13026/m0w9-zx22) wherever it is used; non-commercial only.

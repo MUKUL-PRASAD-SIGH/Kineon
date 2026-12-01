@@ -273,6 +273,16 @@ PYTHONPATH=. uv run python ../scripts/build_training_set.py data/capture --out d
 
 PowerShell: `$env:PYTHONPATH = "."` on its own line, then the same `uv run python ..\scripts\build_training_set.py data\capture --out data\training`.
 
+**Adding PADS (recommended; what Laptop A did on 1 Dec):** imitated tremor turned out unreliable (the rules and a model both reject it as voluntary movement), so the tremor examples come from real patients in PADS, and the team's recordings provide the everyday look-alikes PADS lacks (brushing, stirring, waving, writing). Download PADS into `data/pads/` (open access, also `aws s3 sync --no-sign-request s3://physionet-open/parkinsons-disease-smartwatch/1.0.0/ data/pads/`), then:
+
+```bash
+PYTHONPATH=. uv run python ../scripts/import_pads.py data/pads --out data/capture_public --weak-tremor
+mkdir -p data/capture_mix && cp data/capture/*.ndjson data/capture_public/*.ndjson data/capture_mix/   # labels.ndjson too
+PYTHONPATH=. uv run python ../scripts/build_training_set.py data/capture_mix --out data/training
+```
+
+Leave the team's imitated tremor out of what you hand over (filter rows with `dataset == "team"` and `y == 1`). The importer trims each recording's start vibration, rebuilds gravity from the gyroscope and decimates to 50 Hz; why, and the results, are in `docs/pads-evaluation.md`.
+
 You should see something like:
 
 ```
