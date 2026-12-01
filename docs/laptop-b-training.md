@@ -19,6 +19,25 @@ Neither laptop waits for the other in Phase 1: start now. The only hard dependen
 
 **Rule for both laptops:** recordings, training sets and models are health data. They never go into Git, WhatsApp or email. Move them on an encrypted USB drive or a private, access-controlled shared drive the team controls.
 
+## Progress
+
+Checked 1 Dec 2026 against the repository and the files on the laptop where the dry run was done. Update this table as steps finish.
+
+| Step | Status | Evidence or what is left |
+| --- | --- | --- |
+| B1–B3 Terminal, tools, code | ✅ Done | Repository on `main`, Git and uv installed |
+| B4 Backend tests | ✅ Done | `uv run pytest -q`: 135 passed on `main` (upstream added tests since this guide said 130) |
+| B5 Read the files | ❔ Not checkable | Tick it yourself once read |
+| B6 Fake recordings | ✅ Done | `backend/data/capture_synthetic/2026-12-01.ndjson`, 480 windows |
+| B7 Fake training set | ✅ Done | `backend/data/training_synthetic/`: 480 windows, 6 participants, all synthetic |
+| B8 Colab dry run | ✅ Done | All three candidates ran: the report has `rules`, `xgboost` and `ssl_wearables` columns, and the decision rule picked XGBoost. Two problems found and fixed in the notebook: `onnxscript` was missing from the install line, and ssl-wearables was exported as two files (`.onnx` + `.onnx.data`); it is now always one file |
+| B9 Exported model loads | 🟡 Partly done | Both the XGBoost and the ssl-wearables exports load into the backend gate and answer correctly. **Left:** step 5, delete `backend/data/models_synthetic/` and `Downloads/kineon-models-20261201-0844(.zip)`, so a fake model never reaches Laptop A |
+| B10 "Laptop B ready" | ⬜ Not done | Post it in the team chat after B9 step 5. If you used the notebook before the fix, upload the new `notebooks/kineon_training_colab.ipynb` for the real run |
+| B11 Licence question | ⬜ Not done | Needed only before handing over a winning ssl-wearables model |
+| B12–B13 Feature freeze, preparation | ⬜ Ongoing | No changes to `features.py` since the training set format was fixed |
+| B14–B21 Real training | ⬜ Waiting | Needs Laptop A's 3 files (Checkpoint 2). No real recordings exist yet: `backend/data/capture/` is empty on Laptop A |
+| B22 Pitch numbers | ⬜ Waiting | After B21 |
+
 ---
 
 ## Phase 1. Get ready
@@ -63,7 +82,7 @@ uv run pytest -q
 cd ..
 ```
 
-`uv sync` takes a minute the first time. The tests should end with `130 passed` (or more).
+`uv sync` takes a minute the first time. The tests should end with `135 passed` (or more).
 
 ### B5. Read what you'll be running (about 20 minutes)
 
@@ -155,6 +174,8 @@ This proves the hand-over at the end will work.
 | `Cannot connect to GPU backend` | GPU time used up. Try again later, or run on CPU (much slower). Keep `RUN_SSL = True` |
 | `WARNING: ssl-wearables did not run` | `RUN_SSL` was set to False. Set it back to True and *Run all* again |
 | Nothing downloads | Colab's left bar → folder icon → `/content` → right-click the zip → Download |
+| `No module named 'onnxscript'` | You are using an old copy of the notebook. Upload the current `notebooks/kineon_training_colab.ipynb` from `main` |
+| The zip has an `ssl-harnet10-<time>.onnx.data` file | Also an old notebook copy: that model is split across two files and the backend refuses it without the `.data` file. Re-run with the current notebook; the ssl-wearables model is then one file of about 44 MB |
 | `curl` shows `"active":false` | Read `error`: usually a wrong path, or the `.meta.json` not next to the `.onnx` |
 
 ---
