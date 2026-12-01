@@ -261,4 +261,7 @@ public struct Report: ContractModel, Sendable {
 public var contractModels: [any ContractModel.Type] { [
     MotionWindow.self, ScoreResult.self, DoseEvent.self, TimelinePoint.self, Timeline.self, Baseline.self,
     CalmEvaluateRequest.self, CalmDecision.self, CalmOutcome.self, Consent.self, Report.self, APIClient.ApprovedLink.self,
+    RegisterRequest.self, LoginRequest.self, ServerAccount.self, AuthSession.self, GuardianInvite.self,
+    GuardianLinkRequest.self, PushTokenRequest.self, TremorAlert.self, AlertVerdict.self, Episode.self,
+    MonitorStatus.self,
 ] }

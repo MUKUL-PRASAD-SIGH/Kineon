@@ -116,6 +116,64 @@ public struct APIClient: Sendable {
         return data
     }
 
+    // MARK: Sign-in, guardians and alerts (/v2). `token` is the bearer token from register or login.
+
+    public func register(_ r: RegisterRequest) async throws -> AuthSession {
+        try await send("POST", "v2/auth/register", body: r)
+    }
+
+    public func login(email: String, password: String) async throws -> AuthSession {
+        try await send("POST", "v2/auth/login", body: LoginRequest(email: email, password: password))
+    }
+
+    public func me(token: String) async throws -> ServerAccount {
+        let (data, _) = try await perform(bearer(request("GET", "v2/auth/me"), token))
+        return try JSONDecoder.tremor.decode(ServerAccount.self, from: data)
+    }
+
+    public func logout(token: String) async throws {
+        _ = try await perform(bearer(request("POST", "v2/auth/logout"), token))
+    }
+
+    /// The patient creates a one-time code (24 h) for a guardian.
+    public func inviteGuardian(token: String, patientId: String) async throws -> GuardianInvite {
+        let (data, _) = try await perform(bearer(request("POST", "v2/patients/\(patientId.pathEscaped)/guardian-invites"), token))
+        return try JSONDecoder.tremor.decode(GuardianInvite.self, from: data)
+    }
+
+    /// The guardian enters the patient's code. Returns the guardian's account with the linked patients.
+    public func linkPatient(token: String, code: String) async throws -> ServerAccount {
+        let (data, _) = try await perform(bearer(withBody(request("POST", "v2/guardian/links"), GuardianLinkRequest(code: code)), token))
+        return try JSONDecoder.tremor.decode(ServerAccount.self, from: data)
+    }
+
+    public func alerts(token: String, patientId: String) async throws -> [TremorAlert] {
+        let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/alerts"), token))
+        return try JSONDecoder.tremor.decode([TremorAlert].self, from: data)
+    }
+
+    public func monitorStatus(token: String, patientId: String) async throws -> MonitorStatus {
+        let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/status"), token))
+        return try JSONDecoder.tremor.decode(MonitorStatus.self, from: data)
+    }
+
+    public func answerAlert(token: String, alertId: String, _ v: AlertVerdict) async throws -> TremorAlert {
+        let (data, _) = try await perform(bearer(withBody(request("POST", "v2/alerts/\(alertId.pathEscaped)/verdict"), v), token))
+        return try JSONDecoder.tremor.decode(TremorAlert.self, from: data)
+    }
+
+    /// Register this iPhone for alert pushes (an APNs device token, hex). Needs the paid Apple Developer Program.
+    public func registerPushToken(token: String, deviceToken: String) async throws {
+        _ = try await perform(bearer(withBody(request("POST", "v2/auth/me/push-tokens"),
+                                              PushTokenRequest(platform: "apns", token: deviceToken)), token))
+    }
+
+    private func bearer(_ req: URLRequest, _ token: String) -> URLRequest {
+        var req = req
+        req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return req
+    }
+
     // MARK: Plumbing
 
     private func request(_ method: String, _ path: String) -> URLRequest {
