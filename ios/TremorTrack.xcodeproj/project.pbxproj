@@ -34,6 +34,7 @@
 		324792780D1B41DFE0B01724 /* LocalAccounts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85B4747DF0FAD2892663ECFA /* LocalAccounts.swift */; };
 		34227C3FAF6E11766C44247F /* EmergencyContactView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF93FBE12D8A6758E22225C /* EmergencyContactView.swift */; };
 		36B5E113D25EBFA5628146E3 /* PhoneWatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE73D3087A142B0A8D4681EB /* PhoneWatchLink.swift */; };
+		376834D654C1D100B2BF1A42 /* GuardianRelayDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B1E3E8532EC543B0EA30BF /* GuardianRelayDemo.swift */; };
 		380E2BC3A9AA0778F24D0FD1 /* MedicalInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 937FD9316CF7767ACF7D6A69 /* MedicalInfo.swift */; };
 		381CEFC4C49D1CB26AD1E3B1 /* GuardianApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8145B776AC304B73B9D906D5 /* GuardianApp.swift */; };
 		38428E19D8730B5F6CB8A742 /* Components.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41C925F7426F47428B0F86A5 /* Components.swift */; };
@@ -68,8 +69,10 @@
 		7B4FFD132557EAB9A85FC63B /* PhoneTrends.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEC2810D70AA9B876CD2E0C4 /* PhoneTrends.swift */; };
 		7D4FB18D78BD74DB572EEF77 /* TremorKit in Frameworks */ = {isa = PBXBuildFile; productRef = E6A71338A713C3646594B64C /* TremorKit */; };
 		7D89972E33C630C652BC24E3 /* DoseLogView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5456CCA97CE71A214CED9C0B /* DoseLogView.swift */; };
+		7E695C363E8BC0C86D61BA15 /* GuardianRelayDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B1E3E8532EC543B0EA30BF /* GuardianRelayDemo.swift */; };
 		7F92036AEBF78161081243A4 /* ReportAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AFC24828060A9F3B5E52E12 /* ReportAnalysis.swift */; };
 		8081E23781BB14767D00CB9E /* MotionCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF2913864F91ADD554C91225 /* MotionCapture.swift */; };
+		863041B95C84E4BDBB0B77C4 /* GuardianRelayDemo.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8B1E3E8532EC543B0EA30BF /* GuardianRelayDemo.swift */; };
 		87EDF041DB4ACA477A240999 /* TremorKit in Frameworks */ = {isa = PBXBuildFile; productRef = F4518BAE8B0716CA76BEADA2 /* TremorKit */; };
 		8DAFE4788A4D07F2AA36BE98 /* PatientApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61FE856EEE1E5845209F7DCC /* PatientApp.swift */; };
 		8E62B90D5F8ED5B3C350BD40 /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CE63ED66650FC0B2A8FE014 /* LiveView.swift */; };
@@ -203,6 +206,7 @@
 		ED1B465D61FD000CF4679BB7 /* DoseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoseView.swift; sourceTree = "<group>"; };
 		EE73D3087A142B0A8D4681EB /* PhoneWatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneWatchLink.swift; sourceTree = "<group>"; };
 		F2A65B0EFA4D592CFCA726D8 /* TrackingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingSession.swift; sourceTree = "<group>"; };
+		F8B1E3E8532EC543B0EA30BF /* GuardianRelayDemo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardianRelayDemo.swift; sourceTree = "<group>"; };
 		FE0182708878E8219EDC3192 /* NeuroSense.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NeuroSense.swift; sourceTree = "<group>"; };
 		FEC2810D70AA9B876CD2E0C4 /* PhoneTrends.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneTrends.swift; sourceTree = "<group>"; };
 		FF08876117EB45C5793E28CC /* ServerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerViews.swift; sourceTree = "<group>"; };
@@ -343,6 +347,7 @@
 				14A1832077E12C2E2A64A2A6 /* Alerts.swift */,
 				516A4B546F4A8E0676F0FAA4 /* AppModel.swift */,
 				41C925F7426F47428B0F86A5 /* Components.swift */,
+				F8B1E3E8532EC543B0EA30BF /* GuardianRelayDemo.swift */,
 				B7A268C38E1DDF16767AC557 /* HTMLReport.swift */,
 				A246AA3545737F5FC4A2A8DB /* LiveTremor.swift */,
 				85B4747DF0FAD2892663ECFA /* LocalAccounts.swift */,
@@ -565,6 +570,7 @@
 				DF8C5434230BFCFE1EED60B1 /* DoseLogView.swift in Sources */,
 				3EDD801D5169D5DE1D09CDF1 /* EmergencyContactView.swift in Sources */,
 				1DEC65DC0960B86788B7F7F1 /* GuardianApp.swift in Sources */,
+				7E695C363E8BC0C86D61BA15 /* GuardianRelayDemo.swift in Sources */,
 				2F88980E2107E85AAA0ED864 /* HTMLReport.swift in Sources */,
 				5BD78B4F976AB0279546F4CA /* HealthBasicsView.swift in Sources */,
 				2012B4ED0B8F200B6C65C115 /* HistoryView.swift in Sources */,
@@ -601,6 +607,7 @@
 				E9750388B055ECDA1A6C8637 /* DoseLogView.swift in Sources */,
 				1C0C6FC1159EBF469C944DE8 /* EmergencyContactView.swift in Sources */,
 				381CEFC4C49D1CB26AD1E3B1 /* GuardianApp.swift in Sources */,
+				863041B95C84E4BDBB0B77C4 /* GuardianRelayDemo.swift in Sources */,
 				2E783B7FA607B33A45DC51FC /* HTMLReport.swift in Sources */,
 				06E516F3C76243296666AF45 /* HealthBasicsView.swift in Sources */,
 				FC47295E058A1B0172100196 /* HistoryView.swift in Sources */,
@@ -637,6 +644,7 @@
 				7D89972E33C630C652BC24E3 /* DoseLogView.swift in Sources */,
 				34227C3FAF6E11766C44247F /* EmergencyContactView.swift in Sources */,
 				BD8601A8FD940E56236DDF2C /* GuardianApp.swift in Sources */,
+				376834D654C1D100B2BF1A42 /* GuardianRelayDemo.swift in Sources */,
 				3E4B170617FB3691AAAA1C43 /* HTMLReport.swift in Sources */,
 				619C12C6CA8C3D454A9A80C8 /* HealthBasicsView.swift in Sources */,
 				068707FA7A70D0D8973BFF88 /* HistoryView.swift in Sources */,

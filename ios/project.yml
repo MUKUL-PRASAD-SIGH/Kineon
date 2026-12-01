@@ -78,6 +78,7 @@ targets:
         UILaunchScreen: {}
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSMotionUsageDescription: Kineon reads your phone's motion sensor during the 30-second tremor test.
+        NSLocalNetworkUsageDescription: Kineon Patient Demo connects to the demo relay on this network.
   TremorTrackWatch:
     type: application
     platform: watchOS

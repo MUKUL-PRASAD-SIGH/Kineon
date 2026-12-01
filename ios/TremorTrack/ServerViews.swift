@@ -260,3 +260,38 @@ struct GuardianLivePhoneReadingCard: View {
         }
     }
 }
+
+/// Patient Account: the illustrative relay's state, when this phone has a patient relay endpoint (debug builds only).
+struct GuardianRelayDemoSection: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.relay.visible(for: "patient") {
+            Section {
+                LabeledContent("Relay", value: model.relay.status)
+            } header: { Text("Illustrative live relay") } footer: {
+                Text("Each live recording window sends a fixed demo sample. No reading data is sent.")
+            }
+        }
+    }
+}
+
+/// Guardian home: the illustrative relay's state and the last demo sample received.
+struct GuardianRelayDemoCard: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        if model.relay.visible(for: "guardian") {
+            Card {
+                CardHeader(title: "Illustrative live relay", symbol: "dot.radiowaves.left.and.right", tint: .indigo)
+                Text(model.relay.status)
+                if let at = model.relay.receivedAt {
+                    Text("Demo score \(GuardianRelayFixture.sampleScore.formatted())").font(.headline)
+                    Text("Received \(at.formatted(.dateTime.hour().minute().second()))").font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Text("Waiting for the first demo sample.").foregroundStyle(.secondary)
+                }
+            }
+        }
+    }
+}

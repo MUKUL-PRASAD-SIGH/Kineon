@@ -26,7 +26,7 @@
 		<true/>
 	</dict>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Kineon sends tremor readings to your clinic's server on this network.</string>
+	<string>Kineon Patient Demo connects to the demo relay on this network.</string>
 	<key>NSMotionUsageDescription</key>
 	<string>Kineon reads your phone's motion sensor during the 30-second tremor test.</string>
 	<key>UILaunchScreen</key>

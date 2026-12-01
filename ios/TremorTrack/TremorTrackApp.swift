@@ -24,6 +24,15 @@ struct RootView: View {
     /// The landing page starts on "Log in"; "No account? Sign up" switches it.
     @State private var signUp = false
 
+    /// The role whose screens are showing (nil on the landing and sign-in pages), as the branches below decide.
+    private var shownRole: String? {
+        if model.pickedRole != nil { return nil }
+        if model.activeRole == .guardian, model.guardianAccount != nil { return "guardian" }
+        if model.account != nil { return "patient" }
+        if model.guardianAccount != nil { return "guardian" }
+        return nil
+    }
+
     var body: some View {
         Group {
             if let role = model.pickedRole {
@@ -53,6 +62,10 @@ struct RootView: View {
         .animation(.default, value: model.account == nil)
         .animation(.default, value: model.guardianAccount == nil)
         .animation(.default, value: model.pickedRole)
+        // The illustrative relay connects only while the app is open, in the role on screen.
+        .onChange(of: "\(phase == .active)|\(shownRole ?? "")", initial: true) {
+            model.relay.setActive(foreground: phase == .active, role: shownRole)
+        }
         // Retry queued readings while the app is open.
         .task(id: phase) {
             guard phase == .active, model.isSetUp, model.account != nil else { return }

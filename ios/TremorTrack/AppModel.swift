@@ -83,6 +83,8 @@ final class AppModel {
     let watch = PhoneWatchLink()
     /// Live accelerometer recording on the Tremor tab.
     let live = LiveTremor()
+    /// Debug-only illustrative Guardian relay (control plane), off unless its config file is on this phone.
+    let relay = GuardianRelayDemo()
 
     private let defaults = UserDefaults.standard
     private let patientDeviceKey: String = {
@@ -116,7 +118,10 @@ final class AppModel {
         watch.onWindow = { [weak self] w in Task { await self?.ingest(w) } }
         watch.onDose = { [weak self] d in Task { await self?.logDose(d) } }
         watch.onActivated = { [weak self] in self?.pushToWatch() }
-        live.onWindow = { [weak self] w in await self?.ingestLive(w) ?? (nil, false) }
+        live.onWindow = { [weak self] w in
+            self?.relay.sendSample()
+            return await self?.ingestLive(w) ?? (nil, false)
+        }
         migrateLegacyAccounts()
         medical = MedicalInfo.load(for: account?.localId)
         if account != nil, activeRole == nil { activeRole = .patient }
