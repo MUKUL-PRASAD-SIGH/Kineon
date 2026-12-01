@@ -148,7 +148,7 @@ struct ReportAnalysis {
     var medicalLines: [(String, String)] {
         let m = input.medical
         var out: [(String, String)] = []
-        if let d = m.diagnosis { out.append(("Diagnosis", d == .other && !m.diagnosisOther.isEmpty ? m.diagnosisOther : d.title)) }
+        if let d = m.diagnosis { out.append(("Diagnosis", d.title)) }
         if let y = m.symptomsSinceYear { out.append(("Symptoms since", String(y))) }
         if let y = m.diagnosedYear { out.append(("Diagnosed", String(y))) }
         if let s = m.affectedSide { out.append(("Side most affected", s.title)) }

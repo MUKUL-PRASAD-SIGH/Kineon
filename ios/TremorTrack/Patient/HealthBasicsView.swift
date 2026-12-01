@@ -55,9 +55,6 @@ struct HealthBasicsView: View {
                     Text("Choose").tag(MedicalInfo.Diagnosis?.none)
                     ForEach(MedicalInfo.Diagnosis.allCases) { Text($0.title).tag(Optional($0)) }
                 } label: { required("Diagnosis", draft.diagnosis != nil) }
-                if draft.diagnosis == .other {
-                    TextField("Name of the condition", text: $draft.diagnosisOther)
-                }
                 VStack(alignment: .leading, spacing: 8) {
                     required("Side most affected by tremor", draft.affectedSide != nil)
                     sidePicker($draft.affectedSide)
@@ -67,7 +64,7 @@ struct HealthBasicsView: View {
                     ForEach(Self.years, id: \.self) { Text(String($0)).tag(Optional($0)) }
                 }
             } header: { Text("Your condition") } footer: {
-                Text("Choose \"Not diagnosed yet\" if you haven't been given a diagnosis.")
+                Text("Choose \"Not diagnosed\" if you haven't been given a diagnosis.")
             }
 
             Section {
@@ -162,10 +159,7 @@ struct HealthBasicsView: View {
     private var missing: String? {
         if draft.birthDate == nil { return "Set your date of birth." }
         if draft.dominantHand == nil { return "Choose the hand you write with." }
-        if draft.diagnosis == nil { return "Choose your diagnosis, or \"Not diagnosed yet\"." }
-        if draft.diagnosis == .other, draft.diagnosisOther.trimmingCharacters(in: .whitespaces).isEmpty {
-            return "Enter the name of your condition."
-        }
+        if draft.diagnosis == nil { return "Choose Diagnosed or Not diagnosed." }
         if draft.affectedSide == nil { return "Choose the side most affected by tremor." }
         if !contactOK { return "Add an emergency contact with a name and phone number." }
         return nil

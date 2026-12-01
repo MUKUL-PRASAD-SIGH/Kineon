@@ -88,7 +88,7 @@ struct MedicalDetailsView: View {
         Card {
             CardHeader(title: "Condition", symbol: "brain.head.profile", tint: .purple)
             if let d = m.diagnosis {
-                Text(d == .other && !m.diagnosisOther.isEmpty ? m.diagnosisOther : d.title).font(.title3.weight(.semibold))
+                Text(d.title).font(.title3.weight(.semibold))
             }
             LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], alignment: .leading, spacing: 14) {
                 if let y = m.symptomsSinceYear { fact("Symptoms since", String(y)) }
@@ -311,16 +311,13 @@ struct MedicalEditor: View {
                 Text("Not set").tag(MedicalInfo.Diagnosis?.none)
                 ForEach(MedicalInfo.Diagnosis.allCases) { Text($0.title).tag(Optional($0)) }
             }
-            if draft.diagnosis == .other {
-                TextField("Name of the condition", text: $draft.diagnosisOther)
-            }
             yearPicker("Symptoms started", $draft.symptomsSinceYear)
             if draft.diagnosis != .notYet { yearPicker("Year diagnosed", $draft.diagnosedYear) }
             Picker("Side most affected", selection: $draft.affectedSide) {
                 Text("Not set").tag(MedicalInfo.Side?.none)
                 ForEach(MedicalInfo.Side.allCases) { Text($0.title).tag(Optional($0)) }
             }
-            if draft.diagnosis == .parkinsons {
+            if draft.diagnosis == .diagnosed {
                 Picker("Stage", selection: $draft.stage) {
                     Text("Not known").tag(Int?.none)
                     ForEach(1...5, id: \.self) { Text(MedicalInfo.stageTitle($0)).tag(Optional($0)) }
