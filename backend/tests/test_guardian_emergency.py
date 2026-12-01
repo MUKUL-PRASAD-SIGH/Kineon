@@ -151,3 +151,14 @@ def test_an_old_backlog_never_wakes_the_guardian():
     _, g = _accounts("em-backlog")
     _tremor_minute("em-backlog", start_ago=1800)  # uploaded half an hour late
     assert _live("em-backlog", g)["emergency"] is None
+
+
+def test_tremor_at_the_patients_usual_level_is_not_an_emergency():
+    _, g = _accounts("em-chronic")
+    for i in range(25):  # an hour ago and before: this person's usual tremor, scored around the same level
+        _post("em-chronic", window(tremor_hz=5, tremor_amp=0.1, seed=100 + i), 3600 + 60 * i)
+    _tremor_minute("em-chronic")  # the same tremor now
+    assert _live("em-chronic", g)["emergency"] is None
+    for i in range(4):  # clearly stronger than usual
+        _post("em-chronic", window(tremor_hz=5, tremor_amp=0.4, seed=200 + i), 25 - 5 * i)
+    assert _live("em-chronic", g)["emergency"]["state"] == "open"
