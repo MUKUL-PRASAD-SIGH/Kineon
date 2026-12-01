@@ -144,8 +144,38 @@ At the hackathon Kineon has no data moat yet: XGBoost is open source and the UK 
 | Refusal built into every layer: scorer, API contract, iPhone, Watch and Android all show "Not enough data", never zero | Bolting this onto a product that already shows numbers means changing every screen and the API | Built |
 | Trust chain: consent, audit log, two-sided live link, signed and verifiable reports | Each piece is simple; together they took the whole backend design | Built (demo-grade auth) |
 | No Apple entitlement needed, and an Android app from the same contract | Products built on Apple's API cannot move to Android | Partial |
-| Data engine designed in: raw capture, doctor review queue, dose log, consent records | This is how the future data moat gets built; competitors would start from zero | Partial: review queue and dose log built; raw capture and training consent not yet |
-| Head-to-head model test on our own watch recordings | Shows judges we choose models by evidence, not hype | Planned |
+| Data engine designed in: raw capture, doctor review queue, dose log, consent records | This is how the future data moat gets built; competitors would start from zero | Built: every scored window's raw signal is stored, capture mode labels training sessions, team consent forms signed. Training consent for patients not yet |
+| Real patient tremor, converted to look like our watch (PADS) | Public data from another device only helps once it is measured and aligned to ours; see the next section | Built: 2,445 PADS windows aligned and tested |
+| Head-to-head model test on our own watch recordings | Shows judges we choose models by evidence, not hype | Partial: local XGBoost vs rules on held-out people done; the three-way Colab run is next |
+
+### Preprocessing: making public patient data look like our watch
+
+We have no patients of our own yet, so the real tremor examples come from **PADS** (469 people, Apple Watch Series 4, CC BY-NC-SA), and our own recordings supply what PADS lacks: everyday movements that look like tremor (brushing, stirring, waving, writing). Mixing the two only works if PADS looks like what our watch actually sends. Measured on 1 Dec 2026, it didn't:
+
+| | Kineon's watch | PADS as published |
+| --- | --- | --- |
+| Acceleration | gravity included (\|mean\| 0.985 g) | Apple's *user acceleration*, gravity removed (\|mean\| 0.011 g) |
+| Rate | 50 Hz | 100 Hz |
+| Start of each recording | — | a vibration to signal the start |
+
+**What we do to every PADS recording** (`scripts/import_pads.py`):
+
+1. **Cut the first 0.5 s**, where the watch vibrated (PADS recommends it).
+2. **Rebuild gravity from the gyroscope** (`backend/app/sense/gravity.py`). Gravity on a wrist is not a fixed 1 g: when the wrist turns, its share on each axis changes, and a rotating tremor makes it swing at the tremor frequency. That swing is often the biggest part of what a watch feels during tremor, and user acceleration throws it away. We start from the direction our watch measures at rest and turn it with the recorded rotation, so PADS reads like a raw accelerometer again.
+3. **Resample to 50 Hz**, our watch's rate, with filtering to avoid aliasing.
+4. **Label carefully:** healthy controls as not tremor; Parkinson's and essential-tremor windows at rest or with the arms out only when they show clear tremor (weak labels, said so on every slide).
+
+**How we know it works.** A classifier tries to tell our watch's rest windows from PADS healthy people at rest (0.5 = can't tell them apart). For comparison, one PADS person against the other 78 scores about 0.89:
+
+| PADS conversion | Oxford's pre-trained model | Our XGBoost features |
+| --- | --- | --- |
+| None (as published) | 0.999: a different world | — |
+| Fixed 1 g added | 0.769 | 0.932 |
+| **Gravity rebuilt from the gyroscope (what we use)** | **0.763** | **0.915** |
+
+After conversion, our watch looks to both models like just another PADS person. The effect on the model: on people it never saw, **brushing is called tremor 0% of the time** (the current rules: 64–80%), with 0–0.3% false tremor on PADS healthy people and 90% of patient tremor found. Details: [`pads-evaluation.md`](pads-evaluation.md).
+
+**Is this a moat?** The technique isn't: any team could rebuild gravity from a gyroscope once they know to. What is hard to copy is knowing *that* it matters and having measured it on our device, plus the look-alike recordings from our own watch that PADS doesn't have. Pitch it as "we measured our watch against a public patient dataset and corrected the difference", not as secret technology.
 
 **Be honest on stage about the model.** Say "we use XGBoost on features we designed", or "we compared against Oxford's pretrained wrist model as a research baseline". Do not call either one proprietary. If the Oxford model is shown at all, present it as a research comparison, because its licence is academic-only.
 
