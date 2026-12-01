@@ -39,3 +39,19 @@ By task (cutoffs set on all healthy controls): essential tremor stands out most 
 - The rules and the recalibrated trial model are about equal. The model needs **real labelled recordings** (more people, careful imitated tremor) before it can beat the rules.
 - Don't add PADS windows to training as they are: the recordings differ from ours (gravity removed, 100 Hz, other device setup), so a model could learn the dataset instead of tremor.
 - Cite PADS (Varghese et al., npj Parkinson's Disease 2024; doi:10.13026/m0w9-zx22) on any screen or slide that uses it; non-commercial use only.
+
+## Does PADS line up with our watch? (normalisation check)
+
+Script: [`scripts/check_pads_alignment.py`](../scripts/check_pads_alignment.py). Our rest windows (p01, 10 windows) against PADS healthy controls at rest (Relaxed, RelaxedTask: 632 windows, 79 people), with the backend's 15 features. A "which dataset?" classifier (ROC AUC; 0.5 = indistinguishable) is compared with the same test for one PADS person against the other 78.
+
+| Comparison | All 15 features | Without gravity-angle drift | Frequency/shape only |
+| --- | --- | --- | --- |
+| One PADS healthy person vs the other 78 (median [10th–90th pct]) | 0.85 [0.64–0.97] | 0.85 [0.68–0.97] | 0.75 [0.52–0.89] |
+| Our p01 vs PADS healthy | 0.94 | 0.90 | 0.97 |
+
+- Without gravity-angle drift, our watch differs from PADS about as much as a distinctive PADS person differs from the others: mostly a person effect, not a device effect.
+- **Gravity-angle drift can't be aligned**: PADS has gravity removed. Adding a constant gravity makes it worse (gap 8–9 IQRs). Mark that feature as missing for PADS rows (XGBoost handles NaN) rather than inventing gravity.
+- Slow-movement power (0.3–3 Hz) is lower in PADS (Apple's user acceleration filters slow motion into gravity). High-pass filtering our data to imitate it did not help, so keep our data as recorded.
+- Sample rate barely matters (100 Hz vs decimated 50 Hz score alike); decimate to 50 Hz anyway so both go through the same code.
+- Frequency/shape features differ a little more than for a typical person (peak concentration most). With one recorded person this can't be separated from "just p01": record 2–3 more people resting the PADS way (hands still on the lap) and rerun.
+- `scripts/import_pads.py` maps `Relaxed1`, `Relaxed2`, `Entrainment1`… but PADS v1.0.0 files are named `Relaxed`, `RelaxedTask`, `Entrainment`, so the rest tasks are skipped (a 3-person test imported only StretchHold, HoldWeight, DrinkGlas, CrossArms, TouchNose).
