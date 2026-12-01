@@ -4,9 +4,23 @@
 // backend has accounts, the paid Apple Developer Program is set up and there is a Google OAuth client ID.
 import SwiftUI
 
+/// What differs between the patient's and the guardian's sign-in.
+struct LoginStyle {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let blurb: String
+}
+
 struct LoginView: View {
+    let role: AppModel.Role
+    let style: LoginStyle
+    /// Sign up (create an account) or log in. The parent owns it so the landing page and this screen agree.
+    let signUp: Bool
+    let back: () -> Void
+    let switchMode: () -> Void
+
     @Environment(AppModel.self) private var model
-    @State private var mode: Mode = .signIn
     @State private var by: By = .email
     @State private var name = ""
     @State private var email = ""
@@ -18,7 +32,6 @@ struct LoginView: View {
     @State private var provider: Account.Method?
     @FocusState private var focus: Field?
 
-    enum Mode: String, CaseIterable, Identifiable { case signIn = "Sign In", create = "Create Account"; var id: Self { self } }
     enum By: String, CaseIterable, Identifiable { case email = "Email", phone = "Phone"; var id: Self { self } }
     enum Field { case name, contact, password, confirm }
 
@@ -27,8 +40,10 @@ struct LoginView: View {
             VStack(spacing: 28) {
                 header
                 form
-                divider
-                providers
+                if signUp {
+                    divider
+                    providers
+                }
                 Text("Accounts are saved on this iPhone only. Apple and Google sign-in are demos for now.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .padding(.horizontal, 8)
@@ -38,39 +53,37 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .headerWash()
+        .headerWash(style.tint)
+        .overlay(alignment: .topLeading) {
+            Button("Back", systemImage: "chevron.left", action: back)
+                .labelStyle(.iconOnly).padding(.leading, 20).padding(.top, 8)
+        }
         .appearanceOverlay()
-        .sheet(item: $provider) { p in ProviderSheet(method: p) { model.signInWithProvider($0) } }
-        .onAppear { if !model.hasSavedAccounts { mode = .create } }
-        .onChange(of: mode) { error = nil; password = ""; confirm = "" }
+        .sheet(item: $provider) { p in ProviderSheet(method: p) { model.signInWithProvider(role: role, $0) } }
+        .onChange(of: signUp) { error = nil; password = ""; confirm = "" }
         .onChange(of: by) { error = nil; focus = nil }
     }
 
     private var header: some View {
         VStack(spacing: 14) {
-            IconTile(symbol: "waveform.path", tint: .teal, size: 84)
-                .shadow(color: .teal.opacity(0.35), radius: 16, y: 8)
-            Text("Kineon").font(.largeTitle.weight(.bold))
-            Text(mode == .signIn ? "Welcome back. Sign in to see your readings."
-                                 : "Create an account to track your tremor and share it with your neurologist.")
+            IconTile(symbol: style.symbol, tint: style.tint, size: 84)
+                .shadow(color: style.tint.opacity(0.35), radius: 16, y: 8)
+            Text(signUp ? "Sign up as \(style.title)" : "Log in as \(style.title)")
+                .font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
+            Text(signUp ? style.blurb : "Welcome back. Enter the email or phone number and password you signed up with.")
                 .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
 
     private var form: some View {
         VStack(spacing: 14) {
-            Picker("Mode", selection: $mode) {
-                ForEach(Mode.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.segmented)
-
             Picker("Use", selection: $by) {
                 ForEach(By.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
 
             VStack(spacing: 0) {
-                if mode == .create {
+                if signUp {
                     field("person", "Full name", text: $name)
                         .textContentType(.name).textInputAutocapitalization(.words)
                         .focused($focus, equals: .name).submitLabel(.next)
@@ -90,12 +103,12 @@ struct LoginView: View {
                 .focused($focus, equals: .contact).submitLabel(.next)
                 .onSubmit { focus = .password }
                 Divider().padding(.leading, 48)
-                secure("lock", mode == .create ? "Password (8 or more characters)" : "Password", text: $password)
-                    .textContentType(mode == .create ? .newPassword : .password)
+                secure("lock", signUp ? "Password (8 or more characters)" : "Password", text: $password)
+                    .textContentType(signUp ? .newPassword : .password)
                     .focused($focus, equals: .password)
-                    .submitLabel(mode == .create ? .next : .go)
-                    .onSubmit { if mode == .create { focus = .confirm } else { submit() } }
-                if mode == .create {
+                    .submitLabel(signUp ? .next : .go)
+                    .onSubmit { if signUp { focus = .confirm } else { submit() } }
+                if signUp {
                     Divider().padding(.leading, 48)
                     secure("lock.rotation", "Confirm password", text: $confirm)
                         .textContentType(.newPassword)
@@ -111,7 +124,7 @@ struct LoginView: View {
 
             Button(action: submit) {
                 Group {
-                    if working { ProgressView() } else { Text(mode == .signIn ? "Sign In" : "Create Account").font(.headline) }
+                    if working { ProgressView() } else { Text(signUp ? "Sign Up" : "Log In").font(.headline) }
                 }
                 .frame(maxWidth: .infinity).padding(.vertical, 6)
             }
@@ -119,7 +132,10 @@ struct LoginView: View {
             .controlSize(.large)
             .disabled(problem != nil || working)
 
-            if mode == .signIn {
+            Button(signUp ? "Already have an account? Log in" : "No account? Sign up", action: switchMode)
+                .font(.subheadline.weight(.semibold))
+
+            if !signUp {
                 Text("Forgot your password? It can't be reset yet, because accounts are only on this iPhone.")
                     .font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
             }
@@ -165,10 +181,10 @@ struct LoginView: View {
     private var showProblem: Bool { !contact.isEmpty }
 
     private var problem: String? {
-        if mode == .create, name.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter your name." }
+        if signUp, name.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter your name." }
         if let p = by == .email ? Validate.email(contact) : Validate.phone(contact) { return p }
         if password.isEmpty { return "Enter your password." }
-        if mode == .create {
+        if signUp {
             if password.count < LocalAccounts.minPassword { return "Use at least 8 characters for the password." }
             if confirm != password { return "The passwords don't match." }
         }
@@ -180,16 +196,16 @@ struct LoginView: View {
         working = true
         defer { working = false }
         do {
-            if mode == .create {
-                try model.createAccount(name: name.trimmingCharacters(in: .whitespaces), contact: contact,
+            if signUp {
+                try model.createAccount(role: role, name: name.trimmingCharacters(in: .whitespaces), contact: contact,
                                         method: by == .email ? .email : .phone, password: password)
             } else {
-                try model.signIn(contact: contact, password: password)
+                try model.signIn(role: role, contact: contact, password: password)
             }
             password = ""; confirm = ""
         } catch {
             self.error = error.localizedDescription
-            if (error as? AccountError) == .exists { mode = .signIn }
+            if (error as? AccountError) == .exists || (error as? AccountError) == .notFound { switchMode() }
         }
     }
 }

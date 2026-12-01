@@ -18,15 +18,30 @@ final class AppModel {
     var patientIdText: String {
         didSet {
             defaults.set(patientIdText, forKey: "patientId")
-            if oldValue != patientIdText { loadReadingHistory(); pushToWatch(); rememberAccountState() }
+            if oldValue != patientIdText { syncPatientRef(); loadReadingHistory(); pushToWatch(); rememberAccountState() }
         }
     }
+    /// Which signed-in role the app opens on. Both can stay signed in on one iPhone.
+    private(set) var activeRole: Role? { didSet { defaults.set(activeRole?.rawValue, forKey: "activeRole") } }
+    /// The role whose sign-in screen is open (the landing page, or "Switch to ..."). Not saved.
+    var pickedRole: Role?
+    /// The code a guardian types to add this patient, made once per patient account on this iPhone.
+    private(set) var patientCode: String?
     /// "system" (follow the iPhone, the default), "light" or "dark".
     var themeMode: String { didSet { defaults.set(themeMode, forKey: "themeMode") } }
     private(set) var isSetUp: Bool { didSet { defaults.set(isSetUp, forKey: "setupDone") } }
     /// The signed-in person. Demo sign-in: kept on this iPhone only, nothing is verified.
     private(set) var account: Account? {
         didSet { defaults.set(account.flatMap { try? JSONEncoder().encode($0) }, forKey: "account") }
+    }
+
+    /// A guardian (carer) signed in on this iPhone instead of a patient.
+    private(set) var guardianAccount: Account? {
+        didSet { defaults.set(guardianAccount.flatMap { try? JSONEncoder().encode($0) }, forKey: "guardianAccount") }
+    }
+    /// Who the guardian looks after. Nil until the guardian's setup is done.
+    private(set) var guardianProfile: GuardianProfile? {
+        didSet { defaults.set(guardianProfile.flatMap { try? JSONEncoder().encode($0) }, forKey: "guardianProfile") }
     }
 
     var server: URL? { SetupInput.serverURL(serverText) }
@@ -79,6 +94,9 @@ final class AppModel {
         patientIdText = defaults.string(forKey: "patientId") ?? ""
         isSetUp = defaults.bool(forKey: "setupDone")
         themeMode = defaults.string(forKey: "themeMode") ?? "system"
+        activeRole = defaults.string(forKey: "activeRole").flatMap(Role.init(rawValue:))
+        guardianAccount = defaults.data(forKey: "guardianAccount").flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
+        guardianProfile = defaults.data(forKey: "guardianProfile").flatMap { try? JSONDecoder().decode(GuardianProfile.self, from: $0) }
         account = defaults.data(forKey: "account").flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
         try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         outbox = Outbox.load(from: outboxURL)
@@ -91,8 +109,10 @@ final class AppModel {
         watch.onDose = { [weak self] d in Task { await self?.logDose(d) } }
         watch.onActivated = { [weak self] in self?.pushToWatch() }
         live.onWindow = { [weak self] w in await self?.ingestLive(w) ?? (nil, false) }
-        migrateLegacyAccount()
+        migrateLegacyAccounts()
         medical = MedicalInfo.load(for: account?.localId)
+        if account != nil, activeRole == nil { activeRole = .patient }
+        syncPatientRef()
     }
 
     var usual: Double? { baseline?.medianScore }
@@ -132,24 +152,28 @@ final class AppModel {
 
     // MARK: Account
 
-    /// Creates an account on this iPhone and signs in to it. Setup and health details come next.
-    func createAccount(name: String, contact: String, method: Account.Method, password: String) throws {
+    /// Creates a patient or guardian account on this iPhone and signs in to it. Setup comes next.
+    func createAccount(role: Role = .patient, name: String, contact: String, method: Account.Method, password: String) throws {
         guard password.count >= LocalAccounts.minPassword else { throw AccountError.weakPassword }
         let key = LocalAccounts.key(contact)
-        guard !accounts.contains(where: { $0.key == key }) else { throw AccountError.exists }
+        guard record(role, key: key) == nil else { throw AccountError.exists }
         let id = UUID()
         var a = Account(name: name, contact: contact, method: method)
         a.localId = id
         let salt = LocalAccounts.makeSalt()
-        let record = LocalAccount(id: id, account: a, key: key, salt: salt, hash: LocalAccounts.hash(password, salt: salt))
-        try store(record)
-        activate(record)
+        let r = LocalAccount(id: id, account: a, key: key, salt: salt, hash: LocalAccounts.hash(password, salt: salt), role: role)
+        try store(r)
+        activate(r)
+    }
+
+    private func record(_ role: Role, key: String) -> LocalAccount? {
+        accounts.first { $0.key == key && $0.isRole == role }
     }
 
     /// Signs in with email or phone and password, restoring that account's patient ID, server, setup and medical
     /// details. An account saved before passwords existed takes the password typed now as its password.
-    func signIn(contact: String, password: String) throws {
-        guard var record = accounts.first(where: { $0.key == LocalAccounts.key(contact) }) else { throw AccountError.notFound }
+    func signIn(role: Role = .patient, contact: String, password: String) throws {
+        guard var record = record(role, key: LocalAccounts.key(contact)) else { throw AccountError.notFound }
         if record.hash == nil {
             guard password.count >= LocalAccounts.minPassword else { throw AccountError.weakPassword }
             let salt = LocalAccounts.makeSalt()
@@ -163,28 +187,37 @@ final class AppModel {
     }
 
     /// Demo Apple / Google sign-in: no password; the same name and email return to the same account.
-    func signInWithProvider(_ a: Account) {
+    func signInWithProvider(role: Role = .patient, _ a: Account) {
         let key = "\(a.method.rawValue):\(LocalAccounts.key(a.contact))"
-        if let record = accounts.first(where: { $0.key == key }) { activate(record); return }
+        if let existing = record(role, key: key) { activate(existing); return }
         var a = a
         let id = UUID()
         a.localId = id
-        let record = LocalAccount(id: id, account: a, key: key)
+        let record = LocalAccount(id: id, account: a, key: key, role: role)
         try? store(record)
         activate(record)
     }
 
-    var hasSavedAccounts: Bool { !accounts.isEmpty }
+    func hasSavedAccounts(_ role: Role) -> Bool { accounts.contains { $0.isRole == role } }
 
     private func activate(_ r: LocalAccount) {
+        pickedRole = nil
+        if r.isRole == .guardian {
+            guardianAccount = r.account
+            guardianProfile = r.guardianProfile
+            activeRole = .guardian
+            return
+        }
         activating = true
         defer { activating = false }
+        activeRole = .patient
         account = r.account
         isSetUp = r.setupDone
         if let server = r.server { serverText = server }
         patientIdText = r.patientId ?? r.account.suggestedPatientId
         medical = MedicalInfo.load(for: r.id)
         latest = nil; latestAt = nil; latestSource = nil; baseline = nil
+        syncPatientRef()
         loadReadingHistory()
         pushToWatch()
         if isSetUp { Task { await refresh() } }
@@ -208,17 +241,106 @@ final class AppModel {
         try? store(r)
     }
 
-    /// An account signed in before local accounts existed becomes one, with no password until the next sign-in.
-    private func migrateLegacyAccount() {
-        guard var a = account, a.localId == nil else { return }
-        let id = UUID()
-        a.localId = id
-        let key = a.method == .email || a.method == .phone
-            ? LocalAccounts.key(a.contact) : "\(a.method.rawValue):\(LocalAccounts.key(a.contact))"
-        let record = LocalAccount(id: id, account: a, key: key, patientId: patientIdText, server: serverText, setupDone: isSetUp)
-        guard (try? store(record)) != nil else { return }
-        try? FileManager.default.moveItem(at: MedicalInfo.fileURL, to: MedicalInfo.fileURL(for: id))
-        account = a
+    /// Accounts from before passwords (signed in now, or in the old password-free list) become saved accounts with no
+    /// password; the next sign-in sets it.
+    private func migrateLegacyAccounts() {
+        func key(_ a: Account) -> String {
+            a.method == .email || a.method == .phone ? LocalAccounts.key(a.contact) : "\(a.method.rawValue):\(LocalAccounts.key(a.contact))"
+        }
+        if var a = account, a.localId == nil {
+            let id = record(.patient, key: key(a))?.id ?? UUID()
+            a.localId = id
+            let r = LocalAccount(id: id, account: a, key: key(a), patientId: patientIdText, server: serverText, setupDone: isSetUp, role: .patient)
+            if (try? store(r)) != nil {
+                try? FileManager.default.moveItem(at: MedicalInfo.fileURL, to: MedicalInfo.fileURL(for: id))
+                account = a
+            }
+        }
+        if var g = guardianAccount, g.localId == nil {
+            let id = record(.guardian, key: key(g))?.id ?? UUID()
+            g.localId = id
+            if (try? store(LocalAccount(id: id, account: g, key: key(g), role: .guardian, guardianProfile: guardianProfile))) != nil {
+                guardianAccount = g
+            }
+        }
+        struct Registered: Codable { let role: Role; let account: Account }
+        if let old = defaults.data(forKey: "registry").flatMap({ try? JSONDecoder().decode([Registered].self, from: $0) }) {
+            for r in old where record(r.role, key: key(r.account)) == nil {
+                var a = r.account
+                a.localId = UUID()
+                try? store(LocalAccount(id: a.localId!, account: a, key: key(a), role: r.role))
+            }
+            defaults.removeObject(forKey: "registry")
+        }
+    }
+
+    // MARK: Roles and guardians
+
+    enum Role: String, Codable { case patient, guardian }
+
+    /// Switches to a role that is already signed in, or opens its sign-in screen.
+    func switchRole(_ role: Role) {
+        if (role == .patient ? account : guardianAccount) != nil { pickedRole = nil; activeRole = role } else { pickedRole = role }
+    }
+
+    // Adding a patient by code. All on this iPhone. Demo only: the code is not a secret and no server is involved.
+    struct PatientRef: Codable { let code: String; let key: String; let name: String; let patientId: String }
+
+    private var patientRefs: [PatientRef] {
+        defaults.data(forKey: "patientRefs").flatMap { try? JSONDecoder().decode([PatientRef].self, from: $0) } ?? []
+    }
+
+    /// Keeps this patient's code, name and patient ID current so a guardian who added them sees changes.
+    private func syncPatientRef() {
+        guard let a = account else { return }
+        let refs = patientRefs
+        var code = refs.first { $0.key == a.key }?.code
+        while code == nil {
+            let c = String(format: "%06d", Int.random(in: 0..<1_000_000))
+            if !refs.contains(where: { $0.code == c }) { code = c }
+        }
+        let rest = refs.filter { $0.key != a.key }
+        defaults.set(try? JSONEncoder().encode(rest + [PatientRef(code: code!, key: a.key, name: a.name, patientId: patientId ?? "")]),
+                     forKey: "patientRefs")
+        patientCode = code
+    }
+
+    /// The patient a guardian added, as the patient last saved their details.
+    var linkedPatient: PatientRef? {
+        guardianProfile?.patientCode.flatMap { c in patientRefs.first { $0.code == c } }
+    }
+
+    /// Adds the patient with this code to the guardian. False when no patient on this iPhone has it.
+    func linkPatient(code: String) -> Bool {
+        let c = code.trimmingCharacters(in: .whitespaces)
+        guard let ref = patientRefs.first(where: { $0.code == c }) else { return false }
+        var p = guardianProfile ?? GuardianProfile(patientName: ref.name)
+        p.patientName = ref.name
+        p.patientCode = ref.code
+        saveGuardianProfile(p)
+        return true
+    }
+
+    func unlinkPatient() {
+        guard var p = guardianProfile else { return }
+        p.patientCode = nil
+        saveGuardianProfile(p)
+    }
+
+    func saveGuardianProfile(_ p: GuardianProfile) {
+        guardianProfile = p
+        if let id = guardianAccount?.localId, var r = accounts.first(where: { $0.id == id }) {
+            r.guardianProfile = p
+            try? store(r)
+        }
+    }
+
+    /// Signs the guardian out. Their profile is kept with the account and comes back at the next sign-in.
+    func signOutGuardian() {
+        if let p = guardianProfile { saveGuardianProfile(p) }
+        guardianAccount = nil
+        guardianProfile = nil
+        activeRole = account != nil ? .patient : nil
     }
 
     func rename(_ name: String) {
@@ -255,6 +377,8 @@ final class AppModel {
     func signOut() {
         rememberAccountState()
         account = nil
+        patientCode = nil
+        activeRole = guardianAccount != nil ? .guardian : nil
         medical = MedicalInfo()
         resetSetup()
         patientIdText = ""
@@ -548,6 +672,13 @@ private struct ReadingScope: Equatable {
     }
 }
 
+/// The person a guardian looks after. Kept on this iPhone only.
+struct GuardianProfile: Codable, Equatable {
+    var patientName: String
+    var relationship: String = ""
+    var patientCode: String?
+}
+
 /// Who is using the app and how they signed in. Checked against accounts on this iPhone only, not a server.
 struct Account: Codable, Equatable {
     enum Method: String, Codable { case email, phone, apple, google
@@ -559,6 +690,9 @@ struct Account: Codable, Equatable {
     var since: Date = .now
     /// The saved account on this iPhone (LocalAccount.id). Nil only for accounts from before local accounts.
     var localId: UUID?
+
+    /// Email in lower case, or phone digits only, so sign-in matches however it was typed.
+    var key: String { LocalAccounts.key(contact) }
 
     var firstName: String { name.split(separator: " ").first.map(String.init) ?? name }
 

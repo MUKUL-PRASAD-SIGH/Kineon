@@ -30,15 +30,15 @@ struct RootView: View {
                 // The sign-in screen for a role: from the landing page, or "Switch to ...".
                 switch role {
                 case .patient:
-                    LoginView(style: LoginStyle(symbol: "person.fill", tint: .teal, title: "Patient",
-                                                blurb: "Sign in to track your tremor and share it with your neurologist and Guardian."),
-                              signUp: signUp, back: { model.pickedRole = nil }, switchMode: { signUp.toggle() },
-                              find: { model.findAccount(.patient, contact: $0) }) { model.pickedRole = nil; model.signIn($0) }
+                    LoginView(role: .patient,
+                              style: LoginStyle(symbol: "person.fill", tint: .teal, title: "Patient",
+                                                blurb: "Sign up to track your tremor and share it with your neurologist and Guardian."),
+                              signUp: signUp, back: { model.pickedRole = nil }, switchMode: { signUp.toggle() })
                 case .guardian:
-                    LoginView(style: LoginStyle(symbol: "shield.lefthalf.filled", tint: .indigo, title: "Guardian",
-                                                blurb: "Sign in to look after a loved one."),
-                              signUp: signUp, back: { model.pickedRole = nil }, switchMode: { signUp.toggle() },
-                              find: { model.findAccount(.guardian, contact: $0) }) { model.pickedRole = nil; model.signInGuardian($0) }
+                    LoginView(role: .guardian,
+                              style: LoginStyle(symbol: "shield.lefthalf.filled", tint: .indigo, title: "Guardian",
+                                                blurb: "Sign up to look after a loved one."),
+                              signUp: signUp, back: { model.pickedRole = nil }, switchMode: { signUp.toggle() })
                 }
             } else if model.activeRole == .guardian, model.guardianAccount != nil {
                 GuardianApp()
@@ -52,7 +52,7 @@ struct RootView: View {
         }
         .animation(.default, value: model.account == nil)
         .animation(.default, value: model.guardianAccount == nil)
-        .animation(.default, value: picked)
+        .animation(.default, value: model.pickedRole)
         // Retry queued readings while the app is open.
         .task(id: phase) {
             guard phase == .active, model.isSetUp, model.account != nil else { return }

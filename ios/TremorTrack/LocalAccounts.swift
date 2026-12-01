@@ -1,5 +1,5 @@
-// Accounts kept on this iPhone so a person signs in with email or phone and a password instead of entering their
-// details again. Each account remembers its patient ID, server and whether setup is finished; its medical details
+// Accounts kept on this iPhone, for patients and guardians, so a person signs in with email or phone and a password
+// instead of entering their details again. Each account remembers its patient ID, server and whether setup is finished; its medical details
 // are stored in their own file (MedicalInfo.fileURL(for:)).
 // shortcut: local only. The list lives in the Keychain (this device only) and passwords are stored as salted
 // PBKDF2-SHA256 hashes. Signing in on another phone needs real accounts on the backend.
@@ -18,6 +18,12 @@ struct LocalAccount: Codable, Identifiable, Equatable {
     var patientId: String?
     var server: String?
     var setupDone = false
+    /// Patient or guardian. Nil means patient (accounts saved before roles existed).
+    var role: AppModel.Role?
+    /// A guardian's details about who they look after, kept across log out.
+    var guardianProfile: GuardianProfile?
+
+    var isRole: AppModel.Role { role ?? .patient }
 }
 
 enum AccountError: LocalizedError, Equatable {

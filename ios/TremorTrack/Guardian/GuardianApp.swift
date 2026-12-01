@@ -1,6 +1,7 @@
 // The guardian's app: setup (who do you look after?), then home.
 // Placeholder: live readings from the patient aren't connected yet, and the screen says so.
 import SwiftUI
+import TremorKit
 
 struct GuardianApp: View {
     @Environment(AppModel.self) private var model
