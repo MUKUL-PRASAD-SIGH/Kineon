@@ -1,123 +1,176 @@
-# Training the NeuroSense XGBoost model
+# Training the Kineon tremor model
 
-Train a binary classifier to detect tremor in a 10-second wrist accelerometer window. The first version targets the Apple Watch’s nominal 50 Hz stream. The current backend uses a signal-quality gate and spectral rules in [`score.py`](backend/app/sense/score.py). Use those rules as the baseline. Keep the existing 0–100 intensity score and its confidence band separate from the classifier’s probability of tremor.
+Kineon chooses its tremor model by testing three candidates on the same Apple Watch windows and keeping the one with the fewest false "tremor" calls on everyday movement. The candidates are today's spectral rules, XGBoost on shared features, and Oxford's pretrained wrist model (ssl-wearables) fine-tuned for tremor. Training and comparison run in Google Colab; everything before that runs on the laptop.
 
-## 1. Prepare the motion data and labels
+The model answers one question per 10-second window: tremor or not. A window it is not confident about is answered "Not sure". The 0–100 intensity score and its confidence band stay with the existing scorer in [`score.py`](backend/app/sense/score.py). The quality gate runs first and is not replaced.
 
-- Download [PADS v1.0.0](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) for research and prototyping. Locate the directory containing both `patients/` and `movement/timeseries/`. PADS records wrist acceleration in g at 100 Hz. Review the dataset’s noncommercial license before reusing or distributing material. [PADS license](https://physionet.org/content/parkinsons-disease-smartwatch/view-license/1.0.0/)
-- Use PADS to exercise data loading, segmentation and feature extraction. Its participant diagnoses and movement-task names are metadata. They do not establish whether an individual window contains tremor.
-- Build the supervised set from labeled wrist windows, including real tremor, quiet periods and challenging negatives such as walking, writing, eating and brushing. Have reviewers label each window `tremor`, `not_tremor` or `unsure`. Write down the label criteria and adjudicate disagreements. Keep uncertain windows for abstention analysis and exclude them from binary fitting.
-- Collect raw windows and labels in a dedicated, approved training dataset with pseudonymous participant IDs. The application’s [review queue](backend/app/schemas.py) stores score results and reviews a selected subset of windows. The main SQLite score history does not retain the raw accelerometer arrays needed to reconstruct features. Keep raw recordings and participant manifests out of Git.
+Why this matters: today a steady 4 Hz brushing motion scores 69.2 and is called resting tremor. The model's job is to stop that without missing real tremor. For the pitch and the competitive context, see [`docs/model-moats-and-positioning.md`](docs/model-moats-and-positioning.md).
 
-Run the existing PADS summary from the repository root. Adjust `PADS_ROOT` if your extract has a different directory name.
+## The pipeline at a glance
+
+| Step | Where | Command or file | Status |
+| --- | --- | --- | --- |
+| 1. Record labelled windows from the watch | Laptop backend in capture mode | `KINEON_CAPTURE_DIR=data/capture` + `POST /v2/capture/label` | Built |
+| 2. Build the training set | Laptop | `scripts/build_training_set.py` | Built |
+| 3. Train and compare the three candidates | Google Colab | `notebooks/kineon_training_colab.ipynb` | Built; tested locally on synthetic data without the ssl-wearables part |
+| 4. Bring the winning model into the backend | Laptop backend | model gate between quality checks and score (plan task B4) | Not built |
+
+To try the pipeline before any real recording exists, generate a fake capture folder with `scripts/make_synthetic_capture.py`. Its results only show the code runs.
+
+## 1. Record labelled windows (capture mode)
+
+The watch already sends 10 s windows of 3-axis motion at 50 Hz, in g with gravity included, plus the gyroscope. In capture mode the backend also saves each raw window with the label you set, so no app change is needed.
+
+**Start the backend in capture mode**, on a separate database so practice readings stay out of real history:
 
 ```bash
 cd backend
-PADS_ROOT=data/pads/raw/pads-parkinsons-disease-smartwatch-dataset-1.0.0
-test -d "$PADS_ROOT/patients" && test -d "$PADS_ROOT/movement/timeseries" &&
-  PYTHONPATH=. uv run --locked python ../scripts/eval_pads.py "$PADS_ROOT"
+KINEON_CAPTURE_DIR=data/capture KINEON_DB=data/capture.db \
+  uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-This is a diagnostic summary of the current rules. The model comparison in step 4 uses labeled windows.
+`--host 0.0.0.0` lets the phone reach the laptop. Use it only on a trusted network such as your own hotspot.
 
-## 2. Build the feature table
-
-1. Parse accelerometer XYZ in g. The PADS loader in [`eval_pads.py`](scripts/eval_pads.py) reads these columns with `x[:, 1:4]`. Use the timestamps and sample rate to detect gaps. For regular PADS traces, apply antialiasing before downsampling from 100 Hz to 50 Hz. Segment each wrist and recording independently into nonoverlapping 10-second windows. Keep capture source, task and session in the manifest for evaluation.
-2. Apply the current quality checks for malformed, short, clipped, flat or noisy signals. Keep counts and reasons for rejected windows. Separate those checks from the current `voluntary_movement` rule, which is part of the comparator. Keep valid voluntary-motion windows in the training set.
-3. Extract features from the detrended XYZ signal. Use Welch spectra with 2-second segments and sum power across axes, following [`score.py`](backend/app/sense/score.py). Share the feature extractor and its settings between training and inference.
-
-| Feature column | Definition |
-| --- | --- |
-| `low_rms_g` | Square root of integrated power in 0.3–3 Hz |
-| `tremor_rms_g` | Square root of integrated power in 3–12 Hz |
-| `hf_rms_g` | Square root of integrated power in 12–24 Hz |
-| `dominant_hz` | Strongest spectral bin in the 3–12 Hz band |
-| `peak_concentration` | Share of 3–12 Hz power within 1 Hz of the dominant peak, using the band limits |
-| `frequency_drift_hz` | Standard deviation of the dominant tremor-band frequency across three equal subwindows |
-
-Write `backend/data/training/windows.csv` with one row per quality-passing window. Include `participant_id`, a unique `window_id`, `label`, and the six features above. Save window provenance and rejected-window counts alongside the table. Record how the extractor handles zero band power and invalid values. Keep diagnoses, participant identifiers, task names and wrist labels out of the feature matrix.
-
-## 3. Train a first candidate
-
-Run this from `backend/` after preparing the CSV. It creates roughly 60% train, 20% validation and 20% test splits, grouped by participant. Both wrists and all recording sessions from a participant stay together. Check class and participant counts in every split. Keep the test participants fixed for later tuning runs. [Grouped stratification in scikit-learn](https://scikit-learn.org/stable/modules/generated/sklearn.model_selection.StratifiedGroupKFold.html)
-
-The command uses the CPU-only XGBoost package in a temporary environment. Use `xgboost` if a CPU-only wheel is unavailable for your platform. [XGBoost installation](https://xgboost.readthedocs.io/en/stable/install.html) · [uv script dependencies](https://docs.astral.sh/uv/guides/scripts/)
+**Set the label before each activity.** `patient_id` is the id the app uses; `participant` and `session` are pseudonymous codes (lower-case letters, digits, `-` and `_`, never a name):
 
 ```bash
-uv run --no-project --python 3.13 --with xgboost-cpu --with scikit-learn --with pandas python - <<'PY'
-import importlib.metadata
-import json
-import sys
-from pathlib import Path
-
-import numpy as np
-import pandas as pd
-from sklearn.metrics import average_precision_score
-from sklearn.model_selection import StratifiedGroupKFold
-from xgboost import XGBClassifier
-
-seed = 42
-features = [
-    "low_rms_g", "tremor_rms_g", "hf_rms_g", "dominant_hz",
-    "peak_concentration", "frequency_drift_hz",
-]
-labels = {"not_tremor": 0, "tremor": 1}
-data = pd.read_csv("data/training/windows.csv", dtype={"participant_id": str, "window_id": str})
-if data["label"].isna().any() or not set(data["label"]) <= {*labels, "unsure"}:
-    raise ValueError("Every row must have a valid reviewer label")
-data = data[data["label"].isin(labels)].reset_index(drop=True)
-x = data[features]
-y = data["label"].map(labels)
-groups = data["participant_id"]
-if groups.isna().any() or data["window_id"].isna().any() or not data["window_id"].is_unique:
-    raise ValueError("Participant IDs are required, and window IDs must be unique")
-if not np.isfinite(x.to_numpy(dtype=float)).all():
-    raise ValueError("Resolve missing or nonfinite features before fitting")
-
-outer = StratifiedGroupKFold(n_splits=5, shuffle=True, random_state=seed)
-inner = StratifiedGroupKFold(n_splits=4, shuffle=True, random_state=seed)
-dev, test = next(outer.split(x, y, groups))
-train_rel, val_rel = next(inner.split(x.iloc[dev], y.iloc[dev], groups.iloc[dev]))
-train, val = dev[train_rel], dev[val_rel]
-
-splits = {"train": train, "validation": val, "test": test}
-participants = {name: set(groups.iloc[idx]) for name, idx in splits.items()}
-for name, idx in splits.items():
-    if y.iloc[idx].nunique() != 2:
-        raise ValueError(f"{name} needs examples of both classes from its own participants")
-    print(name, "participants", len(participants[name]), "windows by label", y.iloc[idx].value_counts().to_dict())
-assert sum(map(len, participants.values())) == len(set.union(*participants.values()))
-
-model = XGBClassifier(
-    objective="binary:logistic", tree_method="hist", eval_metric="aucpr",
-    n_estimators=500, max_depth=3, learning_rate=0.05,
-    early_stopping_rounds=25, random_state=seed, n_jobs=4,
-)
-model.fit(x.iloc[train], y.iloc[train], eval_set=[(x.iloc[val], y.iloc[val])], verbose=False)
-val_probs = model.predict_proba(x.iloc[val])[:, 1]
-print("Validation average precision", round(average_precision_score(y.iloc[val], val_probs), 4))
-
-out = Path("data/training/candidate")
-out.mkdir(parents=True, exist_ok=False)
-model.save_model(str(out / "tremor.ubj"))
-manifest = pd.concat([data.iloc[idx][["window_id", "participant_id"]].assign(split=name)
-                      for name, idx in splits.items()])
-manifest.to_csv(out / "splits.csv", index=False)
-metadata = {
-    "features": features, "labels": labels, "sample_rate_hz": 50, "window_seconds": 10,
-    "seed": seed, "best_iteration": model.best_iteration, "python": sys.version.split()[0],
-    "packages": {name: importlib.metadata.version(name) for name in
-                 ("xgboost-cpu", "scikit-learn", "pandas", "numpy", "scipy")},
-}
-(out / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n")
-PY
+curl -X POST localhost:8000/v2/capture/label -H 'Content-Type: application/json' \
+  -d '{"patient_id":"<app patient id>","participant":"p01","session":"s1","label":"brushing"}'
+curl 'localhost:8000/v2/capture/label?patient_id=<app patient id>'   # what is set, and windows saved since
 ```
 
-When using the full XGBoost package, change `xgboost-cpu` to `xgboost` in both the command and the package-version list. Use a fresh artifact directory for each run. The validation set controls early stopping. The test rows are recorded in the manifest without scoring them during training. [XGBoost’s estimator interface](https://xgboost.readthedocs.io/en/stable/python/sklearn_estimator.html)
+From then on, every window that patient id sends is appended to `data/capture/<UTC date>.ndjson` with that label. Windows from a patient id with no label are saved as `none` and dropped later. The lines carry the participant code, not the patient id. When `KINEON_CAPTURE_DIR` is not set, the two routes answer 404 and nothing is saved.
 
-## 4. Evaluate and decide whether to integrate
+**Labels**
 
-1. Use the validation participants to choose tuning settings and cutoffs for tremor, no tremor and abstain. The class probabilities need separate validation if they will be interpreted as calibrated confidence. For repeated tuning, use grouped cross-validation within the development set and reuse the saved test participant IDs.
-2. Freeze the features, model and cutoffs. Evaluate once on the held-out participants from `splits.csv`. Compare with the current spectral rules on the same labeled windows and quality gate. For a binary baseline comparison, choose a 0–100 score cutoff on validation and count existing rule refusals as abstentions. Report the model’s average precision and compare sensitivity, specificity, false positives during voluntary activity and coverage. Show quality refusals and classifier abstentions separately.
-3. Report results by activity and capture source, and estimate uncertainty by resampling participants rather than individual windows. Validate on a separately collected set from the intended Apple Watch workflow before changing runtime behavior.
-4. Save the feature schema, source revision, dataset versions, split manifest, package versions, thresholds and evaluation report with the model. Load the artifact in a fresh process and check that predictions match on fixed inputs. Keep the existing scorer as the fallback during any later backend integration. An abstention should continue to return `insufficient_data` without a numeric score.
+| Label | Class | What to do |
+| --- | --- | --- |
+| `rest` | not tremor | Arm resting on a table or lap, still |
+| `tremor_mimic` | tremor | Imitate a steady resting tremor, about 4–6 Hz |
+| `postural_bottle` | tremor | Hold a bottle out in front and imitate a postural tremor |
+| `brushing` | not tremor | Brush teeth normally; vary the brush between sessions |
+| `writing` | not tremor | Write with pen and with pencil |
+| `stirring` | not tremor | Stir a cup and a pot |
+| `walking` | not tremor | Walk normally, arms free |
+| `waving` | not tremor | Wave hello, at different speeds |
+| `typing` | not tremor | Type on a laptop or phone |
+| `other` | not tremor | Any other everyday activity: eating with the hand, rolling rotis, cooking |
+| `unsure` | dropped | Anything you could not label cleanly |
+| `none` | dropped | Set between activities, so transitions are not trained on |
+
+**Recording plan.** Each person records 3 × 60 s of each label, on both wrists where possible, with the watch snug and loose: about 6 windows per minute. Aim for at least 4 participants × 8 labels × 3 sessions. Write the labelling rules in `docs/labeling.md` before recording, including what to do with transitions.
+
+**Two honest limits.** Imitated tremor is not patient tremor, so say so whenever you report results. Collect only team members' own recordings, with their written consent, until the privacy work in the moats doc is done. Keep `data/capture/` out of Git (`backend/data/` is already ignored).
+
+## 2. Build the training set
+
+```bash
+cd backend
+PYTHONPATH=. uv run python ../scripts/build_training_set.py data/capture --out data/training
+```
+
+It reads every `.ndjson` file and drops, with a count for each reason:
+
+- unreadable lines, and repeat uploads (the watch's outbox retries; the first copy is kept by upload id);
+- `none` and `unsure` labels;
+- windows the quality gate refuses (flat, clipped, too short, too slow a sample rate, noise), because the model never sees those in the app either.
+
+Windows the rules withhold as `voluntary_movement` are kept: that verdict is the rules candidate's answer.
+
+It writes to `data/training/`:
+
+| File | Contents |
+| --- | --- |
+| `windows.csv` | One row per kept window: `window_id`, `participant`, `session`, `label`, binary `y` (1 = tremor), the rules' verdict (`rules_status`, `rules_reason`, `rules_score`), and the 15 features |
+| `windows_ssl.npz` | `X` of shape (N, 3, 300), float32: each window's first 10 s resampled to 30 Hz, still in g with gravity; plus `window_id`. Windows under 9.5 s are left out of this array only |
+| `manifest.json` | Feature version and names, counts of every drop reason, labels per class, participants, and a SHA-256 of each input file |
+
+**Features (version 2).** Computed by [`backend/app/sense/features.py`](backend/app/sense/features.py), the same code the backend will use live, so training and inference cannot drift apart. Spectra follow `score.py`: detrended per axis, Welch with 2 s segments, power summed across axes.
+
+| Feature | What it measures | Why it helps |
+| --- | --- | --- |
+| `low_rms_g` | Root of power in 0.3–3 Hz | Voluntary arm movement lives here |
+| `tremor_rms_g` | Root of power in 3–12 Hz | Tremor strength |
+| `hf_rms_g` | Root of power in 12–24 Hz | Impacts and noise |
+| `dominant_hz` | Strongest frequency in 3–12 Hz | Tremor frequency |
+| `peak_concentration` | Share of 3–12 Hz power within 1 Hz of the peak | Tremor is a narrow peak |
+| `frequency_drift_hz` | Spread of the peak frequency across three sub-windows | Tremor frequency is steady |
+| `spectral_entropy` | How spread out the 3–12 Hz spectrum is (0 to 1) | Brushing and writing are broad |
+| `harmonic_ratio` | Power at twice the peak over power at the peak | Strokes have harmonics |
+| `envelope_cv` | Variation of the rhythm's strength over the window | Brushing waxes and wanes; tremor holds steady |
+| `zero_crossing_cv` | Variation of the rhythm's cycle length | Voluntary rhythm is irregular |
+| `low_to_tremor_ratio` | `low_rms_g` / `tremor_rms_g` | Big slow movement around a small rhythm |
+| `axis_dominance` | Largest single-axis share of tremor-band power | Strokes run along one axis |
+| `gravity_angle_drift_deg` | How much the wrist rotates against gravity | Brushing and stirring rotate the wrist |
+| `gyro_tremor_rms` | Gyroscope power in 3–12 Hz | Rotation component of tremor |
+| `gyro_to_accel_ratio` | Gyroscope over accelerometer tremor power | Rotational versus linear shaking |
+
+Every accelerometer feature is finite for any input, including flat or very short windows. The two gyroscope features are empty (NaN) when no gyroscope data was sent; XGBoost treats that as missing. On synthetic signals, `envelope_cv` is about 0.05 for steady tremor and 0.3–0.6 for brushing; real recordings decide whether that holds. Change `FEATURE_VERSION` whenever a definition changes: a model is valid only for the version it was trained on.
+
+## 3. Train and compare in Colab
+
+1. Open [Google Colab](https://colab.research.google.com), then *File → Upload notebook* and choose `notebooks/kineon_training_colab.ipynb`.
+2. For ssl-wearables, choose *Runtime → Change runtime type → T4 GPU*. XGBoost and the rules run on CPU.
+3. Run all cells. When asked, upload `windows.csv`, `windows_ssl.npz` and `manifest.json` from `backend/data/training/`.
+4. At the end the notebook downloads a zip with the models, their metadata and a comparison report.
+
+Settings at the top: `RUN_SSL` (skip the GPU part), `FREEZE_SSL_BACKBONE`, the cutoff targets `MAX_FALSE_TREMOR` (5%) and `MAX_MISSED_TREMOR` (10%), and the decision-rule limits.
+
+**How testing works.** Each participant is held out in turn: the candidate trains on everyone else, its two cutoffs are chosen on everyone else, and then it answers for the held-out participant. Nobody is ever in both training and test. The notebook needs tremor and not-tremor windows from at least 3 participants each.
+
+**The two cutoffs.** A probability at or above the Tremor cutoff is "Tremor"; the cutoff is the lowest one that keeps false tremor at or under 5% for every everyday activity. A probability at or below the Not-tremor cutoff is "Not tremor"; that cutoff is the highest one that misses at most 10% of tremor windows. In between is "Not sure".
+
+**The three candidates**
+
+| | Rules | XGBoost | ssl-wearables |
+| --- | --- | --- | --- |
+| Input | `rules_score` / 100; a window the rules withhold counts as 0 | The 15 features | `(3, 300)` window at 30 Hz, in g with gravity |
+| Training | None; only the cutoffs are chosen | `max_depth` 3, 300 trees, learning rate 0.05, subsampling 0.8, class weight from the tremor share | `harnet10`, pretrained, new 2-class head (1024 → 512 → 2). Adam, learning rate 1e-4, `amsgrad`; class-weighted loss; up to 30 epochs with early stopping (patience 5); random axis swaps and rotations on training windows |
+| Cutoffs chosen on | Training participants | Inner leave-one-participant-out on the training participants | One held-back training participant (also used for early stopping) |
+| Licence | Ours | Apache 2.0 | Oxford Academic Use Licence: research only |
+
+The ssl-wearables settings follow the Oxford fine-tuning script ([`downstream_task_evaluation.py`](https://github.com/OxWearables/ssl-wearables/blob/main/downstream_task_evaluation.py)): `torch.hub.load("OxWearables/ssl-wearables", "harnet10", class_num=2, pretrained=True)` loads the UK Biobank backbone and leaves the head untrained. Their code does not normalise or clip the input at fine-tuning time; the notebook checks that the median vector magnitude is about 1 g before training.
+
+**What is reported for each candidate**
+
+- false "tremor" rate on each everyday activity, brushing and writing first;
+- tremor recall (tremor windows answered "Tremor") and missed tremor (answered "Not tremor");
+- share of windows answered "Not sure";
+- average precision, with a 95% range from resampling participants.
+
+**Decision rule.** Among candidates whose tremor recall is within 5 points of the best and whose "Not sure" share is at most a third, pick the one with the lowest false-tremor rate on brushing and writing. If the rules win, ship the rules. If ssl-wearables wins but its licence is not cleared for your use, ship the runner-up.
+
+**What it exports**
+
+| File | Use |
+| --- | --- |
+| `xgb-fv2-<time>.json` | XGBoost model, loadable with `xgboost` |
+| `xgb-fv2-<time>.onnx` | Same model for `onnxruntime`; checked to match on 200 rows |
+| `xgb-fv2-<time>.meta.json` | Version, feature names and version, cutoffs, cross-validation results, data hash, package versions |
+| `ssl-harnet10-<time>.onnx` + `.meta.json` | The fine-tuned ssl-wearables model, when `RUN_SSL` is on; checked against PyTorch |
+| `report-<time>.md` | The comparison table and the decision |
+
+**If loading ssl-wearables fails** with a `weights_only` error: PyTorch 2.6 and later load checkpoints in a safer mode that Oxford's loader predates. The notebook has a commented line that turns this off for their checkpoint only; enable it only if you trust the OxWearables repository.
+
+## 4. Bring the model into the backend (next step, plan task B4)
+
+The model gate goes between the quality checks and the existing score, so the apps need no change:
+
+- **Tremor:** score the window as today and show the 0–100 score with its band.
+- **Not tremor:** return `insufficient_data` with reason `voluntary_movement`, as the rules already do.
+- **Not sure:** return `insufficient_data` with the new reason `uncertain_activity`.
+
+The backend loads the exported model and its metadata, refuses a model whose `feature_version` differs from `features.py`, and falls back to the current rules if the file is missing. Store the model version on every score and print it on reports. The model is locked: it improves only by retraining, testing against the current model, and shipping the winner. It never learns from live readings on its own.
+
+## Data sources and licences
+
+| Source | Use | Terms |
+| --- | --- | --- |
+| Team recordings (capture mode) | Training and testing | Ours, with each person's written consent |
+| [ssl-wearables](https://github.com/OxWearables/ssl-wearables) pretrained weights | Candidate 3 | Academic Use Licence; commercial use needs a licence from Oxford University Innovation |
+| [Levodopa Response Study](https://www.michaeljfox.org/news/levodopa-response-study) (MJFF, via Synapse) | Possible real-patient tremor data | Research data-use agreement; check whether it has a tremor rating per task |
+| [PADS v1.0.0](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) | Testing data loading only; no per-window tremor labels | Noncommercial |
+
+The current rules can still be summarised on PADS: `cd backend && PYTHONPATH=. python -I ../scripts/eval_pads.py data/pads`.
+
+A model trained on research-only data or weights carries those terms. A model you sell must be trained only on your own consented data.

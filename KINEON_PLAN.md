@@ -10,7 +10,7 @@ Last updated: 29 Nov 2026. The Android work was done on the feature branch `andr
 
 | Area | Progress |
 | --- | --- |
-| Phase 0–7 (hack-day tasks A, B, C, D) | Not started. No CI, no `/v2` routes, no `features.py`, no Dockerfile, no `design/tokens.json` in the repo yet. |
+| Phase 0–7 (hack-day tasks A, B, C, D) | 1 Dec: B1 and B2 partly done on branch `training-pipeline` (capture mode, `/v2/capture/label`, `features.py`, training-set builder, Colab notebook). No CI, no Dockerfile, no `design/tokens.json` yet. |
 | Android (E1–E5) | E1, E1b, E3, E4 code written. E2 code written, not run on a device. E5 (Wear OS) not started. See "Android status and handover". |
 | Phase 8 (stretch) | Not started. |
 
@@ -313,11 +313,11 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Test: phone counter `windowsReceived` increases every 10 s.
   - [ ] Acceptance: 3 consecutive windows scored by the backend.
 
-- [ ] **B1 Capture mode for training data \[P, B\]**
-  - [ ] 1. Add `KINEON_CAPTURE_DIR`. When set, `POST /v2/capture` stores raw accel + gyro, sample rate, timestamps, `participant_id`, `session_id` and `label` as NDJSON.
-  - [ ] 2. Add `POST /v2/capture/label` to set the current label (`rest`, `tremor_mimic`, `postural_bottle`, `brushing`, `writing`, `stirring`, `walking`, `waving`, `typing`, `other`).
+- [ ] 🟡 **B1 Capture mode for training data \[P, B\]** (1 Dec, branch `training-pipeline`: steps 1, 2 and the test done; labeller page and first recordings left)
+  - [x] 1. Add `KINEON_CAPTURE_DIR`. Built differently: no new upload route; `/v1/windows` and `/v1/phone-test` also append the raw window to `<dir>/<date>.ndjson` when it is set (`app/capture.py`), so the apps need no change. When set, `POST /v2/capture` stores raw accel + gyro, sample rate, timestamps, `participant_id`, `session_id` and `label` as NDJSON.
+  - [x] 2. Add `POST /v2/capture/label` (and `GET`) to set the current label per patient id, plus `unsure` and `none` (`rest`, `tremor_mimic`, `postural_bottle`, `brushing`, `writing`, `stirring`, `walking`, `waving`, `typing`, `other`).
   - [ ] 3. A tiny labeller page in the dashboard: big buttons per label, a timer, current participant.
-  - [ ] Test: pytest posts 3 windows under 2 labels and reads back 3 rows with the right labels.
+  - [x] Test: pytest posts 3 windows under 2 labels and reads back 3 rows with the right labels. `tests/test_capture.py`, passing 1 Dec.
   - [ ] Acceptance: one 60 s session per label recorded by one team member.
 
 - [ ] **C1 v2 live channel \[P, C\]**
@@ -352,11 +352,11 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Test: log timestamps on watch, phone and server for 60 s; compute latency and drop rate.
   - [ ] Acceptance: ≥ 95% frames delivered, median latency under 1 s.
 
-- [ ] **B2 Shared feature extractor \[P, B\]**
-  - [ ] 1. New `app/sense/features.py` used by both training and inference. Keep the six features from `Model_Training.md`.
-  - [ ] 2. Add: gyro tremor-band RMS and gyro/accel ratio; spectral entropy (3–12 Hz); harmonic ratio (power at 2× the peak); amplitude-envelope coefficient of variation; gravity-vector angle drift over the window (wrist rotation in brushing and stirring); low/tremor band ratio; per-axis dominance; zero-crossing interval CV.
-  - [ ] 3. Version it: `FEATURE_VERSION = 2`, ordered list, mirrored in Rust `FEATURE_ORDER` later.
-  - [ ] Test: unit tests on `synth.py` signals: brushing has higher envelope CV and angle drift than `action_tremor`; NaN-free on flat and short input.
+- [ ] 🟡 **B2 Shared feature extractor \[P, B\]** (1 Dec, branch `training-pipeline`: steps 1–3 done; angle-drift test and timing left)
+  - [x] 1. New `app/sense/features.py` used by both training and inference (`scripts/build_training_set.py` uses it; live inference waits for B4). Keep the six features from `Model_Training.md`.
+  - [x] 2. Add: gyro tremor-band RMS and gyro/accel ratio; spectral entropy (3–12 Hz); harmonic ratio (power at 2× the peak); amplitude-envelope coefficient of variation; gravity-vector angle drift over the window (wrist rotation in brushing and stirring); low/tremor band ratio; per-axis dominance; zero-crossing interval CV.
+  - [ ] 🟡 3. Version it: `FEATURE_VERSION = 2` (done; Rust mirror not), ordered list, mirrored in Rust `FEATURE_ORDER` later.
+  - [ ] 🟡 Test: `tests/test_features.py` passes for envelope CV, spectral entropy and NaN-free flat/short input; angle drift is not asserted (on synthetic data it is close: brushing 1.4–3.2°, action tremor 2.8°). Original: unit tests on `synth.py` signals: brushing has higher envelope CV and angle drift than `action_tremor`; NaN-free on flat and short input.
   - [ ] Acceptance: feature table builds from all captured NDJSON in under 10 s.
 
 - [ ] **C2 Stage dashboard: Live view \[S after C1, C\]**
@@ -375,7 +375,7 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
 
 ### Phase 3 — H6–H10 Intelligence
 
-- [ ] **B3 Train and evaluate the activity gate \[S after B2 + D2, B\]**
+- [ ] **B3 Train and evaluate the activity gate \[S after B2 + D2, B\]** — **changed 1 Dec:** the model is binary (tremor / not tremor) with a "Not sure" band, and activity labels are used only to report false-tremor rates per activity. Three candidates (rules, XGBoost, ssl-wearables) are compared in `notebooks/kineon_training_colab.ipynb`; see `Model_Training.md`. The notebook is built and ran on synthetic data; it waits for real recordings (D2).
   - [ ] 1. Classes: `rest`, `tremor` (mimic + bottle), `voluntary` subclasses (`brushing`, `writing`, `stirring`, `walking`, `other`).
   - [ ] 2. XGBoost (`max_depth` 3–4), class weights balanced.
   - [ ] 3. Leave-one-participant-out CV (4–6 folds). Never split a person's windows across train and test.
