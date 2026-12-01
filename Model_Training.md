@@ -158,6 +158,10 @@ The ssl-wearables settings follow the Oxford fine-tuning script ([`downstream_ta
 
 **If loading ssl-wearables fails** with a `weights_only` error: PyTorch 2.6 and later load checkpoints in a safer mode that Oxford's loader predates. The notebook has a commented line that turns this off for their checkpoint only; enable it only if you trust the OxWearables repository.
 
+## Detection is history-aware
+
+The model decides each window; alerts don't. An alert needs a sustained episode: 3 tremor windows within 120 seconds, above the person's own usual score. A tremor-like window that matches the person's own recorded everyday movement is withheld first. So the model's job is to be right per window; the history layer turns that into few, meaningful alerts, and guardian answers on those alerts become new labels. Design: [`docs/clinical-methods-and-pivot.md`](docs/clinical-methods-and-pivot.md).
+
 ## 4. Bring the model into the backend
 
 Copy the exported `.onnx` file and its `.meta.json` into `backend/data/models/`, then start the backend with:
