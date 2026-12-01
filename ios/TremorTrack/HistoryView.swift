@@ -96,6 +96,7 @@ struct HistoryView: View {
                     }
                     .disabled(model.live.state == .running)
                 }
+                ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() }
             }
             .sheet(item: $shareURL) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
             .alert("Couldn't create the export", isPresented: $exportFailed) { Button("OK") {} }

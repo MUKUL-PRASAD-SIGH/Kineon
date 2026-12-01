@@ -61,6 +61,7 @@ private struct Welcome: View {
             .padding(.bottom, 8)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .appearanceOverlay()
     }
 }
 
@@ -128,6 +129,7 @@ private struct SetupForm: View {
 
         }
         .navigationTitle("Connect")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() } }
         .navigationBarTitleDisplayMode(.large)
         .safeAreaInset(edge: .bottom) {
             Button {

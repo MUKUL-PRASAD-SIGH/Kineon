@@ -212,6 +212,7 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Account")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() } }
             .navigationDestination(isPresented: $showMedical) { MedicalDetailsView() }
             .sheet(item: $editingContact) { e in
                 EmergencyContactEditor(contact: e.contact, isNew: e.isNew,

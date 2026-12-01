@@ -11,6 +11,7 @@ struct TremorTrackApp: App {
             RootView()
                 .environment(model)
                 .tint(.teal)
+                .preferredColorScheme(model.colorScheme)
         }
     }
 }
