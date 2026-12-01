@@ -15,6 +15,7 @@ from typing import Dict, List, Optional, Sequence
 
 from .collector import StagedChange
 from .config import Config
+from .overrides import is_test
 from .safety import is_lockfile
 from .scoring import extract_symbols
 
@@ -90,6 +91,12 @@ def describe_object(changes: Sequence[StagedChange]) -> str:
     if not changes:
         return "project"
     ranked = sorted(changes, key=lambda c: -c.changed_lines)
+    if all(is_test(c.path) for c in changes):
+        # tests are best described by what they test (the file names), not by their helper functions
+        stems = list(dict.fromkeys(_stem(c.path) for c in ranked))
+        if len(stems) <= 2:
+            return " and ".join(stems)
+        return f"{stems[0]}, {stems[1]} and {len(stems) - 2} more"
     symbols: List[str] = []
     for c in ranked:
         if c.is_binary or not c.added_text:
