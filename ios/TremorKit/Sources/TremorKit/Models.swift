@@ -334,7 +334,16 @@ public struct ModelDecision: ContractModel, Equatable, Sendable, Identifiable {
     public var finalScore: Double?
     public var label: String?
 
-    public var id: String { "\(startedAt.timeIntervalSince1970)-\(source)" }
+    public var id: String { "\(startedAt.timeIntervalSince1970)-\(source)-\(patientId)" }
+
+    public init(patientId: String, startedAt: Date, source: String, decision: String, probability: Double?,
+                modelVersion: String?, rulesStatus: ScoreStatus, rulesReason: String?, rulesScore: Double?,
+                finalStatus: ScoreStatus, finalReason: String?, finalScore: Double?, label: String? = nil) {
+        self.patientId = patientId; self.startedAt = startedAt; self.source = source; self.decision = decision
+        self.probability = probability; self.modelVersion = modelVersion; self.rulesStatus = rulesStatus
+        self.rulesReason = rulesReason; self.rulesScore = rulesScore; self.finalStatus = finalStatus
+        self.finalReason = finalReason; self.finalScore = finalScore; self.label = label
+    }
 
     enum CodingKeys: String, CodingKey, CaseIterable {
         case patientId = "patient_id", startedAt = "started_at", source, decision, probability,

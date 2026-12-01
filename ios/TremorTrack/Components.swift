@@ -106,6 +106,9 @@ struct ScoreRing: View {
     var tint: Color = .teal
     var size: CGFloat = 116
     var lineWidth: CGFloat = 13
+    /// The caption under the number: "of 100" for a tremor score, "rules" when the ring shows the rules' score for a
+    /// window the model did not count as tremor.
+    var caption = "of 100"
 
     var body: some View {
         ZStack {
@@ -122,7 +125,7 @@ struct ScoreRing: View {
                     .font(.system(size: size * 0.32, weight: .bold, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                Text("of 100").font(.caption2.weight(.medium)).foregroundStyle(.secondary)
+                Text(caption).font(.caption2.weight(.medium)).foregroundStyle(.secondary)
             }
         }
         .frame(width: size, height: size)

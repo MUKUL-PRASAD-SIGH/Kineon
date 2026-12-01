@@ -72,6 +72,14 @@ impl Spectrum {
         }
     }
 
+    /// (frequency in Hz, power) for every bin, lowest first.
+    pub(crate) fn bins(&self) -> impl Iterator<Item = (f64, f64)> + '_ {
+        self.power
+            .iter()
+            .enumerate()
+            .map(|(i, &p)| (i as f64 * self.bin_hz, p))
+    }
+
     pub(crate) fn finite(&self) -> bool {
         self.power.iter().all(|p| p.is_finite())
     }

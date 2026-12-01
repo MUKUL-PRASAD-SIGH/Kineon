@@ -133,6 +133,16 @@ struct AccountView: View {
                     }
                 }
 
+                if NeuroSense.isAvailable && !NeuroSense.isPatientDemoBuild {
+                    Section {
+                        Toggle(isOn: $model.scoreOnPhone) { tile("Score on this iPhone", "cpu", .indigo) }
+                    } header: { Text("Scoring") } footer: {
+                        Text(model.scoreOnPhone
+                             ? "Watch readings are scored here, offline, by the same rules and tremor model as the server\(NeuroSense.modelVersion.map { " (\($0))" } ?? ""), and kept on this iPhone. Nothing is uploaded."
+                             : "Readings go to the clinic server for scoring.")
+                    }
+                }
+
                 Section {
                     LabeledContent {
                         TextField("Patient ID", text: $model.patientIdText)

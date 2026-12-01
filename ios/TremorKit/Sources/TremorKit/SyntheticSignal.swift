@@ -38,6 +38,27 @@ public enum SyntheticSignal {
         }
     }
 
+    /// A simulated Parkinson's-like rest tremor for the watch's "Simulated tremor" demo, with gyroscope to match.
+    /// Shaped on the PADS tremor windows' medians: about 5 Hz, a narrow steady peak (frequency drifts only
+    /// ±0.05 Hz, amplitude ±15%), about 0.16 g, and about 4.6 rad/s of rotation per g. Never a recording.
+    public static func parkinsonLike(seconds: Double = 10, hz: Double = 5, amp: Double = 0.16,
+                                     seed: UInt64 = 0) -> (accel: [Vec3], gyro: [Vec3]) {
+        var rng = SplitMix64(seed: seed)
+        let phaseF = rng.uniform() * 6, phaseA = rng.uniform() * 6
+        var phase = 0.0
+        var accel: [Vec3] = [], gyro: [Vec3] = []
+        for i in 0..<Int(seconds * sampleRate) {
+            let t = Double(i) / sampleRate
+            phase += 2 * .pi * (hz + 0.05 * sin(2 * .pi * 0.1 * t + phaseF)) / sampleRate
+            let s = amp * (1 + 0.15 * sin(2 * .pi * 0.3 * t + phaseA)) * sin(phase)
+            accel.append(Vec3(0.8 * s + rng.gaussian(sd: 0.006), 0.5 * s + rng.gaussian(sd: 0.006),
+                              1 + 0.3 * s + rng.gaussian(sd: 0.006)))
+            let r = 4.6 * s
+            gyro.append(Vec3(0.3 * r + rng.gaussian(sd: 0.02), 0.9 * r + rng.gaussian(sd: 0.02), 0.3 * r + rng.gaussian(sd: 0.02)))
+        }
+        return (accel, gyro)
+    }
+
     public static func window(patientId: String, startedAt: Date = Date(), source: Source = .watch,
                               seconds: Double = 10, tremorHz: Double? = nil, tremorAmp: Double = 0,
                               walkAmp: Double = 0, seed: UInt64 = 0) -> MotionWindow {

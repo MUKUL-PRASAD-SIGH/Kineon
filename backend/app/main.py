@@ -45,6 +45,9 @@ RECENT_DECISIONS = 50
 _recent: dict[str, collections.deque] = collections.defaultdict(lambda: collections.deque(maxlen=RECENT_DECISIONS))
 _recent_lock = threading.Lock()
 notifier = Notifier()  # pushes to guardians when APNs / FCM keys are set; otherwise logs
+# The watch's "Simulated tremor" demo posts under this prefix. Those windows are scored and returned, nothing more:
+# never stored, captured for training, calibrated against or monitored for alerts.
+SIMULATED_PREFIX = "simulated-"
 
 
 def _known(pid: str) -> None:
@@ -69,6 +72,8 @@ def post_window(
 ):
     if x_patient_device_key and store.illustrative(w.patient_id):
         raise HTTPException(status_code=403, detail="the illustrative patient cannot receive phone readings")
+    if w.patient_id.startswith(SIMULATED_PREFIX):
+        return _score(w)
     r = _score(w)
     store.add_score(w.patient_id, w.started_at, r, watch_upload_id=x_watch_upload_id if w.source == "watch" else None,
                     device_hash=_h(x_patient_device_key) if x_patient_device_key else None, raw=w)
