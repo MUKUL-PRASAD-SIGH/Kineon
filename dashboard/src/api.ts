@@ -25,7 +25,8 @@ export type DaySummary = S['DaySummary']
 export type ClinicalReplay = S['ClinicalReplay']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
-export type Session = { patientId: string; clinicKey: string | null; live?: LiveLink }
+/** An open patient file: by clinic key, or by a signed-in doctor the patient shares with (doctorToken). */
+export type Session = { patientId: string; clinicKey: string | null; doctorToken?: string; live?: LiveLink }
 
 export class ApiError extends Error {
   status: number
@@ -82,10 +83,14 @@ export type Account = S['Account']
 export type AuthSession = S['AuthSession']
 export type GuardianInvite = S['GuardianInvite']
 export type GuardianInfo = S['GuardianInfo']
+export type DoctorInvite = S['DoctorInvite']
+export type DoctorShare = S['DoctorShare']
+export type DoctorPatient = S['DoctorPatient']
+export type Role = Account['role']
 
 /** Patient and guardian sign-in (backend /v2/auth). The token lives for the browser tab only. */
 export const auth = {
-  register: (body: { email: string; password: string; role: 'patient' | 'guardian'; patient_id?: string }) =>
+  register: (body: { email: string; password: string; role: Role; patient_id?: string; display_name?: string }) =>
     call('POST', '/v2/auth/register', { body }).then(json<AuthSession>),
   login: (email: string, password: string) =>
     call('POST', '/v2/auth/login', { body: { email, password } }).then(json<AuthSession>),
@@ -98,6 +103,19 @@ export const auth = {
   removeGuardian: (token: string, patientId: string, guardianId: string) =>
     call('DELETE', `/v2/patients/${enc(patientId)}/guardians/${enc(guardianId)}`, { token }).then(check),
   link: (token: string, code: string) => call('POST', '/v2/guardian/links', { token, body: { code } }).then(json<Account>),
+  /** The patient's consent to share with a doctor: a one-time code, for access_days, with or without the record. */
+  inviteDoctor: (token: string, patientId: string, body: { access_days: number; share_record: boolean }) =>
+    call('POST', `/v2/patients/${enc(patientId)}/doctor-invites`, { token, body }).then(json<DoctorInvite>),
+  doctors: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/doctors`, { token }).then(json<DoctorShare[]>),
+  stopSharing: (token: string, patientId: string, doctorId: string) =>
+    call('DELETE', `/v2/patients/${enc(patientId)}/doctors/${enc(doctorId)}`, { token }).then(check),
+}
+
+/** A doctor's own account: patients who shared with them, and linking with a patient's code. */
+export const doctorAccount = {
+  patients: (token: string) => call('GET', '/v2/doctor/patients', { token }).then(json<DoctorPatient[]>),
+  link: (token: string, code: string) => call('POST', '/v2/doctor/links', { token, body: { code } }).then(json<DoctorPatient>),
 }
 
 /** The guardian's view: sustained-tremor alerts to confirm or mark as false positives. Needs a guardian sign-in. */
@@ -114,16 +132,18 @@ export const guardian = {
       .catch((e: unknown) => { if (e instanceof ApiError && e.status === 404) return null; throw e }),
 }
 
-export function doctorApi(patientId: string, clinicKey: string | null) {
-  const base = `/v1/doctor/patients/${enc(patientId)}`
-  const access = { clinicKey }
+export function doctorApi(patientId: string, clinicKey: string | null, doctorToken?: string) {
+  // A doctor account uses the /v2 twins of the file routes with its sign-in token; the clinic key keeps /v1.
+  const base = `/${doctorToken ? 'v2' : 'v1'}/doctor/patients/${enc(patientId)}`
+  const access = doctorToken ? { token: doctorToken } : { clinicKey }
   return {
+    guardians: () => call('GET', `/v2/doctor/patients/${enc(patientId)}/guardians`, access).then(json<GuardianInfo[]>),
     timeline: () => call('GET', `${base}/timeline`, access).then(json<Timeline>),
     baseline: () => call('GET', `${base}/baseline`, access).then(json<Baseline>),
     live: (token: string) => call('GET', `${base}/live`, { ...access, token }).then(json<TimelinePoint | null>),
     record: () =>
       call('GET', `${base}/record`, access).then(async (r) => {
-        if (r.status === 404) return null
+        if (r.status === 404 || (doctorToken && r.status === 403)) return null  // none saved, or not shared
         return json<MedicalRecord>(r)
       }),
     report: (lang: Lang) => call('POST', `${base}/report?lang=${lang}`, access).then(json<Report>),

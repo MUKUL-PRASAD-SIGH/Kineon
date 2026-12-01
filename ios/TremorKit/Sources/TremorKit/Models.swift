@@ -295,4 +295,5 @@ public var contractModels: [any ContractModel.Type] { [
     GuardianLinkRequest.self, PushTokenRequest.self, TremorAlert.self, AlertVerdict.self, Episode.self,
     MonitorStatus.self, ModelDecision.self, DaySummary.self, DailySummary.self,
     ClinicalCaseSource.self, ClinicalCase.self, ClinicalReplay.self,
+    DoctorInviteRequest.self, DoctorInvite.self, DoctorShare.self,
 ] }

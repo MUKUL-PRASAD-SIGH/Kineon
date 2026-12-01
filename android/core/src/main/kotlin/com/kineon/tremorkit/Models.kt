@@ -221,7 +221,7 @@ data class LinkApprove(
 // Sign-in, guardians and alerts (backend /v2, app/auth.py and app/sense/history.py)
 
 @Serializable
-enum class AccountRole { @SerialName("patient") PATIENT, @SerialName("guardian") GUARDIAN }
+enum class AccountRole { @SerialName("patient") PATIENT, @SerialName("guardian") GUARDIAN, @SerialName("doctor") DOCTOR }
 
 @Serializable
 data class RegisterRequest(
@@ -229,6 +229,7 @@ data class RegisterRequest(
     @SerialName("password") val password: String,
     @SerialName("role") val role: AccountRole,
     @SerialName("patient_id") val patientId: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
 )
 
 @Serializable
@@ -241,6 +242,7 @@ data class ServerAccount(
     @SerialName("role") val role: AccountRole,
     @SerialName("patient_id") val patientId: String? = null,
     @SerialName("patients") val patients: List<String> = emptyList(),
+    @SerialName("display_name") val displayName: String? = null,
 )
 
 @Serializable
@@ -258,6 +260,33 @@ data class GuardianInvite(
 
 @Serializable
 data class GuardianLinkRequest(@SerialName("code") val code: String)
+
+/** The patient's consent to share with a doctor: access for [accessDays] after the doctor enters the code. */
+@Serializable
+data class DoctorInviteRequest(
+    @SerialName("access_days") val accessDays: Int = 90,
+    @SerialName("share_record") val shareRecord: Boolean = true,
+)
+
+@Serializable
+data class DoctorInvite(
+    @SerialName("code") val code: String,
+    @SerialName("expires_at") @Serializable(with = InstantSerializer::class) val expiresAt: Instant,
+    @SerialName("access_days") val accessDays: Int,
+    @SerialName("share_record") val shareRecord: Boolean,
+    @SerialName("consent") val consent: String,
+)
+
+/** A doctor who can see the patient's data now. */
+@Serializable
+data class DoctorShare(
+    @SerialName("doctor_id") val doctorId: String,
+    @SerialName("email") val email: String,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("granted_at") @Serializable(with = InstantSerializer::class) val grantedAt: Instant,
+    @SerialName("expires_at") @Serializable(with = InstantSerializer::class) val expiresAt: Instant,
+    @SerialName("share_record") val shareRecord: Boolean,
+)
 
 @Serializable
 data class PushTokenRequest(@SerialName("platform") val platform: String, @SerialName("token") val token: String)
@@ -411,6 +440,9 @@ val contractModels: Map<String, KSerializer<*>> = mapOf(
     "AuthSession" to AuthSession.serializer(),
     "GuardianInvite" to GuardianInvite.serializer(),
     "GuardianLinkRequest" to GuardianLinkRequest.serializer(),
+    "DoctorInviteRequest" to DoctorInviteRequest.serializer(),
+    "DoctorInvite" to DoctorInvite.serializer(),
+    "DoctorShare" to DoctorShare.serializer(),
     "PushTokenRequest" to PushTokenRequest.serializer(),
     "Alert" to TremorAlert.serializer(),
     "AlertVerdict" to AlertVerdict.serializer(),

@@ -159,6 +159,22 @@ public struct APIClient: Sendable {
         return try JSONDecoder.tremor.decode(ServerAccount.self, from: data)
     }
 
+    /// The patient's consent to share with a doctor: a one-time code (24 h); access lasts the days chosen.
+    public func inviteDoctor(token: String, patientId: String, _ r: DoctorInviteRequest) async throws -> DoctorInvite {
+        let (data, _) = try await perform(bearer(withBody(request("POST", "v2/patients/\(patientId.pathEscaped)/doctor-invites"), r), token))
+        return try JSONDecoder.tremor.decode(DoctorInvite.self, from: data)
+    }
+
+    /// Doctors who can see the patient's data now (the patient and their guardians may ask).
+    public func doctors(token: String, patientId: String) async throws -> [DoctorShare] {
+        let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/doctors"), token))
+        return try JSONDecoder.tremor.decode([DoctorShare].self, from: data)
+    }
+
+    public func stopSharing(token: String, patientId: String, doctorId: String) async throws {
+        _ = try await perform(bearer(request("DELETE", "v2/patients/\(patientId.pathEscaped)/doctors/\(doctorId.pathEscaped)"), token))
+    }
+
     public func alerts(token: String, patientId: String) async throws -> [TremorAlert] {
         let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/alerts"), token))
         return try JSONDecoder.tremor.decode([TremorAlert].self, from: data)
