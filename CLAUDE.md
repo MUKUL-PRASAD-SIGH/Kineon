@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-TremorTrack+ (Kineon): a tremor-tracking backend (FastAPI, Python 3.12+, uv) plus a React doctor dashboard and a Swift iPhone + Apple Watch app (`ios/`). It tracks tremor and never diagnoses; it abstains rather than guess. The Swift app is built against `contracts/openapi.json` and cannot be built or run on Linux: it needs Xcode on a Mac, and nothing in it has been tested on a real device yet. README.md holds status, known limits and env vars — keep it in sync when those change.
+TremorTrack+ (Kineon): a tremor-tracking backend (FastAPI, Python 3.12+, uv) plus a React doctor dashboard and a Swift iPhone + Apple Watch app (`ios/`). It tracks tremor and never diagnoses; it abstains rather than guess. The Swift app is built against `contracts/openapi.json` and cannot be built or run on Linux: it needs Xcode on a Mac. On 1 Dec 2026 it ran on an iPhone 17 and an Apple Watch SE 3: watch windows reached the backend and were scored. Other features have not been checked one by one on a device. README.md holds status, known limits and env vars — keep it in sync when those change.
 
 ## Commands
 
@@ -71,6 +71,7 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - **Only the iPhone talks to the backend.** The watch sends windows and doses over WatchConnectivity (`transferUserInfo`). `AppModel` saves watch windows before uploading them for scoring and keeps a local copy of scored history and synced doses. The watch runs under an `HKWorkoutSession` with fallbacks. `AllDayRecorder` uses `CMSensorRecorder` for all-day data with no heart rate or gyroscope.
 - **Contract rule:** every model lists its wire keys in a `CodingKeys` enum, and `ContractTests` compares them with `contracts/openapi.json`. After a backend schema change, regenerate the contract, then update `Models.swift` and run the contract test.
 - **Demo-only features:** `LoginView` keeps a local account. Live approval sends a copy of `MedicalInfo` to the saved patient file. The patient can send an updated copy while sharing. `TremorReport` exports an unsigned PDF/PNG from the phone. The dashboard issues signed reports.
+- **Emergency features:** `EmergencyContactView` (SOS screen on Summary, emergency contacts in Account) places calls only through the system dialer, to each contact and the regional emergency number (112/911/999/000). `HealthBasicsView` is the sign-up step "About your health": date of birth, writing hand, diagnosis, most-affected side and one emergency contact are required; it saves to Medical Details. Emergency contacts are part of `MedicalInfo.sharedRecord`, so live-sharing approval sends them to the backend with the rest of the record.
 - Anything built from `SyntheticSignal` must be labelled "Simulated signal" on screen.
 - `docs/` holds the video voiceover scripts and `watch-feasibility.md` (what is built and what is not on the watch).
 
@@ -79,7 +80,7 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - A Kotlin port of the iPhone app, built against the same `contracts/openapi.json`. Gradle (AGP 9, Kotlin 2.2), modules `:core` and `:app`. It builds and passes its JVM tests and lint, but has not run on a phone or emulator yet.
 - **`:core`** (`com.kineon.tremorkit`) is plain Kotlin/JVM, the twin of `TremorKit`: `@Serializable` models with explicit `@SerialName`s, `ApiClient` (OkHttp), `WindowBuffer`/`WindowSampler`, `PhoneTest` (StateFlow phases), `Outbox` (JSON file, same rules), `ScoreDisplay`, `SetupInput`, `SyntheticSignal` (same SplitMix64 sequence as Swift). Keep Swift and Kotlin behaviour in step when changing either.
 - **Contract rule:** `ContractTest` compares every model's serial names in `contractModels` with `contracts/openapi.json`. After a backend schema change, update `Models.kt` as well as `Models.swift`.
-- **`:app`** (`com.kineon.tremortrack`, Compose): `AppModel` (state, persistence in `filesDir`/SharedPreferences, 30 s retry while in the foreground), `PhoneMotionSource` (`SensorManager`, m/s² ÷ 9.80665 → g, 20 000 µs requested, real rate measured), `LiveTremor`, `MedicalInfo` (mapped to `MedicalRecord` for links), `ReportExport` (unsigned PDF/PNG via `PdfDocument`). Charts are hand-drawn on Compose `Canvas`.
+- **`:app`** (`com.kineon.tremortrack`, Compose): `AppModel` (state, persistence in `filesDir`/SharedPreferences, 30 s retry while in the foreground), `PhoneMotionSource` (`SensorManager`, m/s² ÷ 9.80665 → g, 20 000 µs requested, real rate measured), `LiveTremor`, `MedicalInfo` (mapped to `MedicalRecord` for links), `ReportExport` (unsigned PDF/PNG via `PdfDocument`). Charts are hand-drawn on Compose `Canvas`. Not yet ported from iOS: SOS, emergency contacts and the required health details at sign-up.
 - No watch on Android: readings come from the phone test and live recording. Emulators use a synthetic signal, labelled "Simulated signal". `PhoneTest.MIN_SAMPLE_RATE_HZ` (45 Hz) is a `shortcut:` threshold that needs real phones.
 
 ## Conventions
