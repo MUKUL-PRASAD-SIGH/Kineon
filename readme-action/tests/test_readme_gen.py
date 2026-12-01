@@ -47,3 +47,25 @@ def test_check_mode_does_not_write(tmp_path):
     mk(tmp_path, {"a.py": "x"})
     assert g.run(tmp_path, "", True) == 1
     assert not (tmp_path / "README.md").exists()
+
+
+def test_markers_mentioned_in_prose_are_not_a_block(tmp_path):
+    # Kineon's README explains the markers in backticks; that must not count as a generated block
+    old = ("# Demo\n\nIntro.\n\n## How it works\n\nGenerated text sits between `" + g.START + "` and `" + g.END
+           + "` so nothing else is touched.\n\n## Data\n\nKeep this section.\n")
+    mk(tmp_path, {"README.md": old, "app/main.py": "x"})
+    g.run(tmp_path, "", False)
+    r = (tmp_path / "README.md").read_text()
+    for line in old.splitlines():
+        assert line in r                                  # every original line survives
+    assert r.count("\n" + g.START + "\n") == 1            # one real block, on its own line
+    assert g.run(tmp_path, "", True) == 0                 # and a second run is a no-op
+
+
+def test_long_readme_is_kept_whole(tmp_path):
+    # files are read with a size cap for scanning, but the README itself is written back and must never be cut
+    old = "# Big\n\nIntro.\n\n## Notes\n\n" + "".join(f"Line {i} with some words to make it long.\n" for i in range(2000))
+    mk(tmp_path, {"README.md": old, "app/main.py": "x"})
+    g.run(tmp_path, "", False)
+    r = (tmp_path / "README.md").read_text(encoding="utf-8")
+    assert "Line 1999 with some words" in r

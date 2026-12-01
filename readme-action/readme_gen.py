@@ -69,7 +69,7 @@ def list_files(root: Path) -> list[str]:
 
 def read(root: Path, rel: str, limit: int = 20000) -> str:
     try:
-        return (root / rel).read_text(errors="ignore")[:limit]
+        return (root / rel).read_text(encoding="utf-8", errors="ignore")[:limit]
     except OSError:
         return ""
 
@@ -112,7 +112,7 @@ def scan(root: Path, statement_path: str = "") -> dict:
     tech = sorted({label for k, label in TECH.items() if any(k == d or d.startswith(k + "-") for d in deps)})
     sp, st = find_statement(root, files, statement_path)
     readme = next((f for f in ("README.md", "readme.md", "README.rst") if (root / f).exists()), "")
-    old = read(root, readme) if readme else ""
+    old = read(root, readme, limit=10**9) if readme else ""  # the whole README: it is written back, so a cut would delete text
     names = " ".join(files).lower()
     blob = " ".join([st, old, " ".join(deps), names]).lower()
     scores = {t: sum(blob.count(w) for w in ws) for t, ws in TYPE_WORDS.items()}
@@ -251,8 +251,10 @@ def build_block(info: dict, summary: str = "") -> str:
 
 def merge(info: dict, block: str) -> str:
     old = info["old"]
-    if START in old and END in old:
-        return re.sub(re.escape(START) + r".*?" + re.escape(END), lambda _: block, old, flags=re.S)
+    # markers count only on their own line, so a README that mentions them in prose or code keeps its text
+    marked = re.compile(r"(?ms)^[ \t]*" + re.escape(START) + r"[ \t]*$.*?^[ \t]*" + re.escape(END) + r"[ \t]*$")
+    if marked.search(old):
+        return marked.sub(lambda _: block, old, count=1)
     if not old.strip():
         title = Path(info["readme_path"]).resolve().parent.name
         return f"# {title}\n\n{intro(info)}\n\n{block}\n".replace("\n\n\n", "\n\n")
@@ -274,7 +276,7 @@ def run(root: Path, statement: str, check: bool) -> int:
     if check:
         print("README is out of date.")
         return 1
-    path.write_text(new)
+    path.write_text(new, encoding="utf-8", newline="\n")
     print(f"Updated {info['readme_path']} as a {LABEL[info['type']]}.")
     return 0
 
