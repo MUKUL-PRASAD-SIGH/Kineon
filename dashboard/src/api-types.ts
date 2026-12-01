@@ -32,7 +32,8 @@ export interface paths {
         put?: never;
         /**
          * Register
-         * @description Create a patient account (tied to the patient id the phone uploads with) or a guardian account.
+         * @description Create a patient account (tied to the patient id the phone uploads with), a guardian or a doctor account.
+         *     shortcut: a doctor account is not checked against a medical register; it sees nothing until a patient shares.
          */
         post: operations["register_v2_auth_register_post"];
         delete?: never;
@@ -162,6 +163,103 @@ export interface paths {
         post?: never;
         /** Remove Guardian */
         delete: operations["remove_guardian_v2_patients__pid__guardians__guardian_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/doctor-invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite Doctor
+         * @description The patient creates a one-time code (24 h) and gives it to their doctor; access lasts access_days from linking.
+         */
+        post: operations["invite_doctor_v2_patients__pid__doctor_invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/doctors": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Doctors
+         * @description Doctors who can see this patient's data now. Guardians see it too: their alert answers go to these doctors.
+         */
+        get: operations["list_doctors_v2_patients__pid__doctors_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/doctors/{doctor_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Stop Sharing */
+        delete: operations["stop_sharing_v2_patients__pid__doctors__doctor_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Doctor
+         * @description A doctor enters the code the patient gave them.
+         */
+        post: operations["link_doctor_v2_doctor_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Patients
+         * @description The doctor's patients: everyone whose share is in force, newest first.
+         */
+        get: operations["doctor_patients_v2_doctor_patients_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -940,7 +1038,7 @@ export interface paths {
         };
         /**
          * Doctor Daily
-         * @description The same daily summary for the doctor's dashboard (clinic key).
+         * @description The same daily summary for the doctor's dashboard (clinic key or a doctor the patient shares with).
          */
         get: operations["doctor_daily_v2_doctor_patients__pid__daily_get"];
         put?: never;
@@ -971,6 +1069,162 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/doctor/patients/{pid}/timeline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Doctor2 Timeline */
+        get: operations["doctor2_timeline_v2_doctor_patients__pid__timeline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/baseline": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Doctor2 Baseline */
+        get: operations["doctor2_baseline_v2_doctor_patients__pid__baseline_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/record": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Doctor2 Record */
+        get: operations["doctor2_record_v2_doctor_patients__pid__record_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Doctor2 Status */
+        get: operations["doctor2_status_v2_doctor_patients__pid__status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/guardians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor2 Guardians
+         * @description Who answers this patient's alerts: their answers are in the alert log.
+         */
+        get: operations["doctor2_guardians_v2_doctor_patients__pid__guardians_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Doctor2 Report */
+        post: operations["doctor2_report_v2_doctor_patients__pid__report_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Doctor2 Export */
+        post: operations["doctor2_export_v2_doctor_patients__pid__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/review-queue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Doctor2 Review Queue */
+        get: operations["doctor2_review_queue_v2_doctor_patients__pid__review_queue_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/review-queue/{item_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Doctor2 Verdict */
+        post: operations["doctor2_verdict_v2_doctor_patients__pid__review_queue__item_id__post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -985,7 +1239,7 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "patient" | "guardian";
+            role: "patient" | "guardian" | "doctor";
             /** Patient Id */
             patient_id?: string | null;
             /**
@@ -993,6 +1247,8 @@ export interface components {
              * @default []
              */
             patients: string[];
+            /** Display Name */
+            display_name?: string | null;
         };
         /** Alert */
         Alert: {
@@ -1340,6 +1596,96 @@ export interface components {
             longest_bout_minutes: number;
             /** Alerts */
             alerts: number;
+        };
+        /** DoctorInvite */
+        DoctorInvite: {
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Access Days */
+            access_days: number;
+            /** Share Record */
+            share_record: boolean;
+            /** Consent */
+            consent: string;
+        };
+        /** DoctorInviteRequest */
+        DoctorInviteRequest: {
+            /**
+             * Access Days
+             * @default 90
+             */
+            access_days: number;
+            /**
+             * Share Record
+             * @default true
+             */
+            share_record: boolean;
+        };
+        /** DoctorLinkRequest */
+        DoctorLinkRequest: {
+            /** Code */
+            code: string;
+        };
+        /**
+         * DoctorPatient
+         * @description One patient on a doctor's list: the share and a quick look at today.
+         */
+        DoctorPatient: {
+            /** Patient Id */
+            patient_id: string;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Share Record */
+            share_record: boolean;
+            /** Guardians */
+            guardians: number;
+            /** Open Alerts */
+            open_alerts: number;
+            /** Concern */
+            concern: boolean;
+            /** Sustained */
+            sustained: boolean;
+            /** Last Reading At */
+            last_reading_at?: string | null;
+            /** Tremor Minutes Today */
+            tremor_minutes_today?: number | null;
+        };
+        /**
+         * DoctorShare
+         * @description A doctor who can see this patient's data now (shown to the patient and their guardians).
+         */
+        DoctorShare: {
+            /** Doctor Id */
+            doctor_id: string;
+            /** Email */
+            email: string;
+            /** Display Name */
+            display_name?: string | null;
+            /**
+             * Granted At
+             * Format: date-time
+             */
+            granted_at: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            /** Share Record */
+            share_record: boolean;
         };
         /** DoseEvent */
         DoseEvent: {
@@ -1832,9 +2178,11 @@ export interface components {
              * Role
              * @enum {string}
              */
-            role: "patient" | "guardian";
+            role: "patient" | "guardian" | "doctor";
             /** Patient Id */
             patient_id?: string | null;
+            /** Display Name */
+            display_name?: string | null;
         };
         /** Report */
         Report: {
@@ -2261,6 +2609,174 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_doctor_v2_patients__pid__doctor_invites_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoctorInviteRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorInvite"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_doctors_v2_patients__pid__doctors_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorShare"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    stop_sharing_v2_patients__pid__doctors__doctor_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+                doctor_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_doctor_v2_doctor_links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DoctorLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorPatient"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_patients_v2_doctor_patients_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorPatient"][];
+                };
             };
             /** @description Validation Error */
             422: {
@@ -3875,6 +4391,7 @@ export interface operations {
             };
             header?: {
                 "x-clinic-key"?: string | null;
+                authorization?: string | null;
             };
             path: {
                 pid: string;
@@ -3908,6 +4425,7 @@ export interface operations {
             query?: never;
             header?: {
                 "x-clinic-key"?: string | null;
+                authorization?: string | null;
             };
             path: {
                 pid: string;
@@ -3923,6 +4441,319 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_timeline_v2_doctor_patients__pid__timeline_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Timeline"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_baseline_v2_doctor_patients__pid__baseline_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Baseline"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_record_v2_doctor_patients__pid__record_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MedicalRecord"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_status_v2_doctor_patients__pid__status_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_guardians_v2_doctor_patients__pid__guardians_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_report_v2_doctor_patients__pid__report_post: {
+        parameters: {
+            query?: {
+                lang?: "en" | "hi" | "kn";
+            };
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Report"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_export_v2_doctor_patients__pid__export_post: {
+        parameters: {
+            query: {
+                format: string;
+            };
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_review_queue_v2_doctor_patients__pid__review_queue_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewItem"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor2_verdict_v2_doctor_patients__pid__review_queue__item_id__post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+                item_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewVerdict"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
