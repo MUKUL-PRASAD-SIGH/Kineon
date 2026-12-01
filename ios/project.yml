@@ -39,6 +39,7 @@ targetTemplates:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSMotionUsageDescription: Kineon reads your phone's motion sensor during the 30-second tremor test.
         NSLocalNetworkUsageDescription: Kineon sends tremor readings to your clinic's server on this network.
+        NSLocationWhenInUseUsageDescription: If you turn on location sharing, Kineon sends your location to your guardians while a tremor emergency is open.
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
 targets:
@@ -90,6 +91,7 @@ targets:
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
         NSMotionUsageDescription: Kineon reads your phone's motion sensor during the 30-second tremor test.
         NSLocalNetworkUsageDescription: Kineon Patient Demo connects to the demo relay on this network.
+        NSLocationWhenInUseUsageDescription: If you turn on location sharing, Kineon sends your location to your guardians while a tremor emergency is open.
   TremorTrackWatch:
     type: application
     platform: watchOS
@@ -132,6 +134,30 @@ targets:
         CFBundleDisplayName: Kineon
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  # Kineon Guardian: a separate app for the person who looks after a patient (KineonGuardian/, docs/guardian-app.md).
+  # Connect to the server, link the patient with their invite code, watch their live readings, get emergencies.
+  KineonGuardian:
+    type: application
+    platform: iOS
+    sources: [KineonGuardian]
+    dependencies:
+      - package: TremorKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).guardian
+        PRODUCT_NAME: KineonGuardian
+        TARGETED_DEVICE_FAMILY: "1"
+    info:
+      path: KineonGuardian/Info.plist
+      properties:
+        CFBundleDisplayName: Kineon Guardian
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        NSLocalNetworkUsageDescription: Kineon Guardian reads your patient's tremor readings from the Kineon server on this network.
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [com.kineon.guardian.refresh]
   # Simulator UI tests for the patient demo, guardian live readings and relay (TremorTrackUITests/KineonUITests.swift).
   TremorTrackUITests:
     type: bundle.ui-testing
@@ -145,6 +171,14 @@ targets:
         TEST_TARGET_NAME: TremorTrackPatientDemo
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  KineonGuardian:
+    build:
+      targets:
+        KineonGuardian: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   # Only the Patient Demo scheme is defined here; restore the others after xcodegen
   # (git checkout -- TremorTrack.xcodeproj/xcshareddata).
   TremorTrackPatientDemo:
