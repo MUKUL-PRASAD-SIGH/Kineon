@@ -22,20 +22,31 @@ With the alert rules on top (whole recordings): concern in 15 of 28 tremor recor
 15: many rest periods are too short), alert in 2 of 28 (at most 5 could qualify in these short exams), no false alert
 in 152 recordings.
 
-**COPS** (a wrist sensor at home for a week, hourly tremor diary; COPS-4, 8 days, 166 h): tremor minutes per hour are
-9 / 26 / 17 for diary none / weak / strong (AUC 0.82); alerts 11 in 8 days (1.4 a day, was 110), 10 of 11 in diary
-tremor hours. The alert rules were tuned on COPS-4, so it is not a fair test; COPS-22 is the held-out one.
+**COPS** (a wrist sensor at home for a week, 100 Hz decimated to 50 Hz, hourly tremor diary; `scripts/eval_cops.py`,
+more affected wrist):
+
+| Patient | Hours | Tremor min/h by diary none / weak / strong | AUC | Alerts in 8 days | Alerts in diary-tremor hours |
+|---|---|---|---|---|---|
+| COPS-22 (held out: fair test) | 169 | 6.2 / 14.7 / 24.4 | 0.80 | 7 (0.9 a day) | 4 of 7 |
+| COPS-4 (the alert rules were tuned on it) | 166 | 9.0 / 25.8 / 17.4 | 0.82 | 11 (1.4 a day; 110 before the 2 h merge and chronic rule) | 10 of 11 |
+
+On COPS-22, tremor minutes rise step by step with the diary (none, weak, strong) at a median 4.5 Hz, a rest-tremor
+rhythm. 5 of its 7 alerts came on day 1, before a week of history gives the person's usual level; after that the
+"worse than usual" rule held alerts to 2 in 7 days (145 of 169 hours were judged chronic). Those 2 were late evening
+hours with 30-46 measured tremor minutes that the diary rated 0: they count as false here, though a diary can miss
+tremor. Strong-diary hours (17) raised concern every hour but no alert, because that level was usual for this person.
 
 **For the pitch:** "We tested on two published datasets of real Parkinson's patients our model never saw. On
 smartwatch recordings graded by a clinician, it catches about three quarters of visible tremor and raised zero false
-alarms on healthy people at rest. Over a week at home, its tremor minutes per hour follow the patient's own diary.
+alarms on healthy people at rest. Over a week at home on a patient we never tuned on, its tremor minutes per hour rise with the patient's own diary,
+about 6, 15 and 24 minutes for no, weak and strong tremor, with under one alert a day.
 Because it only alerts when tremor keeps coming back, it raised no false alert across 152 recordings."
 
 If asked for "accuracy": quote two numbers, tremor caught and false alarms, not one; we chose to almost never cry
 wolf, which is why slight tremor is caught less often.
 
 Don't say: "detects Parkinson's" (it tracks tremor and never diagnoses); "90% accurate" (0.90 is AUC, a ranking
-score); "tested over weeks on 12 patients" (Monipar is short clinic exams; home wear is COPS); the 76% without naming
+score); "tested over weeks on 12 patients" (Monipar is short clinic exams; home wear is COPS, two patients so far); the 76% without naming
 the 0.8 cutoff model.
 
 ## Why our own recordings are still needed
