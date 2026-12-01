@@ -1,0 +1,143 @@
+// Client for the backend routes the app uses. Twin of APIClient.swift, on OkHttp.
+// The patient API is intended for a trusted network.
+package com.kineon.tremorkit
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import okhttp3.HttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.IOException
+import java.util.concurrent.TimeUnit
+
+/** The server answered, but not with success. Network failures are plain IOExceptions. */
+sealed class ApiException(message: String) : IOException(message) {
+    /** The calm voice is not configured (HTTP 503). Fall back to haptic breathing alone. */
+    class VoiceUnavailable : ApiException("The calm voice is not available.")
+    class NotFound : ApiException("Not found.")
+    class Http(val status: Int, val body: String) : ApiException("The server answered $status.")
+}
+
+class ApiClient(
+    val baseUrl: String,
+    private val patientDeviceKey: String? = null,
+    private val http: OkHttpClient = shared,
+) {
+    companion object {
+        private val json = "application/json".toMediaType()
+        private val shared: OkHttpClient by lazy {
+            OkHttpClient.Builder()
+                .connectTimeout(15, TimeUnit.SECONDS)
+                .readTimeout(15, TimeUnit.SECONDS)
+                .writeTimeout(15, TimeUnit.SECONDS)
+                .build()
+        }
+    }
+
+    private val base: HttpUrl = baseUrl.trim().toHttpUrl()
+
+    // Scoring
+
+    /** Passive watch window, or a 10-second window from a live phone recording. */
+    suspend fun postWindow(w: MotionWindow, uploadId: String? = null): ScoreResult =
+        send("POST", url("v1", "windows"), MotionWindow.serializer(), w, ScoreResult.serializer(),
+            headers = listOfNotNull(uploadId?.let { "X-Watch-Upload-Id" to it }))
+
+    /** The 30-second phone test. Same scorer as `postWindow`. */
+    suspend fun postPhoneTest(w: MotionWindow): ScoreResult =
+        send("POST", url("v1", "phone-test"), MotionWindow.serializer(), w, ScoreResult.serializer())
+
+    // Patient data
+
+    suspend fun postDose(patientId: String, d: DoseEvent) {
+        send<DoseEvent, Unit>("POST", url("v1", "patients", patientId, "doses"), DoseEvent.serializer(), d, null)
+    }
+
+    suspend fun timeline(patientId: String): Timeline =
+        get(url("v1", "patients", patientId, "timeline"), Timeline.serializer())
+
+    suspend fun baseline(patientId: String): Baseline =
+        get(url("v1", "patients", patientId, "baseline"), Baseline.serializer())
+
+    // Consent
+
+    suspend fun giveConsent(patientId: String): Consent =
+        send("POST", url("v1", "patients", patientId, "consent"), null, null, Consent.serializer())
+
+    suspend fun withdrawConsent(patientId: String, consentId: String) {
+        send<Unit, Unit>("DELETE", url("v1", "patients", patientId, "consent", consentId), null, null, null)
+    }
+
+    // Live sharing with a doctor
+
+    suspend fun approveLink(patientId: String, code: String, record: MedicalRecord?): ApprovedLink =
+        send("POST", url("v1", "links", "approve"), LinkApprove.serializer(), LinkApprove(patientId, code, record),
+            ApprovedLink.serializer())
+
+    suspend fun updateLinkRecord(linkId: String, patientSecret: String, record: MedicalRecord) {
+        send<MedicalRecord, Unit>("PUT", url("v1", "links", linkId, "record"), MedicalRecord.serializer(), record, null,
+            headers = listOf("X-Patient-Secret" to patientSecret))
+    }
+
+    suspend fun revokeLink(linkId: String, patientSecret: String) {
+        send<Unit, Unit>("DELETE", url("v1", "links", linkId), null, null, null,
+            headers = listOf("X-Patient-Secret" to patientSecret))
+    }
+
+    // Calm Mode
+
+    suspend fun evaluateCalm(patientId: String, r: CalmEvaluateRequest): CalmDecision =
+        send("POST", url("v1", "patients", patientId, "calm", "evaluate"), CalmEvaluateRequest.serializer(), r,
+            CalmDecision.serializer())
+
+    suspend fun postCalmOutcome(patientId: String, o: CalmOutcome) {
+        send<CalmOutcome, Unit>("POST", url("v1", "patients", patientId, "calm", "outcome"), CalmOutcome.serializer(), o, null)
+    }
+
+    /** MP3 audio of the breathing guide. Throws VoiceUnavailable when the server has no voice key. */
+    suspend fun calmScript(lang: Lang): ByteArray {
+        val u = url("v1", "calm", "script").newBuilder().addQueryParameter("lang", lang.wire).build()
+        return perform(Request.Builder().url(u).get().build())
+    }
+
+    // Plumbing
+
+    private fun url(vararg segments: String): HttpUrl {
+        val b = base.newBuilder()
+        for (s in segments) b.addPathSegment(s)
+        return b.build()
+    }
+
+    private suspend fun <R> get(u: HttpUrl, out: KSerializer<R>): R =
+        send<Unit, R>("GET", u, null, null, out)
+
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <B, R> send(
+        method: String, u: HttpUrl, inSer: KSerializer<B>?, body: B?, out: KSerializer<R>?,
+        headers: List<Pair<String, String>> = emptyList(),
+    ): R {
+        val rb = if (inSer != null && body != null) TremorJson.encodeToString(inSer, body).toRequestBody(json)
+        else if (method == "POST" || method == "PUT") ByteArray(0).toRequestBody(null) else null
+        val req = Request.Builder().url(u).method(method, rb)
+        patientDeviceKey?.let { req.header("X-Patient-Device-Key", it) }
+        for ((k, v) in headers) req.header(k, v)
+        val bytes = perform(req.build())
+        return if (out == null) Unit as R else TremorJson.decodeFromString(out, bytes.decodeToString())
+    }
+
+    private suspend fun perform(req: Request): ByteArray = withContext(Dispatchers.IO) {
+        http.newCall(req).execute().use { resp ->
+            val bytes = resp.body?.bytes() ?: ByteArray(0)
+            when (resp.code) {
+                in 200..299 -> bytes
+                404 -> throw ApiException.NotFound()
+                503 -> throw ApiException.VoiceUnavailable()
+                else -> throw ApiException.Http(resp.code, bytes.decodeToString())
+            }
+        }
+    }
+}

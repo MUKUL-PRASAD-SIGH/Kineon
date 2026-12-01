@@ -12,15 +12,17 @@ final class AppModel {
     var serverText: String {
         didSet {
             defaults.set(serverText, forKey: "serverURL")
-            if oldValue != serverText { loadReadingHistory(); pushToWatch() }
+            if oldValue != serverText { loadReadingHistory(); pushToWatch(); rememberAccountState() }
         }
     }
     var patientIdText: String {
         didSet {
             defaults.set(patientIdText, forKey: "patientId")
-            if oldValue != patientIdText { loadReadingHistory(); pushToWatch() }
+            if oldValue != patientIdText { loadReadingHistory(); pushToWatch(); rememberAccountState() }
         }
     }
+    /// "system" (follow the iPhone, the default), "light" or "dark".
+    var themeMode: String { didSet { defaults.set(themeMode, forKey: "themeMode") } }
     private(set) var isSetUp: Bool { didSet { defaults.set(isSetUp, forKey: "setupDone") } }
     /// The signed-in person. Demo sign-in: kept on this iPhone only, nothing is verified.
     private(set) var account: Account? {
@@ -33,7 +35,10 @@ final class AppModel {
     var api: APIClient? { server.map { APIClient(baseURL: $0, patientDeviceKey: patientDeviceKey) } }
 
     /// The original medical details remain on this iPhone.
-    private(set) var medical = MedicalInfo.load()
+    private(set) var medical = MedicalInfo()
+    /// Accounts saved on this iPhone (Keychain). See LocalAccounts.
+    private var accounts = LocalAccounts.load()
+    private var activating = false
     private var approvals: [DoctorApproval] = []
     private let approvalsURL = URL.applicationSupportDirectory.appending(path: "doctor-approvals.json")
 
@@ -73,6 +78,7 @@ final class AppModel {
         serverText = defaults.string(forKey: "serverURL") ?? "http://192.168.1.10:8000"
         patientIdText = defaults.string(forKey: "patientId") ?? ""
         isSetUp = defaults.bool(forKey: "setupDone")
+        themeMode = defaults.string(forKey: "themeMode") ?? "system"
         account = defaults.data(forKey: "account").flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
         try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         outbox = Outbox.load(from: outboxURL)
@@ -85,6 +91,8 @@ final class AppModel {
         watch.onDose = { [weak self] d in Task { await self?.logDose(d) } }
         watch.onActivated = { [weak self] in self?.pushToWatch() }
         live.onWindow = { [weak self] w in await self?.ingestLive(w) ?? (nil, false) }
+        migrateLegacyAccount()
+        medical = MedicalInfo.load(for: account?.localId)
     }
 
     var usual: Double? { baseline?.medianScore }
@@ -110,6 +118,7 @@ final class AppModel {
 
     func finishSetup() async {
         isSetUp = true
+        rememberAccountState()
         pushToWatch()
         await Alerts.shared.requestPermission()
         await refresh()
@@ -123,9 +132,93 @@ final class AppModel {
 
     // MARK: Account
 
-    func signIn(_ a: Account) {
+    /// Creates an account on this iPhone and signs in to it. Setup and health details come next.
+    func createAccount(name: String, contact: String, method: Account.Method, password: String) throws {
+        guard password.count >= LocalAccounts.minPassword else { throw AccountError.weakPassword }
+        let key = LocalAccounts.key(contact)
+        guard !accounts.contains(where: { $0.key == key }) else { throw AccountError.exists }
+        let id = UUID()
+        var a = Account(name: name, contact: contact, method: method)
+        a.localId = id
+        let salt = LocalAccounts.makeSalt()
+        let record = LocalAccount(id: id, account: a, key: key, salt: salt, hash: LocalAccounts.hash(password, salt: salt))
+        try store(record)
+        activate(record)
+    }
+
+    /// Signs in with email or phone and password, restoring that account's patient ID, server, setup and medical
+    /// details. An account saved before passwords existed takes the password typed now as its password.
+    func signIn(contact: String, password: String) throws {
+        guard var record = accounts.first(where: { $0.key == LocalAccounts.key(contact) }) else { throw AccountError.notFound }
+        if record.hash == nil {
+            guard password.count >= LocalAccounts.minPassword else { throw AccountError.weakPassword }
+            let salt = LocalAccounts.makeSalt()
+            record.salt = salt
+            record.hash = LocalAccounts.hash(password, salt: salt)
+            try store(record)
+        } else if !LocalAccounts.matches(password, record) {
+            throw AccountError.wrongPassword
+        }
+        activate(record)
+    }
+
+    /// Demo Apple / Google sign-in: no password; the same name and email return to the same account.
+    func signInWithProvider(_ a: Account) {
+        let key = "\(a.method.rawValue):\(LocalAccounts.key(a.contact))"
+        if let record = accounts.first(where: { $0.key == key }) { activate(record); return }
+        var a = a
+        let id = UUID()
+        a.localId = id
+        let record = LocalAccount(id: id, account: a, key: key)
+        try? store(record)
+        activate(record)
+    }
+
+    var hasSavedAccounts: Bool { !accounts.isEmpty }
+
+    private func activate(_ r: LocalAccount) {
+        activating = true
+        defer { activating = false }
+        account = r.account
+        isSetUp = r.setupDone
+        if let server = r.server { serverText = server }
+        patientIdText = r.patientId ?? r.account.suggestedPatientId
+        medical = MedicalInfo.load(for: r.id)
+        latest = nil; latestAt = nil; latestSource = nil; baseline = nil
+        loadReadingHistory()
+        pushToWatch()
+        if isSetUp { Task { await refresh() } }
+    }
+
+    private func store(_ r: LocalAccount) throws {
+        var list = accounts
+        if let i = list.firstIndex(where: { $0.id == r.id }) { list[i] = r } else { list.append(r) }
+        try LocalAccounts.save(list)
+        accounts = list
+    }
+
+    /// Saves the signed-in account's name, patient ID, server and setup state so signing in again restores them.
+    private func rememberAccountState() {
+        guard !activating, let a = account, let id = a.localId,
+              var r = accounts.first(where: { $0.id == id }) else { return }
+        r.account = a
+        r.patientId = patientIdText
+        r.server = serverText
+        r.setupDone = isSetUp
+        try? store(r)
+    }
+
+    /// An account signed in before local accounts existed becomes one, with no password until the next sign-in.
+    private func migrateLegacyAccount() {
+        guard var a = account, a.localId == nil else { return }
+        let id = UUID()
+        a.localId = id
+        let key = a.method == .email || a.method == .phone
+            ? LocalAccounts.key(a.contact) : "\(a.method.rawValue):\(LocalAccounts.key(a.contact))"
+        let record = LocalAccount(id: id, account: a, key: key, patientId: patientIdText, server: serverText, setupDone: isSetUp)
+        guard (try? store(record)) != nil else { return }
+        try? FileManager.default.moveItem(at: MedicalInfo.fileURL, to: MedicalInfo.fileURL(for: id))
         account = a
-        if patientIdText.isEmpty { patientIdText = a.suggestedPatientId }
     }
 
     func rename(_ name: String) {
@@ -133,20 +226,36 @@ final class AppModel {
         guard !n.isEmpty, var a = account else { return }
         a.name = n
         account = a
+        rememberAccountState()
     }
 
     func saveMedical(_ m: MedicalInfo) {
         var m = m
         m.updatedAt = .now
         medical = m
-        m.save()
+        m.save(for: account?.localId)
     }
 
-    /// Signs out and clears this phone's setup and medical details. Readings and any clinic sharing stay on the server.
+    /// Adds a contact, or replaces the one with the same id.
+    func saveEmergencyContact(_ c: EmergencyContact) {
+        var m = medical
+        if let i = m.emergencyContacts.firstIndex(where: { $0.id == c.id }) { m.emergencyContacts[i] = c }
+        else { m.emergencyContacts.append(c) }
+        saveMedical(m)
+    }
+
+    func removeEmergencyContacts(_ ids: Set<UUID>) {
+        var m = medical
+        m.emergencyContacts.removeAll { ids.contains($0.id) }
+        saveMedical(m)
+    }
+
+    /// Signs out. Everything is kept: the account's setup and medical details on this iPhone, readings on the
+    /// phone and the server. Signing in again restores it; another account on this phone doesn't see it.
     func signOut() {
+        rememberAccountState()
         account = nil
         medical = MedicalInfo()
-        MedicalInfo.erase()
         resetSetup()
         patientIdText = ""
     }
@@ -439,7 +548,7 @@ private struct ReadingScope: Equatable {
     }
 }
 
-/// A demo account: who is using the app and how they signed in. Not verified by any server.
+/// Who is using the app and how they signed in. Checked against accounts on this iPhone only, not a server.
 struct Account: Codable, Equatable {
     enum Method: String, Codable { case email, phone, apple, google
         var title: String { switch self { case .email: "Email"; case .phone: "Phone"; case .apple: "Apple"; case .google: "Google" } }
@@ -448,6 +557,8 @@ struct Account: Codable, Equatable {
     var contact: String
     var method: Method
     var since: Date = .now
+    /// The saved account on this iPhone (LocalAccount.id). Nil only for accounts from before local accounts.
+    var localId: UUID?
 
     var firstName: String { name.split(separator: " ").first.map(String.init) ?? name }
 

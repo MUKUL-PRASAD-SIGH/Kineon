@@ -58,6 +58,7 @@ targets:
     sources: [TremorTrackWatch]
     dependencies:
       - package: TremorKit
+      - target: TremorTrackWatchWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).watchkitapp
@@ -77,3 +78,19 @@ targets:
       path: TremorTrackWatch/TremorTrackWatch.entitlements
       properties:
         com.apple.developer.healthkit: true
+  TremorTrackWatchWidget:
+    # Watch-face complication. Embedded in the watch app; raises its background-refresh budget.
+    type: app-extension
+    platform: watchOS
+    sources: [TremorTrackWatchWidget]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(BUNDLE_ID_PREFIX).watchkitapp.widgets
+        PRODUCT_NAME: KineonComplication
+        SKIP_INSTALL: YES
+    info:
+      path: TremorTrackWatchWidget/Info.plist
+      properties:
+        CFBundleDisplayName: Kineon
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension

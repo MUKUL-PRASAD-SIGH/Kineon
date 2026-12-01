@@ -256,3 +256,42 @@ extension Date {
         return formatted(.dateTime.weekday(.abbreviated).hour().minute())
     }
 }
+
+/// A button for the top right corner: follow the iPhone's appearance (the default), or force light or dark.
+struct AppearanceMenu: View {
+    @Environment(AppModel.self) private var model
+
+    private static let options: [(value: String, title: String, symbol: String)] = [
+        ("system", "Match iPhone", "circle.lefthalf.filled"),
+        ("light", "Light", "sun.max"),
+        ("dark", "Dark", "moon"),
+    ]
+
+    var body: some View {
+        let current = Self.options.first { $0.value == model.themeMode } ?? Self.options[0]
+        Menu {
+            ForEach(Self.options, id: \.value) { o in
+                Button { model.themeMode = o.value } label: {
+                    Label(o.title, systemImage: model.themeMode == o.value ? "checkmark" : o.symbol)
+                }
+            }
+        } label: {
+            Image(systemName: current.symbol)
+        }
+        .accessibilityLabel("Appearance: \(current.title)")
+    }
+}
+
+extension View {
+    /// Floats the appearance button in the top right of a screen that has no navigation bar.
+    func appearanceOverlay() -> some View {
+        overlay(alignment: .topTrailing) {
+            AppearanceMenu().padding(.trailing, 20).padding(.top, 8)
+        }
+    }
+}
+
+extension AppModel {
+    /// The forced appearance, or nil to follow the iPhone.
+    var colorScheme: ColorScheme? { switch themeMode { case "light": .light; case "dark": .dark; default: nil } }
+}

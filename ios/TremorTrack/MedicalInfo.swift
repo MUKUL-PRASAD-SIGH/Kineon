@@ -217,15 +217,18 @@ extension MedicalInfo {
 
     static let fileURL = URL.applicationSupportDirectory.appending(path: "medical.json")
 
-    static func load() -> MedicalInfo {
-        (try? Data(contentsOf: fileURL)).flatMap { try? JSONDecoder().decode(MedicalInfo.self, from: $0) } ?? MedicalInfo()
+    /// Each account on this iPhone has its own file; `fileURL` is the single file from before accounts.
+    static func fileURL(for account: UUID?) -> URL {
+        account.map { URL.applicationSupportDirectory.appending(path: "medical-\($0.uuidString).json") } ?? fileURL
+    }
+
+    static func load(for account: UUID?) -> MedicalInfo {
+        (try? Data(contentsOf: fileURL(for: account))).flatMap { try? JSONDecoder().decode(MedicalInfo.self, from: $0) } ?? MedicalInfo()
     }
 
     /// Encrypted at rest while the phone is locked.
-    func save() {
+    func save(for account: UUID?) {
         guard let data = try? JSONEncoder().encode(self) else { return }
-        try? data.write(to: Self.fileURL, options: [.atomic, .completeFileProtection])
+        try? data.write(to: Self.fileURL(for: account), options: [.atomic, .completeFileProtection])
     }
-
-    static func erase() { try? FileManager.default.removeItem(at: fileURL) }
 }

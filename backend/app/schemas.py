@@ -198,3 +198,35 @@ class LinkStatus(BaseModel):
 class LinkToken(BaseModel):
     token: str  # bearer token for the live feed, shown once
     expires_at: datetime
+
+
+# Capture mode (v2): labelled raw windows for model training. Only active when KINEON_CAPTURE_DIR is set.
+CaptureLabelName = Literal[
+    "rest", "tremor_mimic", "postural_bottle", "brushing", "writing", "stirring",
+    "walking", "waving", "typing", "other", "unsure", "none",
+]
+CODE_PATTERN = r"^[a-z0-9_-]{1,32}$"  # pseudonymous codes such as p01 / s1, never a real name
+
+
+class CaptureLabel(BaseModel):
+    patient_id: str = Field(min_length=1, max_length=80)  # the app's patient id whose windows get this label
+    participant: str = Field(pattern=CODE_PATTERN)
+    session: str = Field(pattern=CODE_PATTERN)
+    label: CaptureLabelName
+
+
+class CaptureState(CaptureLabel):
+    set_at: datetime
+    windows_recorded: int  # windows saved under this label since it was set
+
+
+class ModelInfo(BaseModel):
+    """Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide."""
+    active: bool
+    model_version: str | None = None
+    kind: str | None = None
+    feature_version: int | None = None
+    not_tremor_at_or_below: float | None = None
+    tremor_at_or_above: float | None = None
+    synthetic_data: bool | None = None  # true means the model only proves the pipeline runs
+    error: str | None = None  # why KINEON_MODEL was set but not loaded

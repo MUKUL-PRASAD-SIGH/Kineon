@@ -1,6 +1,6 @@
 # Kineon on Apple Watch: what is feasible
 
-Checked against the watchOS 27.2 / iOS 27.2 SDKs (Xcode 27.2), November 2026. "Built" means it is in the code and compiles; nothing has been tested on a real device yet.
+Checked against the watchOS 27.2 / iOS 27.2 SDKs (Xcode 27.2), November 2026. "Built" means it is in the code and compiles. On 1 Dec 2026 the app ran on an Apple Watch SE 3 paired with an iPhone 17, and watch windows reached the backend and were scored; the other rows have not been checked on a device.
 
 | Feature (from the story and walkthrough) | Feasible on watch? | Status | How |
 |---|---|---|---|

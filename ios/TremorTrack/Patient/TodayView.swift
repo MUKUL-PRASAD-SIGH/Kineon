@@ -6,6 +6,7 @@ struct TodayView: View {
     @Environment(AppModel.self) private var model
     @State private var loggingDose = false
     @State private var testing = false
+    @State private var emergency = false
 
     var body: some View {
         NavigationStack {
@@ -37,10 +38,17 @@ struct TodayView: View {
             .toolbarTitleDisplayMode(.inline)
             .toolbar(removing: .title)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Emergency", systemImage: "sos") { emergency = true }
+                        .tint(.red)
+                        .accessibilityLabel("Emergency call")
+                }
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Log dose", systemImage: "pills") { loggingDose = true }
                 }
+                ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() }
             }
+            .sheet(isPresented: $emergency) { EmergencyCallSheet() }
             .refreshable { await model.refresh() }
             .sheet(isPresented: $loggingDose) { DoseLogView() }
             .navigationDestination(isPresented: $testing) {

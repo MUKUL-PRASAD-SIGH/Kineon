@@ -1,15 +1,21 @@
-// First run, in the style of Apple's welcome screens: a short welcome, then a native form for setup.
+// First run, in the style of Apple's welcome screens: a short welcome, the required health details
+// (HealthBasicsView, step 1 of 2), then a native form to connect to the clinic server (step 2 of 2).
 import SwiftUI
 import TremorKit
 
 struct OnboardingView: View {
     @State private var path: [Step] = []
-    enum Step: Hashable { case setup }
+    enum Step: Hashable { case health, setup }
 
     var body: some View {
         NavigationStack(path: $path) {
-            Welcome { path.append(.setup) }
-                .navigationDestination(for: Step.self) { _ in SetupForm() }
+            Welcome { path.append(.health) }
+                .navigationDestination(for: Step.self) { step in
+                    switch step {
+                    case .health: HealthBasicsView { path.append(.setup) }
+                    case .setup: SetupForm()
+                    }
+                }
         }
     }
 }
@@ -55,6 +61,7 @@ private struct Welcome: View {
             .padding(.bottom, 8)
         }
         .toolbar(.hidden, for: .navigationBar)
+        .appearanceOverlay()
     }
 }
 
@@ -80,6 +87,11 @@ private struct SetupForm: View {
     var body: some View {
         @Bindable var model = model
         Form {
+            Section {
+                Text("STEP 2 OF 2").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+            }
             Section {
                 TextField("http://192.168.1.10:8000", text: $model.serverText)
                     .keyboardType(.URL).textInputAutocapitalization(.never).autocorrectionDisabled()
@@ -116,7 +128,8 @@ private struct SetupForm: View {
             }
 
         }
-        .navigationTitle("Set Up")
+        .navigationTitle("Connect")
+        .toolbar { ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() } }
         .navigationBarTitleDisplayMode(.large)
         .safeAreaInset(edge: .bottom) {
             Button {

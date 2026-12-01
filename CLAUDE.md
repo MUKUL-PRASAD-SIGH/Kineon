@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## What this is
 
-TremorTrack+ (Kineon): a tremor-tracking backend (FastAPI, Python 3.12+, uv) plus a React doctor dashboard and a Swift iPhone + Apple Watch app (`ios/`). It tracks tremor and never diagnoses; it abstains rather than guess. The Swift app is built against `contracts/openapi.json` and cannot be built or run on Linux: it needs Xcode on a Mac, and nothing in it has been tested on a real device yet. README.md holds status, known limits and env vars — keep it in sync when those change.
+TremorTrack+ (Kineon): a tremor-tracking backend (FastAPI, Python 3.12+, uv) plus a React doctor dashboard and a Swift iPhone + Apple Watch app (`ios/`). It tracks tremor and never diagnoses; it abstains rather than guess. The Swift app is built against `contracts/openapi.json` and cannot be built or run on Linux: it needs Xcode on a Mac. On 1 Dec 2026 it ran on an iPhone 17 and an Apple Watch SE 3: watch windows reached the backend and were scored. Other features have not been checked one by one on a device. README.md holds status, known limits and env vars — keep it in sync when those change.
 
 ## Commands
 
@@ -45,6 +45,14 @@ TREMORKIT_LIVE_URL=http://localhost:8000 swift test   # also runs LiveBackendTes
 xcodegen                                        # regenerate TremorTrack.xcodeproj after editing project.yml
 ```
 
+Android (JDK 17+ and Android SDK; run from `android/`, `local.properties` with `sdk.dir` is gitignored):
+
+```
+./gradlew :core:test                            # shared JVM module incl. ContractTest, no emulator
+./gradlew test assembleDebug lintDebug          # all tests, debug APK, lint
+KINEON_LIVE_URL=http://localhost:8000 ./gradlew :core:test   # also runs LiveBackendTest; use a throwaway KINEON_DB
+```
+
 Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignored) and set the team id and a unique bundle prefix. For a phone to reach the backend, start it with `--host 0.0.0.0`; only do that on a trusted network (no auth).
 
 ## Architecture
@@ -61,10 +69,22 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - **Targets** (`project.yml`, XcodeGen; the `.xcodeproj` is generated, edit the YAML): `TremorTrack` (iPhone app with the watch app embedded), `TremorTrackPhoneOnly` (same app, no watch, for installing before the watch is registered), `TremorTrackWatch`, and the `TremorKit` Swift package.
 - **`TremorKit`** is shared, plain Foundation so `swift test` runs on macOS: Codable mirrors of the backend schemas, `APIClient`, `WindowBuffer`/`WindowSampler`, `PhoneTest`, `Outbox` (on-disk retry queue; readings are never dropped silently, doses are kept when it is full), `WatchWire` (watch to phone payloads) and `ScoreDisplay` (a refused window always reads "Not enough data", never zero).
 - **Only the iPhone talks to the backend.** The watch sends windows and doses over WatchConnectivity (`transferUserInfo`). `AppModel` saves watch windows before uploading them for scoring and keeps a local copy of scored history and synced doses. The watch runs under an `HKWorkoutSession` with fallbacks. `AllDayRecorder` uses `CMSensorRecorder` for all-day data with no heart rate or gyroscope.
+- **Roles:** The landing page (`RoleChooserView.swift`) offers Patient or Guardian, each with its own sign-in. Patient screens live in `ios/TremorTrack/Patient/`, guardian screens in `Guardian/`; shared pieces (`Components`, `LoginView`, `AppModel`) stay in the root. Both roles can stay signed in (`AppModel.activeRole`, `pickedRole`, `switchRole`). A guardian adds a patient with the six-digit code from `syncPatientRef`/`linkPatient`; this is local and not a backend identity or consent flow. Android mirrors this under `ui/patient/` and `ui/guardian/`. `AppearanceMenu` in `Components.swift` switches light/dark/match-iPhone and stores `AppModel.themeMode`. After moving or adding Swift files, run `xcodegen` and restore `TremorTrack.xcodeproj/xcshareddata/xcschemes` (`git checkout -- ios/TremorTrack.xcodeproj/xcshareddata`), because `project.yml` does not define shared schemes and xcodegen deletes them.
 - **Contract rule:** every model lists its wire keys in a `CodingKeys` enum, and `ContractTests` compares them with `contracts/openapi.json`. After a backend schema change, regenerate the contract, then update `Models.swift` and run the contract test.
 - **Demo-only features:** `LoginView` keeps a local account. Live approval sends a copy of `MedicalInfo` to the saved patient file. The patient can send an updated copy while sharing. `TremorReport` exports an unsigned PDF/PNG from the phone. The dashboard issues signed reports.
+- **Emergency features:** `EmergencyContactView` (SOS screen on Summary, emergency contacts in Account) places calls only through the system dialer, to each contact and the regional emergency number (112/911/999/000). `HealthBasicsView` is the sign-up step "About your health": date of birth, writing hand, diagnosis, most-affected side and one emergency contact are required; it saves to Medical Details. Emergency contacts are part of `MedicalInfo.sharedRecord`, so live-sharing approval sends them to the backend with the rest of the record.
 - Anything built from `SyntheticSignal` must be labelled "Simulated signal" on screen.
-- `docs/` holds the video voiceover scripts and `watch-feasibility.md` (what is built and what is not on the watch).
+- `docs/` holds the video voiceover scripts, `watch-feasibility.md` (what is built and what is not on the watch) and `model-moats-and-positioning.md` (model plan, competitors, moats and pitch claims).
+
+## Android app (`android/`)
+
+- A Kotlin port of the iPhone app, built against the same `contracts/openapi.json`. Gradle (AGP 9, Kotlin 2.2), modules `:core` and `:app`. It builds and passes its JVM tests and lint, but has not run on a phone or emulator yet.
+- **`:core`** (`com.kineon.tremorkit`) is plain Kotlin/JVM, the twin of `TremorKit`: `@Serializable` models with explicit `@SerialName`s, `ApiClient` (OkHttp), `WindowBuffer`/`WindowSampler`, `PhoneTest` (StateFlow phases), `Outbox` (JSON file, same rules), `ScoreDisplay`, `SetupInput`, `SyntheticSignal` (same SplitMix64 sequence as Swift). Keep Swift and Kotlin behaviour in step when changing either.
+- **Contract rule:** `ContractTest` compares every model's serial names in `contractModels` with `contracts/openapi.json`. After a backend schema change, update `Models.kt` as well as `Models.swift`.
+- **`:app`** (`com.kineon.tremortrack`, Compose): `AppModel` (state, persistence in `filesDir`/SharedPreferences, 30 s retry while in the foreground), `PhoneMotionSource` (`SensorManager`, m/s² ÷ 9.80665 → g, 20 000 µs requested, real rate measured), `LiveTremor`, `MedicalInfo` (mapped to `MedicalRecord` for links), `ReportExport` (unsigned PDF/PNG via `PdfDocument`). Charts are hand-drawn on Compose `Canvas`. `EmergencyScreens.kt` provides SOS and emergency-contact screens, and sign-up includes required health details, matching iOS.
+- **Roles:** `ui/Root.kt` shows `RoleChooser` (Patient or Guardian) unless someone is already signed in. Patient screens are in `ui/patient/` (`PatientApp`, tabs, setup, medical, SOS), guardian screens in `ui/guardian/`. Shared theme, components, charts and parameterised `LoginScreen` stay in `ui/`; add `import com.kineon.tremortrack.ui.*` in files under the role folders. `AppModel` holds a separate `guardianAccount` and `guardianProfile`, plus `activeRole`/`pickedRole` and patient-code functions (`patientCode`, `linkPatient`, `linkedPatient`). Keep the role split in step with iOS; patient-code linking is local to the same phone.
+- **Appearance and emergency UI:** `AppModel.themeMode` ("system", "light", "dark") drives `KineonTheme`; `AppearanceMenu` is the top-right button. SOS opens the system dialer, and sign-up includes health details and emergency contacts. These role and SOS flows have not been individually device-tested. Screens outside a Scaffold rely on the `Surface` in `Root` for text colour, so keep new top-level screens inside it.
+- No watch on Android: readings come from the phone test and live recording. Emulators use a synthetic signal, labelled "Simulated signal". `PhoneTest.MIN_SAMPLE_RATE_HZ` (45 Hz) is a `shortcut:` threshold that needs real phones.
 
 ## Conventions
 

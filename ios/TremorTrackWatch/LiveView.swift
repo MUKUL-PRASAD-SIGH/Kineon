@@ -61,8 +61,10 @@ struct LiveView: View {
                 }
                 Text("Likely \(Int(low.rounded()))–\(Int(high.rounded()))").font(.caption2).foregroundStyle(.secondary)
                 if let at = link.context.latestAt {
-                    Text("\(at, style: .relative) ago").font(.caption2).foregroundStyle(.secondary)
+                    Text("Reading \(at.formatted(date: .omitted, time: .standard))").font(.caption2).foregroundStyle(.secondary)
                 }
+                Text(link.lastFromPhone.map { "From iPhone \($0.formatted(date: .omitted, time: .standard))" } ?? "Nothing from iPhone yet")
+                    .font(.system(size: 10)).foregroundStyle(.tertiary)
             }
         case let (_, .stopped(why)):
             Text(why).font(.footnote).foregroundStyle(.orange).multilineTextAlignment(.center)
@@ -94,14 +96,20 @@ struct LiveView: View {
             Toggle(isOn: Binding(get: { tracker.allDayOn }, set: { tracker.setAllDay($0) })) {
                 VStack(alignment: .leading, spacing: 0) {
                     Text("All day").font(.footnote.bold())
-                    Text(tracker.collecting ? "Collecting…" : "1 reading a minute, low battery use")
-                        .font(.caption2).foregroundStyle(.secondary)
+                    Text(allDayStatus).font(.caption2).foregroundStyle(.secondary)
                 }
             }
             .padding(.horizontal, 12).padding(.vertical, 6)
             .glassEffect(.regular, in: .rect(cornerRadius: 18))
             .disabled(!AllDayRecorder.isAvailable)
         }
+    }
+
+    private var allDayStatus: String {
+        if tracker.collecting { return "Collecting…" }
+        guard tracker.allDayOn else { return "1 reading a minute, low battery use" }
+        guard let last = tracker.allDay.lastCollected else { return "Recording" }
+        return "Recording · up to \(last.formatted(date: .omitted, time: .shortened))"
     }
 
     private var footer: some View {
@@ -177,13 +185,17 @@ struct ScoreRing: View {
 
 private struct SetupNeeded: View {
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: "iphone.and.arrow.forward").font(.title).foregroundStyle(.teal)
-                .frame(width: 56, height: 56).glassEffect(.regular, in: .circle)
-            Text("Finish setup on your iPhone").font(.headline).multilineTextAlignment(.center)
-            Text("Open Kineon on your iPhone and enter your patient ID. This watch picks it up automatically.")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        ScrollView {
+            VStack(spacing: 8) {
+                Image(systemName: "iphone.and.arrow.forward").font(.title2).foregroundStyle(.teal)
+                    .frame(width: 48, height: 48).glassEffect(.regular, in: .circle)
+                Text("Finish setup on your iPhone").font(.headline).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                Text("Open Kineon on your iPhone and sign in. This watch picks it up automatically.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 4)
         }
-        .padding()
     }
 }

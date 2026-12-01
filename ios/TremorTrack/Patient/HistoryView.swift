@@ -9,6 +9,11 @@ struct HistoryView: View {
     @Environment(AppModel.self) private var model
     @State private var range: Span = .week
     @State private var selected: Date?
+    /// How much time the chart shows. Nil shows the whole range; pinching sets it.
+    @State private var zoom: TimeInterval?
+    @State private var zoomBase: TimeInterval?
+    /// The left edge of the visible part of the chart when zoomed.
+    @State private var scrollX = Date().addingTimeInterval(-7 * 86_400)
     @State private var shareURL: ShareItem?
     @State private var exportFailed = false
 
@@ -41,6 +46,7 @@ struct HistoryView: View {
                                                    description: Text("Readings from your watch, live recordings and the phone test appear here."))
                                 .frame(height: 220)
                         } else {
+                            zoomBar
                             chart
                             legend
                         }
@@ -91,16 +97,18 @@ struct HistoryView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu("Export", systemImage: "square.and.arrow.up") {
+                        Button("Interactive Report", systemImage: "chart.xyaxis.line") { export(.html) }
                         Button("PDF Report", systemImage: "doc.richtext") { export(.pdf) }
                         Button("Chart Image", systemImage: "photo") { export(.image) }
                     }
                     .disabled(model.live.state == .running)
                 }
+                ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() }
             }
             .sheet(item: $shareURL) { ShareSheet(url: $0.url).presentationDetents([.medium, .large]) }
             .alert("Couldn't create the export", isPresented: $exportFailed) { Button("OK") {} }
             .refreshable { await model.refresh() }
-            .onChange(of: range) { selected = nil }
+            .onChange(of: range) { selected = nil; resetZoom() }
             .task { await debugAutoRecord() }
         }
     }
@@ -114,9 +122,9 @@ struct HistoryView: View {
     @ViewBuilder private var headline: some View {
         let shown = selectedPoint
         VStack(alignment: .leading, spacing: 0) {
-            Text(shown == nil || range != .day ? "AVERAGE" : "READING").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
-            BigValue(value: shown.map { "\(Int($0.score.rounded()))" } ?? fmt(average), unit: "/ 100")
-            Text(shown.map { $0.at.formatted(.dateTime.weekday().hour().minute()) } ?? rangeText)
+            Text(shown == nil || visibleLength > 2 * 86_400 ? "AVERAGE" : "READING").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            BigValue(value: shown.map { "\(Int($0.score.rounded()))" } ?? fmt(zoom == nil ? average : visibleAverage), unit: "/ 100")
+            Text(shown.map { $0.at.formatted(.dateTime.weekday().hour().minute()) } ?? (zoom == nil ? rangeText : visibleText))
                 .font(.subheadline).foregroundStyle(.secondary)
             if shown == nil, !points.isEmpty {
                 Text("\(points.count) readings · lowest \(fmt(points.map(\.score).min())) · highest \(fmt(points.map(\.score).max()))"
@@ -152,7 +160,7 @@ struct HistoryView: View {
                         Text("Live").font(.caption2.weight(.semibold)).foregroundStyle(.red)
                     }
             }
-            ForEach(range == .day ? doses : [], id: \.takenAt) { d in
+            ForEach(visibleLength <= 2 * 86_400 ? doses : [], id: \.takenAt) { d in
                 RuleMark(x: .value("Dose", d.takenAt))
                     .foregroundStyle(.indigo.opacity(0.25))
                 PointMark(x: .value("Dose", d.takenAt), y: .value("Dose", 100))
@@ -171,14 +179,81 @@ struct HistoryView: View {
         .chartYScale(domain: 0...100)
         .chartXScale(domain: since...Date())
         .chartYAxis { AxisMarks(position: .trailing, values: [0, 50, 100]) }
+        .chartScrollableAxes(.horizontal)
+        .chartXVisibleDomain(length: visibleLength)
+        .chartScrollPosition(x: $scrollX)
         .chartXSelection(value: $selected)
+        .simultaneousGesture(
+            MagnifyGesture()
+                .onChanged { v in
+                    let base = zoomBase ?? visibleLength
+                    zoomBase = base
+                    setZoom(base / v.magnification)
+                }
+                .onEnded { _ in zoomBase = nil }
+        )
+        .onTapGesture(count: 2) { withAnimation { resetZoom() } }
         .frame(height: 230)
+        .accessibilityHint("Pinch to zoom, swipe to move, double-tap to reset")
+    }
+
+    /// Zoom buttons and what is on screen. Pinch, swipe and double-tap on the chart do the same.
+    private var zoomBar: some View {
+        HStack(spacing: 8) {
+            Text(zoom == nil ? "Pinch to zoom" : "Showing \(Self.spanText(visibleLength))")
+                .font(.caption).foregroundStyle(.secondary)
+            Spacer()
+            if zoom != nil {
+                Button("Reset", systemImage: "arrow.counterclockwise") { withAnimation { resetZoom() } }
+                    .labelStyle(.iconOnly)
+            }
+            Button("Zoom out", systemImage: "minus.magnifyingglass") { withAnimation { setZoom(visibleLength * 2) } }
+                .labelStyle(.iconOnly).disabled(zoom == nil)
+            Button("Zoom in", systemImage: "plus.magnifyingglass") { withAnimation { setZoom(visibleLength / 2) } }
+                .labelStyle(.iconOnly).disabled(visibleLength <= Self.minZoom)
+        }
+        .buttonStyle(.glass)
+        .controlSize(.small)
+    }
+
+    private static let minZoom: TimeInterval = 15 * 60
+    private var visibleLength: TimeInterval { zoom ?? range.seconds }
+
+    /// Sets the visible length, keeping the centre of the view where it was.
+    private func setZoom(_ length: TimeInterval) {
+        let new = min(range.seconds, max(Self.minZoom, length))
+        let centre = scrollX.addingTimeInterval(visibleLength / 2)
+        zoom = new >= range.seconds ? nil : new
+        let latest = Date().addingTimeInterval(-new)
+        scrollX = min(latest, max(since, centre.addingTimeInterval(-new / 2)))
+    }
+
+    private func resetZoom() {
+        zoom = nil
+        zoomBase = nil
+        scrollX = since
+    }
+
+    private var visibleRange: ClosedRange<Date> { scrollX...scrollX.addingTimeInterval(visibleLength) }
+    private var visibleAverage: Double? {
+        let v = points.filter { visibleRange.contains($0.at) }.map(\.score)
+        return v.isEmpty ? nil : v.reduce(0, +) / Double(v.count)
+    }
+    private var visibleText: String {
+        let r = visibleRange
+        return Calendar.current.isDate(r.lowerBound, inSameDayAs: r.upperBound)
+            ? "\(r.lowerBound.formatted(.dateTime.weekday().day().month().hour().minute())) – \(r.upperBound.formatted(.dateTime.hour().minute()))"
+            : "\(r.lowerBound.formatted(.dateTime.day().month().hour().minute())) – \(r.upperBound.formatted(.dateTime.day().month().hour().minute()))"
+    }
+
+    static func spanText(_ s: TimeInterval) -> String {
+        s >= 2 * 86_400 ? "\(Int((s / 86_400).rounded())) days" : s >= 2 * 3600 ? "\(Int((s / 3600).rounded())) hours" : "\(Int((s / 60).rounded())) minutes"
     }
 
     private var legend: some View {
         HStack(spacing: 14) {
             Label("Tremor", systemImage: "circle.fill").foregroundStyle(.teal)
-            if range == .day, !doses.isEmpty { Label("Dose", systemImage: "pills.fill").foregroundStyle(.indigo) }
+            if visibleLength <= 2 * 86_400, !doses.isEmpty { Label("Dose", systemImage: "pills.fill").foregroundStyle(.indigo) }
             if model.usual != nil { Text("‒ ‒  Your usual").foregroundStyle(.secondary) }
             if liveSpan != nil { Label("Live", systemImage: "square.fill").foregroundStyle(.red.opacity(0.5)) }
             Spacer()
@@ -218,21 +293,24 @@ struct HistoryView: View {
         try? await Task.sleep(for: .seconds(25))
         model.live.stop()
         try? await Task.sleep(for: .seconds(3))
-        if RootView.launchFlag("uiExport") { export(.pdf) }
+        if RootView.launchFlag("uiExport") { range = .month; export(.html); export(.image); export(.pdf) }
     }
 
     private func export(_ kind: ReportExport.Kind) {
-        let data = TremorReportData(
+        let session = model.live.snapshot()
+        let input = ReportInput(
             patientName: model.account?.name,
             patientId: model.patientId ?? "unknown",
-            session: model.live.snapshot(),
-            simulated: model.live.simulated && model.live.session != nil,
-            history: points.map { ($0.at, $0.score) },
-            historyLabel: rangeText,
-            doses: doses.map(\.takenAt),
+            medical: model.medical,
+            points: model.timeline?.points ?? [],
+            doses: model.timeline?.doses ?? [],
             usual: model.usual,
-            illustrative: model.timeline?.illustrative == true)
-        if let url = ReportExport.file(data, kind: kind) { shareURL = ShareItem(url: url) } else { exportFailed = true }
+            typicalHz: model.baseline?.typicalHz,
+            illustrative: model.timeline?.illustrative == true,
+            session: session,
+            simulated: model.live.simulated && session != nil,
+            periodStart: since, periodEnd: .now, periodLabel: rangeText)
+        if let url = ReportExport.file(input, kind: kind) { shareURL = ShareItem(url: url) } else { exportFailed = true }
     }
 
     private var rangeText: String {
@@ -248,9 +326,10 @@ struct HistoryView: View {
         .sorted { $0.at < $1.at }
     }
 
-    /// What the chart draws: raw readings for a day, 4-hour averages for a week, daily averages for a month.
+    /// What the chart draws: raw readings when zoomed in, averaged blocks when zoomed out.
     private var plotted: [Point] {
-        let block: TimeInterval = switch range { case .day: 0; case .week: 4 * 3600; case .month: 86_400 }
+        // Detail follows the zoom: every reading up to 2 days on screen, 4-hour blocks up to 10 days, then daily.
+        let block: TimeInterval = visibleLength <= 2 * 86_400 ? 0 : visibleLength <= 10 * 86_400 ? 4 * 3600 : 86_400
         guard block > 0 else { return points }
         let tz = TimeInterval(TimeZone.current.secondsFromGMT())
         let groups = Dictionary(grouping: points) { (($0.at.timeIntervalSince1970 + tz) / block).rounded(.down) }

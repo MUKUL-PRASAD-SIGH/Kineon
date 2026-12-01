@@ -37,6 +37,10 @@ MIN_CONCENTRATION = 0.5    # share of 3-12 Hz power near the peak for a tremor-l
 MAX_FREQ_DRIFT_HZ = 0.7    # tremor frequency is stable across the window, voluntary rhythm wanders
 VOLUNTARY_BAND_RMS_G = 0.05  # non-rhythmic 3-12 Hz energy above this is voluntary movement, not tremor
 
+# Refusals about the signal itself, as opposed to what the wearer was doing. A model never overrides these.
+QUALITY_REASONS = frozenset({"malformed_data", "sample_rate_too_low", "window_too_short", "sensor_saturated",
+                             "no_motion_signal", "motion_artefact_or_noise"})
+
 
 def _insufficient(reason: str) -> ScoreResult:
     return ScoreResult(status="insufficient_data", reason=reason)
@@ -90,7 +94,9 @@ def _classify(a: np.ndarray, fs: float) -> tuple[str, str | None]:
     return activity, None  # quiet: a low score is the right answer
 
 
-def score_window(accel, fs: float) -> ScoreResult:
+def score_window(accel, fs: float, *, classify: bool = True) -> ScoreResult:
+    """Score one window. classify=False skips the voluntary-movement rule: the model gate uses it when the model,
+    not the rule, has decided the window is tremor."""
     a = np.asarray(accel, dtype=float)
     if a.ndim != 2 or a.shape[1] != 3 or len(a) == 0 or not np.isfinite(a).all():
         return _insufficient("malformed_data")
@@ -110,7 +116,7 @@ def score_window(accel, fs: float) -> ScoreResult:
         return _insufficient("motion_artefact_or_noise")
 
     activity, withhold = _classify(a, fs)
-    if withhold:
+    if withhold and classify:
         return ScoreResult(status="insufficient_data", reason=withhold, activity=activity)
 
     # Confidence band: spread of the score over 3 equal sub-windows.
