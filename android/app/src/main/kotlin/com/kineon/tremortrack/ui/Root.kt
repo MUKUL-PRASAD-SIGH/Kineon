@@ -1,109 +1,81 @@
-// Sign-in, then setup, then three tabs in the same order as the iPhone app: Summary, Tremor, Account.
+// The shell: pick Patient or Guardian, then that role's own sign-in, setup and screens.
+// Whoever is already signed in on this phone goes straight to their app.
 package com.kineon.tremortrack.ui
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AccountCircle
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.SettingsBrightness
+import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.Scaffold
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.kineon.tremortrack.AppModel
+import com.kineon.tremortrack.ui.guardian.GuardianApp
+import com.kineon.tremortrack.ui.patient.PatientApp
+import com.kineon.tremortrack.ui.patient.Route
 
-/** A screen pushed on top of the tabs. */
-enum class Route { PHONE_TEST, MEDICAL, MEDICAL_EDIT }
+enum class Role { PATIENT, GUARDIAN }
+
+private val patientLogin = LoginStyle(Icons.Filled.Person, Kc.Teal, "Patient",
+    "Sign in to track your tremor and share it with your neurologist and Guardian.")
+private val guardianLogin = LoginStyle(Icons.Filled.Shield, Kc.Indigo, "Guardian",
+    "Sign in to look after a Loved one.")
 
 @Composable
 fun Root(model: AppModel) {
+    // Both roles can stay signed in on one phone; the app opens on the one used last. The sign-in screen for a
+    // role is open while model.pickedRole is set (from the landing page, or "Switch to ...").
+    // The landing page starts on "Log in"; "No account? Sign up" switches it.
+    var signUp by rememberSaveable { mutableStateOf(false) }
+    var route by rememberSaveable { mutableStateOf<Route?>(null) }
     val stage = when {
-        model.account == null -> 0
-        !model.isSetUp -> 1
-        else -> 2
+        model.pickedRole == "patient" -> Role.PATIENT.name
+        model.pickedRole == "guardian" -> Role.GUARDIAN.name
+        model.activeRole == "guardian" && model.guardianAccount != null -> "guardian"
+        model.activeRole == "patient" && model.account != null -> "patient"
+        model.account != null -> "patient"
+        model.guardianAccount != null -> "guardian"
+        else -> "landing"
     }
     // Sign-in, setup and the pushed screens sit outside a Scaffold, so without this surface their text falls back to
     // black on the dark background. It also gives them the page colour.
-    var route by rememberSaveable { mutableStateOf<Route?>(null) }
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background, contentColor = MaterialTheme.colorScheme.onBackground) {
         Box(Modifier.fillMaxSize()) {
             Crossfade(stage, label = "root") { s ->
                 when (s) {
-                    0 -> LoginScreen(model)
-                    1 -> OnboardingScreen(model)
-                    else -> MainTabs(model, route) { route = it }
+                    "patient" -> PatientApp(model, route) { route = it }
+                    "guardian" -> GuardianApp(model)
+                    Role.PATIENT.name -> LoginScreen(patientLogin, signUp, { model.pickedRole = null }, { signUp = !signUp },
+                        { model.findAccount("patient", it) }) { model.pickedRole = null; model.signIn(it) }
+                    Role.GUARDIAN.name -> LoginScreen(guardianLogin, signUp, { model.pickedRole = null }, { signUp = !signUp },
+                        { model.findAccount("guardian", it) }) { model.pickedRole = null; model.signInGuardian(it) }
+                    else -> RoleChooser(signUp, onSwitch = { signUp = !signUp }) { model.pickedRole = it.name.lowercase() }
                 }
             }
             // Pushed screens have their own top bar, so the picker steps aside there.
-            if (route == null) AppearanceMenu(model.themeMode, model::updateThemeMode,
+            if (route == null || stage != "patient") AppearanceMenu(model.themeMode, model::updateThemeMode,
                 Modifier.align(Alignment.TopEnd).statusBarsPadding().padding(end = 4.dp, top = 4.dp))
-        }
-    }
-}
-
-@Composable
-private fun MainTabs(model: AppModel, route: Route?, setRoute: (Route?) -> Unit) {
-    var tab by rememberSaveable { mutableIntStateOf(0) }
-
-    when (route) {
-        Route.PHONE_TEST -> {
-            PhoneTestScreen(model, onBack = { setRoute(null) })
-            return
-        }
-        Route.MEDICAL -> {
-            BackHandler { setRoute(null) }
-            MedicalDetailsScreen(model, onBack = { setRoute(null) }, onEdit = { setRoute(Route.MEDICAL_EDIT) })
-            return
-        }
-        Route.MEDICAL_EDIT -> {
-            MedicalEditorScreen(model.medical, onCancel = { setRoute(Route.MEDICAL) }) {
-                model.saveMedical(it)
-                setRoute(Route.MEDICAL)
-            }
-            return
-        }
-        null -> {}
-    }
-
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                NavigationBarItem(tab == 0, { tab = 0 }, { Icon(Icons.Filled.Favorite, null) }, label = { Text("Summary") })
-                NavigationBarItem(tab == 1, { tab = 1 }, { Icon(Icons.Filled.GraphicEq, null) }, label = { Text("Tremor") })
-                NavigationBarItem(tab == 2, { tab = 2 }, { Icon(Icons.Filled.AccountCircle, null) }, label = { Text("Account") })
-            }
-        },
-    ) { inner ->
-        val m = Modifier.padding(bottom = inner.calculateBottomPadding())
-        when (tab) {
-            0 -> TodayScreen(model, m, onTest = { setRoute(Route.PHONE_TEST) })
-            1 -> HistoryScreen(model, m)
-            else -> AccountScreen(model, m, onMedical = { setRoute(Route.MEDICAL) })
         }
     }
 }

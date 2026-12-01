@@ -42,6 +42,24 @@ struct AccountView: View {
                 }
 
                 Section {
+                    LabeledContent("Patient code") {
+                        Text(model.patientCode.map { "\($0.prefix(3)) \($0.dropFirst(3))" } ?? "–")
+                            .font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+                            .textSelection(.enabled)
+                    }
+                    Button {
+                        model.switchRole(.guardian)
+                    } label: {
+                        Label(model.guardianAccount != nil ? "Switch to Guardian" : "Sign in as a Guardian",
+                              systemImage: "shield.lefthalf.filled")
+                    }
+                } header: {
+                    Text("Guardian access")
+                } footer: {
+                    Text("Give this code to your guardian. In their Guardian home they enter it to add you. Switching keeps you signed in here.")
+                }
+
+                Section {
                     ForEach(model.medical.emergencyContacts) { c in
                         HStack(spacing: 12) {
                             Button {

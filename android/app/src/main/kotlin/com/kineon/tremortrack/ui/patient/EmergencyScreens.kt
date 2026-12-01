@@ -1,7 +1,8 @@
 // SOS, emergency contacts and the required health details at sign-up. Twin of EmergencyContactView.swift and
 // HealthBasicsView.swift. Calls go through the dialer only; Kineon never contacts anyone by itself.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import android.content.Context
 import android.content.Intent
 import android.net.Uri

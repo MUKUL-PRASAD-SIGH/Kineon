@@ -1,6 +1,7 @@
 // Medical Details: a read-only summary in cards, with a full-screen editor behind "Edit". Twin of MedicalView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
