@@ -7,8 +7,8 @@ import zlib
 from datetime import UTC, date, datetime, timedelta
 
 from app.schemas import (
-    Alert, AlertVerdict, CalmOutcome, DoseEvent, Episode, LivePhoneDay, LivePhoneReading, MotionWindow,
-    ReviewItem, ReviewVerdict, ScoreResult,
+    Alert, AlertVerdict, CalmOutcome, DoseEvent, Emergency, Episode, LivePhoneDay, LivePhoneReading, MotionWindow,
+    PatientLocation, ReviewItem, ReviewVerdict, ScoreResult,
     TimelinePoint,
 )
 
@@ -81,6 +81,14 @@ CREATE TABLE IF NOT EXISTS doctor_shares (
     doctor_id TEXT NOT NULL REFERENCES accounts(id), patient_id TEXT NOT NULL REFERENCES patients(id),
     granted_at TEXT NOT NULL, expires_at TEXT NOT NULL, share_record INTEGER NOT NULL, revoked_at TEXT,
     PRIMARY KEY (doctor_id, patient_id));
+CREATE TABLE IF NOT EXISTS emergencies (
+    id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), simulated INTEGER NOT NULL,
+    started_at TEXT NOT NULL, last_seen_at TEXT NOT NULL, tremor_windows INTEGER NOT NULL, peak_score REAL,
+    dominant_hz REAL, state TEXT NOT NULL DEFAULT 'open', resolved_by TEXT, reason TEXT, note TEXT, resolved_at TEXT);
+CREATE INDEX IF NOT EXISTS emergencies_by_patient ON emergencies(patient_id, started_at);
+CREATE TABLE IF NOT EXISTS locations (
+    patient_id TEXT PRIMARY KEY REFERENCES patients(id), latitude REAL NOT NULL, longitude REAL NOT NULL,
+    accuracy_m REAL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS push_tokens (
     token TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), platform TEXT NOT NULL,
     created_at TEXT NOT NULL);
@@ -280,6 +288,69 @@ class Store:
         with self._lock:
             return {r["id"] for r in self._db.execute(
                 "SELECT id FROM alerts WHERE patient_id = ? AND status = 'open'", (pid,)).fetchall()}
+
+    # Guardian emergencies and the patient's last shared location (app/main.py `_watch_emergency`)
+    def set_location(self, pid: str, loc: PatientLocation) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO locations(patient_id, latitude, longitude, accuracy_m, at) VALUES (?,?,?,?,?) "
+                "ON CONFLICT(patient_id) DO UPDATE SET latitude = excluded.latitude, longitude = excluded.longitude, "
+                "accuracy_m = excluded.accuracy_m, at = excluded.at",
+                (pid, loc.latitude, loc.longitude, loc.accuracy_m, _iso(loc.at)))
+
+    def location(self, pid: str) -> PatientLocation | None:
+        with self._lock:
+            r = self._db.execute("SELECT * FROM locations WHERE patient_id = ?", (pid,)).fetchone()
+        return PatientLocation(latitude=r["latitude"], longitude=r["longitude"], accuracy_m=r["accuracy_m"],
+                               at=datetime.fromisoformat(r["at"])) if r else None
+
+    def add_emergency(self, pid: str, simulated: bool, started_at: datetime, last_seen_at: datetime, windows: int,
+                      peak: float | None, hz: float | None) -> Emergency:
+        eid = uuid.uuid4().hex[:12]
+        with self._lock, self._db:
+            self._db.execute(
+                "INSERT INTO emergencies(id, patient_id, simulated, started_at, last_seen_at, tremor_windows, "
+                "peak_score, dominant_hz) VALUES (?,?,?,?,?,?,?,?)",
+                (eid, pid, int(simulated), _iso(started_at), _iso(last_seen_at), windows, peak, hz))
+        return self.emergency(eid)
+
+    def extend_emergency(self, eid: str, last_seen_at: datetime, windows: int, peak: float | None,
+                         hz: float | None) -> None:
+        with self._lock, self._db:
+            self._db.execute(
+                "UPDATE emergencies SET last_seen_at = MAX(last_seen_at, ?), tremor_windows = MAX(tremor_windows, ?), "
+                "peak_score = MAX(COALESCE(peak_score, 0), COALESCE(?, 0)), dominant_hz = COALESCE(?, dominant_hz) "
+                "WHERE id = ?", (_iso(last_seen_at), windows, peak, hz, eid))
+
+    def emergency(self, eid: str) -> Emergency | None:
+        with self._lock:
+            r = self._db.execute("SELECT * FROM emergencies WHERE id = ?", (eid,)).fetchone()
+        return self._emergency(r) if r else None
+
+    def emergencies(self, pid: str, limit: int = 20) -> list[Emergency]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM emergencies WHERE patient_id = ? ORDER BY started_at DESC LIMIT ?",
+                                    (pid, limit)).fetchall()
+        return [self._emergency(r) for r in rows]
+
+    def resolve_emergency(self, eid: str, state: str, by: str, reason: str | None = None,
+                          note: str | None = None) -> Emergency | None:
+        with self._lock, self._db:
+            if not self._db.execute(
+                "UPDATE emergencies SET state = ?, resolved_by = ?, reason = COALESCE(?, reason), "
+                "note = COALESCE(?, note), resolved_at = ? WHERE id = ?",
+                (state, by, reason, note, _iso(datetime.now(UTC)), eid)).rowcount:
+                return None
+        return self.emergency(eid)
+
+    @staticmethod
+    def _emergency(r: sqlite3.Row) -> Emergency:
+        when = lambda k: datetime.fromisoformat(r[k]) if r[k] else None  # noqa: E731
+        return Emergency(id=r["id"], patient_id=r["patient_id"], simulated=bool(r["simulated"]),
+                         started_at=when("started_at"), last_seen_at=when("last_seen_at"),
+                         tremor_windows=r["tremor_windows"], peak_score=r["peak_score"], dominant_hz=r["dominant_hz"],
+                         state=r["state"], resolved_by=r["resolved_by"], reason=r["reason"], note=r["note"],
+                         resolved_at=when("resolved_at"))
 
     # Accounts, sessions, guardian links and push tokens (app/auth.py)
     def add_account(self, email: str, role: str, password_hash: str, patient_id: str | None,

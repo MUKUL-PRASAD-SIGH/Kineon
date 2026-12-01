@@ -550,3 +550,60 @@ class ClinicalReplay(BaseModel):
     current_exercise: str | None = None
     current_clinician_grade: int | None = None  # 0 none, 1 slight, 2 mild; None where not graded
     error: str | None = None
+
+
+# --- Guardian emergencies (app/main.py `_watch_emergency`; docs/guardian-app.md). About a minute of tremor-like watch
+# windows (the same rule as MonitorStatus.concern) opens an emergency for the patient's guardians, with the patient's
+# location if they share it. The patient can call it a false alarm; a guardian can answer it.
+
+class PatientLocation(BaseModel):
+    """Where the patient's phone was. Guardians only see it while an emergency is open."""
+    latitude: float = Field(ge=-90, le=90)
+    longitude: float = Field(ge=-180, le=180)
+    accuracy_m: float | None = Field(None, ge=0)
+    at: datetime
+
+
+EmergencyState = Literal["open", "false_alarm", "confirmed", "ended"]
+
+
+class Emergency(BaseModel):
+    id: str
+    patient_id: str
+    simulated: bool  # opened by the watch's Simulate page: screens and notifications must say SIMULATED
+    started_at: datetime  # first tremor-like window
+    last_seen_at: datetime  # latest tremor-like window
+    tremor_windows: int
+    peak_score: float | None = None
+    dominant_hz: float | None = None
+    state: EmergencyState
+    location: PatientLocation | None = None  # while open, for the patient and their guardians
+    resolved_by: Literal["patient", "guardian", "timeout"] | None = None
+    reason: str | None = None  # a false alarm's cause, e.g. "brushing teeth"
+    note: str | None = None
+    resolved_at: datetime | None = None
+
+
+class FalseAlarm(BaseModel):
+    """The patient says it was not tremor, so their guardians can stand down."""
+    reason: str | None = Field(None, max_length=200)
+
+
+class EmergencyAnswer(BaseModel):
+    """A guardian's answer after checking on the patient."""
+    verdict: Literal["confirmed", "false_alarm"]
+    note: str | None = Field(None, max_length=1000)
+
+
+GuardianState = Literal["quiet", "watching", "emergency"]
+
+
+class GuardianLive(BaseModel):
+    """Everything the guardian app shows, in one poll (GET /v2/patients/{pid}/live)."""
+    patient_id: str
+    state: GuardianState  # quiet; watching (some tremor-like windows, not a minute yet); emergency (one is open)
+    reading: TimelinePoint | None = None  # the newest watch window, real or simulated
+    reading_simulated: bool = False
+    decision: ModelDecision | None = None  # the model's answer for that window, when the server still has it
+    emergency: Emergency | None = None  # the open one, else the latest resolved in the last 30 min ("All clear")
+    watch_seen_at: datetime | None = None  # when the newest real watch window started; None if never

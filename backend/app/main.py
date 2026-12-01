@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import statistics
 import threading
 from datetime import UTC, date, datetime, timedelta
 from math import sin
@@ -28,7 +29,8 @@ from app.twin.baseline import compute_baseline
 from app.schemas import (
     Account, Alert, AlertVerdict, AuthSession, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision,
     CalmEvaluateRequest, DailySummary, DoctorInvite, DoctorInviteRequest, DoctorLinkRequest, DoctorPatient,
-    DoctorShare, GuardianInfo, GuardianInvite, GuardianLinkRequest, LoginRequest, PushTokenRequest,
+    DoctorShare, Emergency, EmergencyAnswer, FalseAlarm, GuardianInfo, GuardianInvite, GuardianLinkRequest,
+    GuardianLive, LoginRequest, PatientLocation, PushTokenRequest,
     RegisterRequest,
     CalmOutcome, CaptureLabel, CaptureState, ClinicalCase, ClinicalReplay, ClinicalReplayRequest, DoseEvent,
     ExamProfile, ExamRequest, MonitorStatus,
@@ -51,6 +53,18 @@ notifier = Notifier()  # pushes to guardians when APNs / FCM keys are set; other
 # The watch's "Simulated tremor" demo posts under this prefix. Those windows are scored and returned, nothing more:
 # never stored, captured for training, calibrated against or monitored for alerts.
 SIMULATED_PREFIX = "simulated-"
+# Guardian emergencies (docs/guardian-app.md). One opens on the same rule as MonitorStatus.concern: 3 tremor-like
+# windows within 60 s. A simulated window posted as "simulated-<patient id>" counts for that patient, kept in memory
+# only, and its emergency is flagged simulated.
+# shortcut: the timings below were chosen for a demo, not tuned on patients.
+EMERGENCY_QUIET_END_S = 600      # an open emergency with no tremor-like window for 10 minutes ends by itself
+EMERGENCY_COOLDOWN_S = 600       # after a false alarm or an answer, no new emergency for 10 minutes
+EMERGENCY_RECENT_S = 1800        # a resolved emergency stays on the guardian's screen ("All clear") this long
+EMERGENCY_STALE_S = 300          # windows older than this when they arrive (a backlog) never open or extend one
+LOCATION_MAX_AGE_S = 1800        # an older shared location is not shown
+SIMULATED_KEEP = 30              # simulated windows remembered per patient, in memory
+_simulated: dict[str, collections.deque] = collections.defaultdict(lambda: collections.deque(maxlen=SIMULATED_KEEP))
+_simulated_lock = threading.Lock()
 
 
 def _known(pid: str) -> None:
@@ -76,14 +90,62 @@ def post_window(
     if x_patient_device_key and store.illustrative(w.patient_id):
         raise HTTPException(status_code=403, detail="the illustrative patient cannot receive phone readings")
     if w.patient_id.startswith(SIMULATED_PREFIX):
-        return _score(w)
+        r = _score(w)
+        owner = w.patient_id[len(SIMULATED_PREFIX):]
+        if w.source == "watch" and store.known(owner):  # a simulation for a real patient: their guardians see it
+            with _simulated_lock:
+                _simulated[owner].append(TimelinePoint(at=w.started_at, result=r))
+                points = list(_simulated[owner])
+            _watch_emergency(owner, points, simulated=True)
+        return r
     r = _score(w)
     store.add_score(w.patient_id, w.started_at, r, watch_upload_id=x_watch_upload_id if w.source == "watch" else None,
                     device_hash=_h(x_patient_device_key) if x_patient_device_key else None, raw=w)
     capture.record(w, route="windows", upload_id=x_watch_upload_id)
     if w.source == "watch":
         _monitor(w.patient_id)
+        # Judged at this window's own time: a backlog can arrive after newer windows.
+        recent = [p for p in store.history(w.patient_id, since=w.started_at - timedelta(seconds=history.LOOKBACK_S))
+                  if p.at <= w.started_at]
+        _watch_emergency(w.patient_id, recent, simulated=False)
     return r
+
+
+def _end_quiet_emergencies(pid: str) -> None:
+    cutoff = datetime.now(UTC) - timedelta(seconds=EMERGENCY_QUIET_END_S)
+    for e in store.emergencies(pid, 5):
+        if e.state == "open" and e.last_seen_at < cutoff:
+            store.resolve_emergency(e.id, "ended", "timeout")
+
+
+def _watch_emergency(pid: str, points: list[TimelinePoint], *, simulated: bool) -> None:
+    """After each watch window: open an emergency on about a minute of tremor-like windows, or extend the open one."""
+    _end_quiet_emergencies(pid)
+    if not points:
+        return
+    now = max(p.at for p in points)
+    if now < datetime.now(UTC) - timedelta(seconds=EMERGENCY_STALE_S):
+        return  # a backlog: whatever happened is long over, so the guardian is not woken for it
+    bar = history.concern_bar(points, now)
+    latest_like = history.tremor_like(max(points, key=lambda p: p.at), bar)
+    recent = [p for p in points if p.at >= now - timedelta(seconds=history.CONCERN_LOOKBACK_S)]
+    scored = [p.result for p in recent if p.result.status == "ok" and p.result.tremor_score is not None]
+    peak = max((r.tremor_score for r in scored), default=None)
+    hz = statistics.median([r.dominant_hz for r in scored if r.dominant_hz]) if any(r.dominant_hz for r in scored) else None
+    mine = [e for e in store.emergencies(pid, 10) if e.simulated == simulated]
+    opened = next((e for e in mine if e.state == "open"), None)
+    if opened:
+        if latest_like:
+            store.extend_emergency(opened.id, now, opened.tremor_windows + 1, peak, hz)
+        return
+    concern = history.find_concern(points, now)
+    if concern is None:
+        return
+    calm_until = datetime.now(UTC) - timedelta(seconds=EMERGENCY_COOLDOWN_S)
+    if any(e.resolved_at and e.resolved_at > calm_until and e.resolved_by != "timeout" for e in mine):
+        return  # someone just said it was fine: don't alarm the guardian again straight away
+    store.add_emergency(pid, simulated, concern.since, now, concern.windows, peak, hz)
+    store.add_audit(pid, "emergency_simulated" if simulated else "emergency_opened")
 
 
 def _monitor(pid: str) -> None:
@@ -452,6 +514,100 @@ def patient_daily(pid: str, days: int = Query(14, ge=1, le=90), tz_offset_minute
 def patient_alerts(pid: str, _: dict = Depends(patient_or_guardian)):
     """Alerts for the patient's guardian (or the patient) to confirm or mark as a false positive."""
     return store.alerts(pid)
+
+
+# --- Guardian live view and emergencies (docs/guardian-app.md). The guardian app polls one route; the patient's
+# phone shares its location and can call an emergency a false alarm.
+
+def _decision_for(pid: str, at: datetime) -> ModelDecision | None:
+    with _recent_lock:
+        items = list(_recent.get(pid, ()))
+    return next((d for d in reversed(items) if abs((d.started_at - at).total_seconds()) < 1), None)
+
+
+def _shown_emergency(pid: str) -> Emergency | None:
+    """The open emergency with the patient's location, else the latest one resolved in the last 30 minutes."""
+    emergencies = store.emergencies(pid, 5)
+    opened = next((e for e in emergencies if e.state == "open"), None)
+    if opened:
+        loc = store.location(pid)
+        fresh = loc and loc.at > datetime.now(UTC) - timedelta(seconds=LOCATION_MAX_AGE_S)
+        return opened.model_copy(update={"location": loc if fresh else None})
+    recent = datetime.now(UTC) - timedelta(seconds=EMERGENCY_RECENT_S)
+    return next((e for e in emergencies if e.resolved_at and e.resolved_at > recent), None)
+
+
+@app.get("/v2/patients/{pid}/live", response_model=GuardianLive)
+def guardian_live(pid: str, _: dict = Depends(patient_or_guardian)):
+    """The guardian app's one poll: newest watch reading, the model's answer, quiet / watching / emergency."""
+    _end_quiet_emergencies(pid)
+    real = store.history(pid, since=datetime.now(UTC) - timedelta(days=1))
+    with _simulated_lock:
+        simulated = list(_simulated.get(pid, ()))
+    newest_real = real[-1] if real else None
+    newest_sim = simulated[-1] if simulated else None
+    use_sim = newest_sim is not None and (newest_real is None or newest_sim.at > newest_real.at)
+    reading = newest_sim if use_sim else newest_real
+    decision = _decision_for(SIMULATED_PREFIX + pid if use_sim else pid, reading.at) if reading else None
+    emergency = _shown_emergency(pid)
+    watching = False
+    for points in (real, simulated):
+        if points:
+            now = max(p.at for p in points)
+            bar = history.concern_bar(points, now)
+            fresh = now > datetime.now(UTC) - timedelta(seconds=history.CONCERN_LOOKBACK_S)
+            watching |= fresh and any(history.tremor_like(p, bar) for p in points
+                                      if p.at >= now - timedelta(seconds=history.CONCERN_LOOKBACK_S))
+    state = "emergency" if emergency and emergency.state == "open" else "watching" if watching else "quiet"
+    return GuardianLive(patient_id=pid, state=state, reading=reading, reading_simulated=use_sim, decision=decision,
+                        emergency=emergency, watch_seen_at=newest_real.at if newest_real else None)
+
+
+@app.get("/v2/patients/{pid}/readings", response_model=list[TimelinePoint])
+def recent_readings(pid: str, hours: float = Query(6, gt=0, le=24), _: dict = Depends(patient_or_guardian)):
+    """The patient's watch windows of the last hours, oldest first, for the guardian's chart. Never simulated ones."""
+    return store.history(pid, since=datetime.now(UTC) - timedelta(hours=hours))
+
+
+@app.post("/v2/patients/{pid}/location", status_code=204)
+def share_location(pid: str, loc: PatientLocation, _: dict = Depends(patient_self)):
+    """The patient's phone, while they share it. Guardians see it only during an open emergency."""
+    store.set_location(pid, loc)
+
+
+@app.get("/v2/patients/{pid}/emergencies", response_model=list[Emergency])
+def patient_emergencies(pid: str, _: dict = Depends(patient_or_guardian)):
+    _end_quiet_emergencies(pid)
+    return store.emergencies(pid)
+
+
+def _open_emergency(eid: str) -> Emergency:
+    e = store.emergency(eid)
+    if e is None:
+        raise HTTPException(status_code=404, detail="No such emergency")
+    if e.state != "open":
+        raise HTTPException(status_code=409, detail="This emergency is already closed")
+    return e
+
+
+@app.post("/v2/emergencies/{eid}/false-alarm", response_model=Emergency)
+def emergency_false_alarm(eid: str, body: FalseAlarm, account: dict = Depends(signed_in)):
+    """The patient says it was not tremor; their guardians see "All clear" straight away."""
+    e = _open_emergency(eid)
+    if account["role"] != "patient" or account["patient_id"] != e.patient_id:
+        raise HTTPException(status_code=403, detail="Only the patient can call this a false alarm")
+    store.add_audit(e.patient_id, "emergency_false_alarm")
+    return store.resolve_emergency(eid, "false_alarm", "patient", reason=body.reason)
+
+
+@app.post("/v2/emergencies/{eid}/answer", response_model=Emergency)
+def emergency_answer(eid: str, body: EmergencyAnswer, account: dict = Depends(signed_in)):
+    """A guardian's answer after checking on the patient."""
+    e = _open_emergency(eid)
+    patient_or_guardian(e.patient_id, account)
+    store.add_audit(e.patient_id, f"emergency_{body.verdict}")
+    return store.resolve_emergency(eid, body.verdict, "guardian" if account["role"] == "guardian" else "patient",
+                                   note=body.note)
 
 
 def _configured_guardian_phone_device(pid: str, account: dict) -> str:

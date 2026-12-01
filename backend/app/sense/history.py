@@ -212,6 +212,16 @@ def _recurring(recent: list[TimelinePoint], bar: float, base: float | None) -> E
     return _episode(recent, like, confirmed, bar, base) if _steady(confirmed) else None
 
 
+def concern_bar(points: list[TimelinePoint], now: datetime) -> float:
+    """The score a window must reach to count as tremor-like at `now`, as find_concern uses it."""
+    return threshold(personal_baseline(points, now - timedelta(seconds=LOOKBACK_S)))
+
+
+def tremor_like(p: TimelinePoint, bar: float) -> bool:
+    """Confirmed tremor at or above the bar, or a window the model was not sure about."""
+    return _tremor_like(p, bar)
+
+
 def find_concern(points: list[TimelinePoint], now: datetime | None = None) -> Concern | None:
     """Stage 1: about a minute of tremor-like windows. Shown as a concern; it never opens an alert by itself."""
     if not points:
