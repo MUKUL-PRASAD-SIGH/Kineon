@@ -1,6 +1,7 @@
 // First run: a short welcome, then setup (clinic server and patient ID). Twin of OnboardingView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

@@ -1,6 +1,7 @@
 // Home: the latest tremor reading, today's trend, this week against last, doses, and the test. Twin of TodayView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement

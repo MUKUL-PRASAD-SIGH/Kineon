@@ -3,8 +3,22 @@
 // accounts, the paid Apple Developer Program (Sign in with Apple) and a Google OAuth client ID.
 import SwiftUI
 
+/// What differs between the patient's and the guardian's sign-in.
+struct LoginStyle {
+    let symbol: String
+    let tint: Color
+    let title: String
+    let blurb: String
+}
+
 struct LoginView: View {
-    @Environment(AppModel.self) private var model
+    let style: LoginStyle
+    let signUp: Bool
+    let back: () -> Void
+    let switchMode: () -> Void
+    let find: (String) -> Account?
+    let signIn: (Account) -> Void
+    @State private var notFound = false
     @State private var by: By = .email
     @State private var name = ""
     @State private var email = ""
@@ -20,8 +34,10 @@ struct LoginView: View {
             VStack(spacing: 28) {
                 header
                 form
-                divider
-                providers
+                if signUp {
+                    divider
+                    providers
+                }
                 Text("Demo sign-in: your details stay on this iPhone. There's no password or code yet.")
                     .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
                     .padding(.horizontal, 8)
@@ -31,17 +47,22 @@ struct LoginView: View {
             .padding(.bottom, 24)
         }
         .scrollDismissesKeyboard(.interactively)
-        .headerWash()
+        .headerWash(style.tint)
+        .overlay(alignment: .topLeading) {
+            Button("Back", systemImage: "chevron.left", action: back)
+                .labelStyle(.iconOnly).padding(.leading, 20).padding(.top, 8)
+        }
         .appearanceOverlay()
-        .sheet(item: $provider) { p in ProviderSheet(method: p) { model.signIn($0) } }
+        .sheet(item: $provider) { p in ProviderSheet(method: p, done: signIn) }
     }
 
     private var header: some View {
         VStack(spacing: 14) {
-            IconTile(symbol: "waveform.path", tint: .teal, size: 84)
-                .shadow(color: .teal.opacity(0.35), radius: 16, y: 8)
-            Text("Kineon").font(.largeTitle.weight(.bold))
-            Text("Sign in to track your tremor and share it with your neurologist.")
+            IconTile(symbol: style.symbol, tint: style.tint, size: 84)
+                .shadow(color: style.tint.opacity(0.35), radius: 16, y: 8)
+            Text(signUp ? "Sign up as \(style.title)" : "Log in as \(style.title)")
+                .font(.largeTitle.weight(.bold)).multilineTextAlignment(.center)
+            Text(signUp ? style.blurb : "Welcome back. Enter the email or phone number you signed up with.")
                 .font(.body).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
@@ -52,14 +73,16 @@ struct LoginView: View {
                 ForEach(By.allCases) { Text($0.rawValue).tag($0) }
             }
             .pickerStyle(.segmented)
-            .onChange(of: by) { focus = nil }
+            .onChange(of: by) { focus = nil; notFound = false }
 
             VStack(spacing: 0) {
-                field("person", "Full name", text: $name)
-                    .textContentType(.name).textInputAutocapitalization(.words)
-                    .focused($focus, equals: .name).submitLabel(.next)
-                    .onSubmit { focus = .contact }
-                Divider().padding(.leading, 48)
+                if signUp {
+                    field("person", "Full name", text: $name)
+                        .textContentType(.name).textInputAutocapitalization(.words)
+                        .focused($focus, equals: .name).submitLabel(.next)
+                        .onSubmit { focus = .contact }
+                    Divider().padding(.leading, 48)
+                }
                 Group {
                     if by == .email {
                         field("envelope", "Email address", text: $email)
@@ -79,12 +102,20 @@ struct LoginView: View {
                 Text(problem).font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
             }
 
+            if notFound {
+                Text("No \(style.title.lowercased()) account with that \(by == .email ? "email" : "number") on this iPhone. Check it, or sign up.")
+                    .font(.footnote).foregroundStyle(.red).frame(maxWidth: .infinity, alignment: .leading)
+            }
+
             Button(action: submit) {
-                Text("Continue").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
+                Text(signUp ? "Continue" : "Log in").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
             .controlSize(.large)
             .disabled(problem != nil)
+
+            Button(signUp ? "Already have an account? Log in" : "No account? Sign up", action: switchMode)
+                .font(.subheadline.weight(.semibold))
         }
     }
 
@@ -113,15 +144,21 @@ struct LoginView: View {
     }
 
     private var problem: String? {
-        if name.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter your name." }
+        if signUp && name.trimmingCharacters(in: .whitespaces).isEmpty { return "Enter your name." }
         return by == .email ? Validate.email(email) : Validate.phone(phone)
     }
 
     private func submit() {
         guard problem == nil else { return }
         let contact = by == .email ? email.trimmingCharacters(in: .whitespaces) : phone.trimmingCharacters(in: .whitespaces)
-        model.signIn(Account(name: name.trimmingCharacters(in: .whitespaces), contact: contact,
-                             method: by == .email ? .email : .phone))
+        if signUp {
+            signIn(Account(name: name.trimmingCharacters(in: .whitespaces), contact: contact,
+                           method: by == .email ? .email : .phone))
+        } else if let found = find(contact) {
+            signIn(found)
+        } else {
+            notFound = true
+        }
     }
 }
 
