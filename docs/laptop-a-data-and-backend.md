@@ -6,6 +6,8 @@ Do the steps in order. Each step says which device to use and what you should se
 
 Background: [`Model_Training.md`](../Model_Training.md) explains the pipeline, [`labeling.md`](labeling.md) what each label means.
 
+**Nothing in this guide has changed since you started.** Extra recordings added later (varied tremor styles, recording conditions, look-alikes, personal baselines and the alert demo) are in [`laptop-c-extra-recordings.md`](laptop-c-extra-recordings.md). Do them after your Checkpoint 1, on this laptop.
+
 ## How the two laptops depend on each other
 
 | Phase | Laptop A (you) | Laptop B | Gate before the next phase |

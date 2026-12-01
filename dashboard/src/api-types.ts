@@ -21,6 +21,274 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/auth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Register
+         * @description Create a patient account (tied to the patient id the phone uploads with) or a guardian account.
+         */
+        post: operations["register_v2_auth_register_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/login": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Login */
+        post: operations["login_v2_auth_login_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/logout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Logout */
+        post: operations["logout_v2_auth_logout_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/me": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Me */
+        get: operations["me_v2_auth_me_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/auth/me/push-tokens": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Add Push Token
+         * @description Register this phone for alert notifications (APNs device token or FCM registration token).
+         */
+        post: operations["add_push_token_v2_auth_me_push_tokens_post"];
+        /** Remove Push Token */
+        delete: operations["remove_push_token_v2_auth_me_push_tokens_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/guardian-invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Invite Guardian
+         * @description The patient creates a one-time code (24 h) and gives it to their guardian.
+         */
+        post: operations["invite_guardian_v2_patients__pid__guardian_invites_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/guardians": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Guardians */
+        get: operations["list_guardians_v2_patients__pid__guardians_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/guardians/{guardian_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Remove Guardian */
+        delete: operations["remove_guardian_v2_patients__pid__guardians__guardian_id__delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/guardian/links": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Link Patient
+         * @description A guardian enters the patient's invite code.
+         */
+        post: operations["link_patient_v2_guardian_links_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/calibration": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Calibration */
+        get: operations["get_calibration_v2_patients__pid__calibration_get"];
+        put?: never;
+        /**
+         * Add Calibration
+         * @description Record one window of the patient's own everyday movement, done under normal conditions while observed.
+         */
+        post: operations["add_calibration_v2_patients__pid__calibration_post"];
+        /** Clear Calibration */
+        delete: operations["clear_calibration_v2_patients__pid__calibration_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Monitor Status
+         * @description Is a sustained episode in progress? Judged on the recent history, against the person's own baseline.
+         */
+        get: operations["monitor_status_v2_patients__pid__status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Patient Alerts
+         * @description Alerts for the patient's guardian (or the patient) to confirm or mark as a false positive.
+         */
+        get: operations["patient_alerts_v2_patients__pid__alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/alerts/{alert_id}/verdict": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Alert Verdict
+         * @description Guardian or patient answers an alert: real tremor, false positive (with its cause), or unsure, plus notes.
+         */
+        post: operations["alert_verdict_v2_alerts__alert_id__verdict_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/exam": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tremor Exam
+         * @description Guided exam: rest, posture, kinetic, loaded and tapping tasks measured with the watch. Observations, not a diagnosis.
+         */
+        post: operations["tremor_exam_v2_patients__pid__exam_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/model": {
         parameters: {
             query?: never;
@@ -519,10 +787,118 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/doctor/patients/{pid}/alerts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Alerts
+         * @description The alert log with guardian verdicts and notes, for the doctor's dashboard.
+         */
+        get: operations["doctor_alerts_v2_doctor_patients__pid__alerts_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** Account */
+        Account: {
+            /** Id */
+            id: string;
+            /** Email */
+            email: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "patient" | "guardian";
+            /** Patient Id */
+            patient_id?: string | null;
+            /**
+             * Patients
+             * @default []
+             */
+            patients: string[];
+        };
+        /** Alert */
+        Alert: {
+            /** Id */
+            id: string;
+            /** Patient Id */
+            patient_id: string;
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /** Tremor Windows */
+            tremor_windows: number;
+            /** Mean Score */
+            mean_score: number;
+            /** Threshold */
+            threshold: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "open" | "tremor_confirmed" | "false_positive" | "unsure";
+            /** Cause */
+            cause?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Medication Note */
+            medication_note?: string | null;
+            /** Reported By */
+            reported_by?: ("guardian" | "patient") | null;
+            /** Resolved At */
+            resolved_at?: string | null;
+        };
+        /** AlertVerdict */
+        AlertVerdict: {
+            /**
+             * Verdict
+             * @enum {string}
+             */
+            verdict: "tremor_confirmed" | "false_positive" | "unsure";
+            /** Cause */
+            cause?: string | null;
+            /** Note */
+            note?: string | null;
+            /** Medication Note */
+            medication_note?: string | null;
+            /**
+             * Reported By
+             * @default guardian
+             * @enum {string}
+             */
+            reported_by: "guardian" | "patient";
+        };
+        /** AuthSession */
+        AuthSession: {
+            /** Token */
+            token: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+            account: components["schemas"]["Account"];
+        };
         /** Baseline */
         Baseline: {
             /** Patient Id */
@@ -533,6 +909,29 @@ export interface components {
             typical_hz: number | null;
             /** Windows Seen */
             windows_seen: number;
+        };
+        /** CalibrationStatus */
+        CalibrationStatus: {
+            /** Patient Id */
+            patient_id: string;
+            /** Windows */
+            windows: {
+                [key: string]: number;
+            };
+            /** Ready */
+            ready: string[];
+        };
+        /**
+         * CalibrationWindow
+         * @description One window of a patient's own everyday movement, recorded under normal conditions and observed by someone.
+         */
+        CalibrationWindow: {
+            /**
+             * Activity
+             * @enum {string}
+             */
+            activity: "brushing" | "writing" | "stirring" | "walking" | "eating" | "typing" | "waving" | "washing" | "cooking" | "other";
+            window: components["schemas"]["MotionWindow"];
         };
         /** CalmDecision */
         CalmDecision: {
@@ -591,6 +990,16 @@ export interface components {
              * @enum {string}
              */
             label: "rest" | "tremor_mimic" | "postural_bottle" | "brushing" | "writing" | "stirring" | "walking" | "waving" | "typing" | "other" | "unsure" | "none";
+            /** Detail */
+            detail?: string | null;
+            /** Variant */
+            variant?: ("slow_fine" | "slow_large" | "fast_fine" | "fast_large" | "during_movement") | null;
+            /** Wrist */
+            wrist?: ("left" | "right") | null;
+            /** Dominant Hand */
+            dominant_hand?: boolean | null;
+            /** Strap */
+            strap?: ("snug" | "loose") | null;
         };
         /** CaptureState */
         CaptureState: {
@@ -605,6 +1014,16 @@ export interface components {
              * @enum {string}
              */
             label: "rest" | "tremor_mimic" | "postural_bottle" | "brushing" | "writing" | "stirring" | "walking" | "waving" | "typing" | "other" | "unsure" | "none";
+            /** Detail */
+            detail?: string | null;
+            /** Variant */
+            variant?: ("slow_fine" | "slow_large" | "fast_fine" | "fast_large" | "during_movement") | null;
+            /** Wrist */
+            wrist?: ("left" | "right") | null;
+            /** Dominant Hand */
+            dominant_hand?: boolean | null;
+            /** Strap */
+            strap?: ("snug" | "loose") | null;
             /**
              * Set At
              * Format: date-time
@@ -669,10 +1088,121 @@ export interface components {
              */
             phone: string;
         };
+        /**
+         * Episode
+         * @description Sustained tremor-like movement: enough tremor windows close together, above the person's own usual level.
+         */
+        Episode: {
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at: string;
+            /**
+             * Ended At
+             * Format: date-time
+             */
+            ended_at: string;
+            /** Windows */
+            windows: number;
+            /** Tremor Windows */
+            tremor_windows: number;
+            /** Mean Score */
+            mean_score: number;
+            /** Threshold */
+            threshold: number;
+            /** Baseline Score */
+            baseline_score?: number | null;
+        };
+        /** ExamConditionResult */
+        ExamConditionResult: {
+            /**
+             * Condition
+             * @enum {string}
+             */
+            condition: "rest" | "posture" | "kinetic" | "loaded" | "tapping";
+            /** Windows Used */
+            windows_used: number;
+            /** Present */
+            present: boolean;
+            /** Dominant Hz */
+            dominant_hz?: number | null;
+            /** Tremor Rms G */
+            tremor_rms_g?: number | null;
+            /** Displacement Cm */
+            displacement_cm?: number | null;
+            /** Constancy Pct */
+            constancy_pct?: number | null;
+            /** Amplitude Band Estimate */
+            amplitude_band_estimate?: number | null;
+            /**
+             * Refused
+             * @default []
+             */
+            refused: string[];
+        };
+        /** ExamProfile */
+        ExamProfile: {
+            /** Patient Id */
+            patient_id: string;
+            /** Conditions */
+            conditions: components["schemas"]["ExamConditionResult"][];
+            /**
+             * Activation
+             * @enum {string}
+             */
+            activation: "rest_predominant" | "action_predominant" | "rest_and_action" | "none_detected" | "incomplete";
+            /** Load Frequency Shift Hz */
+            load_frequency_shift_hz?: number | null;
+            /** Load Amplitude Ratio */
+            load_amplitude_ratio?: number | null;
+            /** Entrains To Tapping */
+            entrains_to_tapping?: boolean | null;
+            /** Observations */
+            observations: string[];
+            /** Disclaimer */
+            disclaimer: string;
+        };
+        /** ExamRequest */
+        ExamRequest: {
+            /** Windows */
+            windows: {
+                [key: string]: components["schemas"]["MotionWindow"][];
+            };
+            /** Tapping Hz */
+            tapping_hz?: number | null;
+        };
         /** ExportRequest */
         ExportRequest: {
             /** Consent Id */
             consent_id: string;
+        };
+        /** GuardianInfo */
+        GuardianInfo: {
+            /** Id */
+            id: string;
+            /** Email */
+            email: string;
+            /**
+             * Linked At
+             * Format: date-time
+             */
+            linked_at: string;
+        };
+        /** GuardianInvite */
+        GuardianInvite: {
+            /** Code */
+            code: string;
+            /**
+             * Expires At
+             * Format: date-time
+             */
+            expires_at: string;
+        };
+        /** GuardianLinkRequest */
+        GuardianLinkRequest: {
+            /** Code */
+            code: string;
         };
         /** HTTPValidationError */
         HTTPValidationError: {
@@ -743,6 +1273,13 @@ export interface components {
              * Format: date-time
              */
             expires_at: string;
+        };
+        /** LoginRequest */
+        LoginRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
         };
         /**
          * MedicalRecord
@@ -855,6 +1392,22 @@ export interface components {
             /** Error */
             error?: string | null;
         };
+        /** MonitorStatus */
+        MonitorStatus: {
+            /** Patient Id */
+            patient_id: string;
+            /** Sustained */
+            sustained: boolean;
+            episode?: components["schemas"]["Episode"] | null;
+            /** Threshold */
+            threshold: number;
+            /** Baseline Score */
+            baseline_score?: number | null;
+            /** Calibrated Activities */
+            calibrated_activities: string[];
+            /** Open Alerts */
+            open_alerts: number;
+        };
         /** MotionWindow */
         MotionWindow: {
             /** Patient Id */
@@ -886,6 +1439,30 @@ export interface components {
              * @enum {string}
              */
             source: "watch" | "phone";
+        };
+        /** PushTokenRequest */
+        PushTokenRequest: {
+            /**
+             * Platform
+             * @enum {string}
+             */
+            platform: "apns" | "fcm";
+            /** Token */
+            token: string;
+        };
+        /** RegisterRequest */
+        RegisterRequest: {
+            /** Email */
+            email: string;
+            /** Password */
+            password: string;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "patient" | "guardian";
+            /** Patient Id */
+            patient_id?: string | null;
         };
         /** Report */
         Report: {
@@ -1023,6 +1600,572 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ScoreResult"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    register_v2_auth_register_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RegisterRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    login_v2_auth_login_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LoginRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuthSession"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    logout_v2_auth_logout_post: {
+        parameters: {
+            query?: never;
+            header: {
+                authorization: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    me_v2_auth_me_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_push_token_v2_auth_me_push_tokens_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PushTokenRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_push_token_v2_auth_me_push_tokens_delete: {
+        parameters: {
+            query: {
+                token: string;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    invite_guardian_v2_patients__pid__guardian_invites_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianInvite"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_guardians_v2_patients__pid__guardians_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GuardianInfo"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    remove_guardian_v2_patients__pid__guardians__guardian_id__delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+                guardian_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    link_patient_v2_guardian_links_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GuardianLinkRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Account"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_calibration_v2_patients__pid__calibration_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibrationStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    add_calibration_v2_patients__pid__calibration_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CalibrationWindow"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibrationStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    clear_calibration_v2_patients__pid__calibration_delete: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CalibrationStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    monitor_status_v2_patients__pid__status_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MonitorStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patient_alerts_v2_patients__pid__alerts_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    alert_verdict_v2_alerts__alert_id__verdict_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                alert_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AlertVerdict"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    tremor_exam_v2_patients__pid__exam_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExamRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExamProfile"];
                 };
             };
             /** @description Validation Error */
@@ -2036,6 +3179,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_alerts_v2_doctor_patients__pid__alerts_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Alert"][];
                 };
             };
             /** @description Validation Error */

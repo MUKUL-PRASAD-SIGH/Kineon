@@ -59,6 +59,8 @@ struct AccountView: View {
                     Text("Give this code to your guardian. In their Guardian home they enter it to add you. Switching keeps you signed in here.")
                 }
 
+                GuardianInviteSection()
+
                 Section {
                     ForEach(model.medical.emergencyContacts) { c in
                         HStack(spacing: 12) {

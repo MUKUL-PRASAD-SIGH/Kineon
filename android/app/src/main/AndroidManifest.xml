@@ -2,6 +2,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Local notifications for new tremor alerts on the guardian's phone (Android 13+ asks the user). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <!-- The accelerometer needs no runtime permission at 50 Hz (HIGH_SAMPLING_RATE_SENSORS is only for >200 Hz). -->
     <uses-feature android:name="android.hardware.sensor.accelerometer" android:required="false" />

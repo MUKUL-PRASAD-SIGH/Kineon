@@ -16,6 +16,10 @@ export type ExportFormat = 'pdf' | 'csv' | 'png'
 export type CaptureLabel = S['CaptureLabel']
 export type CaptureLabelName = CaptureLabel['label']
 export type CaptureState = S['CaptureState']
+export type TremorVariant = NonNullable<CaptureLabel['variant']>
+export type Alert = S['Alert']
+export type AlertVerdict = S['AlertVerdict']
+export type MonitorStatus = S['MonitorStatus']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
 export type Session = { patientId: string; clinicKey: string | null; live?: LiveLink }
@@ -64,6 +68,38 @@ export const capture = {
   get: (patientId: string) => call('GET', '/v2/capture/label?patient_id=' + enc(patientId)).then(json<CaptureState>),
 }
 
+export type Account = S['Account']
+export type AuthSession = S['AuthSession']
+export type GuardianInvite = S['GuardianInvite']
+export type GuardianInfo = S['GuardianInfo']
+
+/** Patient and guardian sign-in (backend /v2/auth). The token lives for the browser tab only. */
+export const auth = {
+  register: (body: { email: string; password: string; role: 'patient' | 'guardian'; patient_id?: string }) =>
+    call('POST', '/v2/auth/register', { body }).then(json<AuthSession>),
+  login: (email: string, password: string) =>
+    call('POST', '/v2/auth/login', { body: { email, password } }).then(json<AuthSession>),
+  me: (token: string) => call('GET', '/v2/auth/me', { token }).then(json<Account>),
+  logout: (token: string) => call('POST', '/v2/auth/logout', { token }).then(check),
+  invite: (token: string, patientId: string) =>
+    call('POST', `/v2/patients/${enc(patientId)}/guardian-invites`, { token }).then(json<GuardianInvite>),
+  guardians: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/guardians`, { token }).then(json<GuardianInfo[]>),
+  removeGuardian: (token: string, patientId: string, guardianId: string) =>
+    call('DELETE', `/v2/patients/${enc(patientId)}/guardians/${enc(guardianId)}`, { token }).then(check),
+  link: (token: string, code: string) => call('POST', '/v2/guardian/links', { token, body: { code } }).then(json<Account>),
+}
+
+/** The guardian's view: sustained-tremor alerts to confirm or mark as false positives. Needs a guardian sign-in. */
+export const guardian = {
+  alerts: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/alerts`, { token }).then(json<Alert[]>),
+  status: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/status`, { token }).then(json<MonitorStatus>),
+  verdict: (token: string, alertId: string, body: AlertVerdict) =>
+    call('POST', `/v2/alerts/${enc(alertId)}/verdict`, { token, body }).then(json<Alert>),
+}
+
 export function doctorApi(patientId: string, clinicKey: string | null) {
   const base = `/v1/doctor/patients/${enc(patientId)}`
   const access = { clinicKey }
@@ -78,6 +114,7 @@ export function doctorApi(patientId: string, clinicKey: string | null) {
       }),
     report: (lang: Lang) => call('POST', `${base}/report?lang=${lang}`, access).then(json<Report>),
     queue: () => call('GET', `${base}/review-queue`, access).then(json<ReviewItem[]>),
+    alerts: () => call('GET', `/v2/doctor/patients/${enc(patientId)}/alerts`, access).then(json<Alert[]>),
     verdict: (id: string, label: Verdict) =>
       call('POST', `${base}/review-queue/${enc(id)}`, { ...access, body: { label } }).then(check),
     exportFile: async (format: ExportFormat) => {

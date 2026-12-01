@@ -1,0 +1,213 @@
+// Kineon server sign-in, guardian invites (patient Account tab) and tremor alerts (guardian home).
+// Twin of android ui/ServerCards.kt and the dashboard's /account and /guardian pages; ServerSession.swift holds the state.
+import SwiftUI
+import TremorKit
+
+/// Sign in to the Kineon server, or create an account. A patient account uses this iPhone's patient ID.
+struct ServerSignInForm: View {
+    @Environment(AppModel.self) private var model
+    let role: AccountRole
+    @State private var register = false
+    @State private var email = ""
+    @State private var password = ""
+    @State private var busy = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Picker("", selection: $register) {
+                Text("Sign in").tag(false)
+                Text("Create account").tag(true)
+            }
+            .pickerStyle(.segmented)
+            TextField("Email", text: $email)
+                .textContentType(.username).keyboardType(.emailAddress)
+                .textInputAutocapitalization(.never).autocorrectionDisabled()
+            SecureField(register ? "Password (at least 8 characters)" : "Password", text: $password)
+                .textContentType(register ? .newPassword : .password)
+            if register && role == .patient {
+                Text("Patient ID: \(model.patientId ?? "set it in Setup first")").font(.footnote).foregroundStyle(.secondary)
+            }
+            if let e = model.serverSession.error { Text(e).font(.footnote).foregroundStyle(.red) }
+            Button {
+                busy = true
+                Task {
+                    if register {
+                        await model.serverSession.register(email: email, password: password, role: role,
+                                                           patientId: role == .patient ? model.patientId : nil, api: model.api)
+                    } else {
+                        await model.serverSession.signIn(email: email, password: password, api: model.api)
+                    }
+                    busy = false
+                }
+            } label: {
+                Text(register ? "Create account" : "Sign in").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(busy || !email.contains("@") || password.count < (register ? 8 : 1)
+                      || (register && role == .patient && model.patientId == nil))
+        }
+    }
+}
+
+/// Patient, in the Account tab: invite a guardian with a one-time code.
+struct GuardianInviteSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var invite: GuardianInvite?
+
+    var body: some View {
+        let session = model.serverSession
+        Section {
+            if let account = session.account, account.role == .patient {
+                LabeledContent("Signed in as", value: account.email)
+                if let invite {
+                    LabeledContent("Invite code") {
+                        Text("\(invite.code.prefix(4))-\(invite.code.dropFirst(4))")
+                            .font(.system(.title2, design: .rounded, weight: .semibold)).monospaced().textSelection(.enabled)
+                    }
+                }
+                Button("Create invite code", systemImage: "key.fill") {
+                    Task { invite = await session.invite(api: model.api) }
+                }
+                Button("Sign out of the server", role: .destructive) {
+                    Task { await session.signOut(api: model.api); invite = nil }
+                }
+            } else if session.account != nil {
+                Text("This server account is a guardian account. Sign out and sign in as the patient.").foregroundStyle(.secondary)
+                Button("Sign out", role: .destructive) { Task { await session.signOut(api: model.api) } }
+            } else {
+                ServerSignInForm(role: .patient)
+            }
+        } header: {
+            Text("Guardian alerts")
+        } footer: {
+            Text("Your guardian gets an alert when tremor lasts, and can tell your doctor what happened. The code works once, for 24 hours.")
+        }
+        .task(id: session.token) { await session.loadAccount(api: model.api) }
+    }
+}
+
+private let causes: [(String, String)] = [
+    ("brushing", "Brushing"), ("electric_toothbrush", "Electric toothbrush"), ("eating_with_hand", "Eating"),
+    ("cooking", "Cooking"), ("washing", "Washing"), ("writing", "Writing or typing"), ("walking", "Walking"),
+    ("vehicle", "In a vehicle"), ("phone_or_device", "Vibrating device"), ("cold_or_shivering", "Cold or shivering"),
+    ("loose_watch", "Loose watch"), ("other", "Something else"),
+]
+
+/// Guardian home: link a patient, see their tremor alerts, and answer each one after calling them.
+struct GuardianAlertsCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var code = ""
+    @State private var answering: TremorAlert?
+
+    var body: some View {
+        let session = model.serverSession
+        Card {
+            Label("Tremor alerts", systemImage: "bell.badge.fill")
+                .font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+            if let account = session.account, account.role == .guardian {
+                if account.patients.isEmpty {
+                    Text("Ask your patient for their invite code (Account tab, Guardian alerts) and enter it here.")
+                        .foregroundStyle(.secondary)
+                    TextField("Invite code", text: $code)
+                        .textInputAutocapitalization(.characters).autocorrectionDisabled()
+                        .padding(12)
+                        .background(Color(.tertiarySystemGroupedBackground), in: .rect(cornerRadius: 12, style: .continuous))
+                    if let e = session.error { Text(e).font(.footnote).foregroundStyle(.red) }
+                    Button {
+                        Task { if await session.link(code: code, api: model.api) { code = "" } }
+                    } label: {
+                        Text("Link patient").font(.headline).frame(maxWidth: .infinity).padding(.vertical, 4)
+                    }
+                    .buttonStyle(.glassProminent)
+                    .disabled(code.filter { $0.isLetter || $0.isNumber }.count != 8)
+                } else {
+                    alertList(session)
+                }
+            } else if session.account != nil {
+                Text("This server account is a patient account. Sign out and sign in as a guardian.").foregroundStyle(.secondary)
+                Button("Sign out", role: .destructive) { Task { await session.signOut(api: model.api) } }
+            } else {
+                Text("Sign in to the Kineon server to get your patient's tremor alerts.").foregroundStyle(.secondary)
+                ServerSignInForm(role: .guardian)
+            }
+        }
+        .task(id: "\(session.token ?? "")|\(session.patientId ?? "")") {
+            await session.loadAccount(api: model.api)
+            guard session.signedIn else { return }
+            await session.requestNotificationPermission()
+            while !Task.isCancelled && session.signedIn {  // refresh while this card is on screen
+                await session.refreshAlerts(api: model.api)
+                try? await Task.sleep(for: .seconds(30))
+            }
+        }
+        .sheet(item: $answering) { a in AnswerSheet(alert: a) }
+    }
+
+    @ViewBuilder private func alertList(_ session: ServerSession) -> some View {
+        let open = session.alerts.filter { $0.status == .open }
+        Text(session.status == nil ? "Checking…"
+             : session.status!.sustained ? "Tremor-like movement is going on right now." : "Nothing sustained right now.")
+            .font(.headline).foregroundStyle(session.status?.sustained == true ? .red : .primary)
+        if open.isEmpty { Text("No alerts waiting for an answer.").foregroundStyle(.secondary) }
+        ForEach(open) { a in
+            Divider()
+            Text("Started \(a.startedAt.formatted(date: .omitted, time: .shortened)) · \(a.tremorWindows) readings at or above \(Int(a.threshold))")
+                .font(.subheadline)
+            Button {
+                answering = a
+            } label: {
+                Text("I called them. Answer").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+        }
+        let done = Array(session.alerts.filter { $0.status != .open }.prefix(3))
+        if !done.isEmpty {
+            Divider()
+            Text("Recently answered").font(.caption).foregroundStyle(.secondary)
+            ForEach(done) { a in
+                Text("\(a.startedAt.formatted(date: .omitted, time: .shortened)): \(a.status.rawValue.replacingOccurrences(of: "_", with: " "))\(a.cause.map { " (\($0))" } ?? "")")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+        }
+        Button("Sign out of the server", role: .destructive) { Task { await session.signOut(api: model.api) } }
+    }
+}
+
+private struct AnswerSheet: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.dismiss) private var dismiss
+    let alert: TremorAlert
+    @State private var cause = "brushing"
+    @State private var note = ""
+    @State private var medication = ""
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("If it was a false positive, what were they doing?") {
+                    Picker("Cause", selection: $cause) {
+                        ForEach(causes, id: \.0) { Text($0.1).tag($0.0) }
+                    }
+                }
+                Section("Notes") {
+                    TextField("Note for the doctor", text: $note, axis: .vertical)
+                    TextField("Medication note", text: $medication)
+                }
+                if let e = model.serverSession.error { Text(e).foregroundStyle(.red) }
+                Section {
+                    Button("It was tremor") { send(.tremorConfirmed) }
+                    Button("False positive") { send(.falsePositive) }
+                    Button("Not sure") { send(.unsure) }
+                }
+            }
+            .navigationTitle("What was it?")
+            .toolbar { ToolbarItem(placement: .cancellationAction) { Button("Later") { dismiss() } } }
+        }
+    }
+
+    private func send(_ state: AlertState) {
+        let v = AlertVerdict(verdict: state, cause: cause, note: note.isEmpty ? nil : String(note.prefix(500)),
+                             medicationNote: medication.isEmpty ? nil : String(medication.prefix(300)))
+        Task { if await model.serverSession.answer(alert.id, v, api: model.api) { dismiss() } }
+    }
+}

@@ -1,0 +1,149 @@
+// Sign-in to the Kineon server (backend /v2/auth), separate from the local demo account used for onboarding.
+// A patient signs in to invite guardians; a guardian signs in to link patients and answer tremor alerts.
+// While the guardian's alert list is on screen it refreshes every 30 s and shows a local notification for each
+// new alert. Push from the server needs a Firebase project (FCM); without one, this in-app check is what works.
+package com.kineon.tremortrack
+
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.Context
+import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.app.NotificationCompat
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import com.kineon.tremorkit.AccountRole
+import com.kineon.tremorkit.AlertState
+import com.kineon.tremorkit.AlertVerdict
+import com.kineon.tremorkit.ApiClient
+import com.kineon.tremorkit.ApiException
+import com.kineon.tremorkit.GuardianInvite
+import com.kineon.tremorkit.MonitorStatus
+import com.kineon.tremorkit.RegisterRequest
+import com.kineon.tremorkit.ServerAccount
+import com.kineon.tremorkit.TremorAlert
+import java.io.IOException
+
+class ServerSession(private val app: Context, private val prefs: SharedPreferences, private val api: () -> ApiClient?) {
+    var token by mutableStateOf(prefs.getString("serverToken", null)); private set
+    var account by mutableStateOf<ServerAccount?>(null); private set
+    var alerts by mutableStateOf<List<TremorAlert>>(emptyList()); private set
+    var status by mutableStateOf<MonitorStatus?>(null); private set
+    var patientId by mutableStateOf(prefs.getString("guardianPatient", null)); private set
+    var error by mutableStateOf<String?>(null)
+    private val notified = (prefs.getStringSet("notifiedAlerts", emptySet()) ?: emptySet()).toMutableSet()
+
+    val signedIn: Boolean get() = token != null
+
+    private fun client(): ApiClient = api() ?: throw IOException("Set the server address in Account first.")
+
+    private fun message(e: Throwable): String = when (e) {
+        is ApiException.Http -> Regex("\"detail\"\\s*:\\s*\"([^\"]+)\"").find(e.body)?.groupValues?.get(1)
+            ?: "The server answered ${e.status}."
+        else -> e.message ?: "Cannot reach the Kineon server."
+    }
+
+    private suspend fun <T> attempt(block: suspend () -> T): T? = try {
+        block().also { error = null }
+    } catch (e: IOException) {
+        if (e is ApiException.Http && e.status == 401 && token != null) signOutLocally()
+        error = message(e)
+        null
+    }
+
+    private fun keep(t: String, a: ServerAccount) {
+        token = t
+        account = a
+        prefs.edit().putString("serverToken", t).apply()
+        if (patientId == null || patientId !in a.patients) choosePatient(a.patients.firstOrNull())
+    }
+
+    suspend fun signIn(email: String, password: String): Boolean =
+        attempt { client().login(email.trim(), password) }?.also { keep(it.token, it.account) } != null
+
+    suspend fun register(email: String, password: String, role: AccountRole, patientId: String?): Boolean =
+        attempt { client().register(RegisterRequest(email.trim(), password, role, patientId)) }
+            ?.also { keep(it.token, it.account) } != null
+
+    suspend fun loadAccount() {
+        val t = token ?: return
+        attempt { client().me(t) }?.let { keep(t, it) }
+    }
+
+    suspend fun signOut() {
+        token?.let { t -> runCatching { client().logout(t) } }
+        signOutLocally()
+    }
+
+    private fun signOutLocally() {
+        token = null
+        account = null
+        alerts = emptyList()
+        status = null
+        prefs.edit().remove("serverToken").apply()
+    }
+
+    fun choosePatient(id: String?) {
+        patientId = id
+        prefs.edit().putString("guardianPatient", id).apply()
+    }
+
+    // Patient side
+    suspend fun invite(): GuardianInvite? {
+        val t = token ?: return null
+        val pid = account?.patientId ?: return null
+        return attempt { client().inviteGuardian(t, pid) }
+    }
+
+    // Guardian side
+    suspend fun link(code: String): Boolean {
+        val t = token ?: return false
+        val a = attempt { client().linkPatient(t, code.trim()) } ?: return false
+        keep(t, a)
+        choosePatient(a.patients.lastOrNull())
+        return true
+    }
+
+    suspend fun refreshAlerts() {
+        val t = token ?: return
+        val pid = patientId ?: return
+        alerts = attempt { client().alerts(t, pid) } ?: return
+        status = attempt { client().monitorStatus(t, pid) }
+        for (a in alerts.filter { it.status == AlertState.OPEN && it.id !in notified }) {
+            showNotification(a)
+            notified += a.id
+        }
+        prefs.edit().putStringSet("notifiedAlerts", notified.toSet()).apply()
+    }
+
+    suspend fun answer(alertId: String, verdict: AlertVerdict): Boolean {
+        val t = token ?: return false
+        attempt { client().answerAlert(t, alertId, verdict) } ?: return false
+        refreshAlerts()
+        return true
+    }
+
+    private fun showNotification(a: TremorAlert) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = app.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(CHANNEL) == null) {  // minSdk is 26, so channels always exist
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Tremor alerts", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val n = NotificationCompat.Builder(app, CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_more)
+            .setContentTitle("Kineon alert")
+            .setContentText("Tremor-like movement has lasted a while. Open Kineon to answer.")
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(app).notify(a.id.hashCode(), n) }
+    }
+
+    companion object { private const val CHANNEL = "tremor-alerts" }
+}

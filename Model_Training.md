@@ -43,6 +43,8 @@ curl 'localhost:8000/v2/capture/label?patient_id=<app patient id>'   # what is s
 
 From then on, every window that patient id sends is appended to `data/capture/<UTC date>.ndjson` with that label. Windows from a patient id with no label are saved as `none` and dropped later. The lines carry the participant code, not the patient id. When `KINEON_CAPTURE_DIR` is not set, the two routes answer 404 and nothing is saved.
 
+**Look-alikes.** Everyday movements that can look like tremor are recorded with the labeller's Look-alikes buttons: a not-tremor label plus a `detail` tag such as `auto_rickshaw`. The API refuses a tag on a tremor label, and the builder drops any file line that has one, so a look-alike can never be trained as tremor. See [`docs/false-positives.md`](docs/false-positives.md).
+
 **Labels**
 
 | Label | Class | What to do |
@@ -84,9 +86,9 @@ It writes to `data/training/`:
 
 | File | Contents |
 | --- | --- |
-| `windows.csv` | One row per kept window: `window_id`, `participant`, `session`, `label`, binary `y` (1 = tremor), the rules' verdict (`rules_status`, `rules_reason`, `rules_score`), and the 15 features |
+| `windows.csv` | One row per kept window: `window_id`, `participant`, `session`, `label`, the look-alike tag `detail` (empty for the main activities), binary `y` (1 = tremor), the rules' verdict (`rules_status`, `rules_reason`, `rules_score`), and the 15 features |
 | `windows_ssl.npz` | `X` of shape (N, 3, 300), float32: each window's first 10 s resampled to 30 Hz, still in g with gravity; plus `window_id`. Windows under 9.5 s are left out of this array only |
-| `manifest.json` | Feature version and names, counts of every drop reason, labels per class, participants, and a SHA-256 of each input file |
+| `manifest.json` | Feature version and names, counts of every drop reason, labels per class, participants, look-alike counts, the watch's measured sample rate (min, median, windows under 45 Hz), and a SHA-256 of each input file |
 
 **Features (version 2).** Computed by [`backend/app/sense/features.py`](backend/app/sense/features.py), the same code the backend will use live, so training and inference cannot drift apart. Spectra follow `score.py`: detrended per axis, Welch with 2 s segments, power summed across axes.
 
@@ -139,7 +141,8 @@ The ssl-wearables settings follow the Oxford fine-tuning script ([`downstream_ta
 - false "tremor" rate on each everyday activity, brushing and writing first;
 - tremor recall (tremor windows answered "Tremor") and missed tremor (answered "Not tremor");
 - share of windows answered "Not sure";
-- average precision, with a 95% range from resampling participants.
+- average precision, with a 95% range from resampling participants;
+- a **look-alike report**: for each tagged look-alike (rides, electric toothbrush, washing, ...), the share of its windows answered Tremor. It only reports; cutoffs and the decision rule don't use it. The look-alike list and the evidence behind it are in [`docs/false-positives.md`](docs/false-positives.md).
 
 **Decision rule.** Among candidates whose tremor recall is within 5 points of the best and whose "Not sure" share is at most a third, pick the one with the lowest false-tremor rate on brushing and writing. If the rules win, ship the rules. If ssl-wearables wins but its licence is not cleared for your use, ship the runner-up.
 
@@ -154,6 +157,10 @@ The ssl-wearables settings follow the Oxford fine-tuning script ([`downstream_ta
 | `report-<time>.md` | The comparison table and the decision |
 
 **If loading ssl-wearables fails** with a `weights_only` error: PyTorch 2.6 and later load checkpoints in a safer mode that Oxford's loader predates. The notebook has a commented line that turns this off for their checkpoint only; enable it only if you trust the OxWearables repository.
+
+## Detection is history-aware
+
+The model decides each window; alerts don't. An alert needs a sustained episode: 3 tremor windows within 120 seconds, above the person's own usual score. A tremor-like window that matches the person's own recorded everyday movement is withheld first. So the model's job is to be right per window; the history layer turns that into few, meaningful alerts, and guardian answers on those alerts become new labels. Design: [`docs/clinical-methods-and-pivot.md`](docs/clinical-methods-and-pivot.md).
 
 ## 4. Bring the model into the backend
 
@@ -188,7 +195,11 @@ Not built yet: storing the model version on every score and printing it on repor
 | Team recordings (capture mode) | Training and testing | Ours, with each person's written consent |
 | [ssl-wearables](https://github.com/OxWearables/ssl-wearables) pretrained weights | Candidate 3 | Academic Use Licence; commercial use needs a licence from Oxford University Innovation |
 | [Levodopa Response Study](https://www.michaeljfox.org/news/levodopa-response-study) (MJFF, via Synapse) | Possible real-patient tremor data | Research data-use agreement; check whether it has a tremor rating per task |
-| [PADS v1.0.0](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) | Testing data loading only; no per-window tremor labels | Noncommercial |
+| [PADS v1.0.0](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/) | Healthy controls as real Apple Watch not-tremor windows (`scripts/import_pads.py`); patients skipped (no per-window tremor labels) | Noncommercial (CC BY-NC-SA 4.0) |
+| Answered alerts (`scripts/export_alert_windows.py`) | False positives with their cause become not-tremor windows; confirmed tremor only after clinician review | Ours, with consent |
+| PD-BioStampRC21, essential-tremor accelerometry | Planned real-tremor positives; importers not built | CC BY |
+
+Which datasets fit, which do not (ALAMEDA has features only) and why team recordings still decide the winner: `docs/public-datasets.md`.
 
 The current rules can still be summarised on PADS: `cd backend && PYTHONPATH=. python -I ../scripts/eval_pads.py data/pads`.
 

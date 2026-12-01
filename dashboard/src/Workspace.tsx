@@ -33,6 +33,7 @@ const patientNavigation: { id: string; label: string; icon: IconName }[] = [
   { id: 'medical-record', label: 'Medical record', icon: 'record' },
   { id: 'summary', label: 'Clinical summary', icon: 'report' },
   { id: 'review', label: 'Review queue', icon: 'review' },
+  { id: 'alerts', label: 'Alert log', icon: 'pulse' },
   { id: 'export', label: 'Reports & export', icon: 'download' },
 ]
 

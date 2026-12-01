@@ -200,6 +200,107 @@ data class LinkApprove(
 )
 
 /** Every model the app sends or receives, by its schema name in contracts/openapi.json, for ContractTest. */
+// Sign-in, guardians and alerts (backend /v2, app/auth.py and app/sense/history.py)
+
+@Serializable
+enum class AccountRole { @SerialName("patient") PATIENT, @SerialName("guardian") GUARDIAN }
+
+@Serializable
+data class RegisterRequest(
+    @SerialName("email") val email: String,
+    @SerialName("password") val password: String,
+    @SerialName("role") val role: AccountRole,
+    @SerialName("patient_id") val patientId: String? = null,
+)
+
+@Serializable
+data class LoginRequest(@SerialName("email") val email: String, @SerialName("password") val password: String)
+
+@Serializable
+data class ServerAccount(
+    @SerialName("id") val id: String,
+    @SerialName("email") val email: String,
+    @SerialName("role") val role: AccountRole,
+    @SerialName("patient_id") val patientId: String? = null,
+    @SerialName("patients") val patients: List<String> = emptyList(),
+)
+
+@Serializable
+data class AuthSession(
+    @SerialName("token") val token: String,
+    @SerialName("expires_at") @Serializable(with = InstantSerializer::class) val expiresAt: Instant,
+    @SerialName("account") val account: ServerAccount,
+)
+
+@Serializable
+data class GuardianInvite(
+    @SerialName("code") val code: String,
+    @SerialName("expires_at") @Serializable(with = InstantSerializer::class) val expiresAt: Instant,
+)
+
+@Serializable
+data class GuardianLinkRequest(@SerialName("code") val code: String)
+
+@Serializable
+data class PushTokenRequest(@SerialName("platform") val platform: String, @SerialName("token") val token: String)
+
+@Serializable
+enum class AlertState {
+    @SerialName("open") OPEN,
+    @SerialName("tremor_confirmed") TREMOR_CONFIRMED,
+    @SerialName("false_positive") FALSE_POSITIVE,
+    @SerialName("unsure") UNSURE,
+}
+
+@Serializable
+data class TremorAlert(
+    @SerialName("id") val id: String,
+    @SerialName("patient_id") val patientId: String,
+    @SerialName("started_at") @Serializable(with = InstantSerializer::class) val startedAt: Instant,
+    @SerialName("ended_at") @Serializable(with = InstantSerializer::class) val endedAt: Instant,
+    @SerialName("tremor_windows") val tremorWindows: Int,
+    @SerialName("mean_score") val meanScore: Double,
+    @SerialName("threshold") val threshold: Double,
+    @SerialName("status") val status: AlertState,
+    @SerialName("cause") val cause: String? = null,
+    @SerialName("note") val note: String? = null,
+    @SerialName("medication_note") val medicationNote: String? = null,
+    @SerialName("reported_by") val reportedBy: AccountRole? = null,
+    @SerialName("resolved_at") @Serializable(with = InstantSerializer::class) val resolvedAt: Instant? = null,
+)
+
+/** A guardian's or patient's answer to an alert. A cause is only sent for a false positive. */
+@Serializable
+data class AlertVerdict(
+    @SerialName("verdict") val verdict: AlertState,
+    @SerialName("cause") val cause: String? = null,
+    @SerialName("note") val note: String? = null,
+    @SerialName("medication_note") val medicationNote: String? = null,
+    @SerialName("reported_by") val reportedBy: AccountRole = AccountRole.GUARDIAN,
+)
+
+@Serializable
+data class Episode(
+    @SerialName("started_at") @Serializable(with = InstantSerializer::class) val startedAt: Instant,
+    @SerialName("ended_at") @Serializable(with = InstantSerializer::class) val endedAt: Instant,
+    @SerialName("windows") val windows: Int,
+    @SerialName("tremor_windows") val tremorWindows: Int,
+    @SerialName("mean_score") val meanScore: Double,
+    @SerialName("threshold") val threshold: Double,
+    @SerialName("baseline_score") val baselineScore: Double? = null,
+)
+
+@Serializable
+data class MonitorStatus(
+    @SerialName("patient_id") val patientId: String,
+    @SerialName("sustained") val sustained: Boolean,
+    @SerialName("episode") val episode: Episode? = null,
+    @SerialName("threshold") val threshold: Double,
+    @SerialName("baseline_score") val baselineScore: Double? = null,
+    @SerialName("calibrated_activities") val calibratedActivities: List<String> = emptyList(),
+    @SerialName("open_alerts") val openAlerts: Int,
+)
+
 val contractModels: Map<String, KSerializer<*>> = mapOf(
     "MotionWindow" to MotionWindow.serializer(),
     "ScoreResult" to ScoreResult.serializer(),
@@ -218,4 +319,15 @@ val contractModels: Map<String, KSerializer<*>> = mapOf(
     "Medication" to RecordMedication.serializer(),
     "CareContact" to RecordCareContact.serializer(),
     "EmergencyContact" to RecordEmergencyContact.serializer(),
+    "RegisterRequest" to RegisterRequest.serializer(),
+    "LoginRequest" to LoginRequest.serializer(),
+    "Account" to ServerAccount.serializer(),
+    "AuthSession" to AuthSession.serializer(),
+    "GuardianInvite" to GuardianInvite.serializer(),
+    "GuardianLinkRequest" to GuardianLinkRequest.serializer(),
+    "PushTokenRequest" to PushTokenRequest.serializer(),
+    "Alert" to TremorAlert.serializer(),
+    "AlertVerdict" to AlertVerdict.serializer(),
+    "Episode" to Episode.serializer(),
+    "MonitorStatus" to MonitorStatus.serializer(),
 )

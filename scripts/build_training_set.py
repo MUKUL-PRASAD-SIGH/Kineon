@@ -27,7 +27,7 @@ import numpy as np
 from app.sense.features import FEATURE_NAMES, FEATURE_VERSION, SSL_HZ, SSL_SECONDS, extract, ssl_input
 from app.sense.score import QUALITY_REASONS, score_window
 
-TREMOR_LABELS = {"tremor_mimic", "postural_bottle"}
+TREMOR_LABELS = {"tremor_mimic", "postural_bottle", "tremor_observed"}  # observed: real tremor from answered alerts
 DROPPED_LABELS = {"none", "unsure"}
 LABELS_FILE = "labels.ndjson"  # label changes with their times, written by app/capture.py
 
@@ -86,6 +86,7 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                 continue
             seen.add(key)
             label = w.get("label", "none")
+            detail = w.get("detail")
             stream = w.get("stream")
             if stream in changes:  # label by when the window was recorded, not when it arrived
                 try:
@@ -97,10 +98,15 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                     continue
                 if by_time["label"] != label:
                     counts["relabelled_by_record_time"] += 1
-                label = by_time["label"]
+                label, detail = by_time["label"], by_time.get("detail")
                 w["participant"], w["session"] = by_time["participant"], by_time["session"]
+                for k in ("variant", "wrist", "dominant_hand", "strap"):
+                    w[k] = by_time.get(k)
             if label in DROPPED_LABELS:
                 dropped[f"label_{label}"] += 1
+                continue
+            if detail and label in TREMOR_LABELS:  # a look-alike is never tremor; the API refuses this, files might not
+                dropped["look_alike_detail_on_tremor_label"] += 1
                 continue
 
             rules = score_window(accel, fs)
@@ -114,7 +120,12 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
             labels[label] += 1
             rows.append({
                 "window_id": window_id, "participant": w.get("participant", "unassigned"),
-                "session": w.get("session", "unassigned"), "label": label, "y": int(label in TREMOR_LABELS),
+                "session": w.get("session", "unassigned"), "label": label, "detail": detail or "",
+                "y": int(label in TREMOR_LABELS),
+                "variant": w.get("variant") or "", "wrist": w.get("wrist") or "",
+                "dominant_hand": "" if w.get("dominant_hand") is None else str(bool(w["dominant_hand"])).lower(),
+                "strap": w.get("strap") or "",
+                "dataset": w.get("dataset", "team"),
                 "source": w.get("source"), "started_at": w.get("started_at"), "sample_rate_hz": fs,
                 "seconds": round(len(accel) / fs, 2), "synthetic": bool(w.get("synthetic", False)),
                 "rules_status": rules.status, "rules_reason": rules.reason or "",
@@ -139,6 +150,8 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                         window_id=np.array(ssl_ids))
 
     participants = Counter(r["participant"] for r in rows)
+    look_alikes = Counter(f"{r['label']}:{r['detail']}" for r in rows if r["detail"])
+    rates = np.array([r["sample_rate_hz"] for r in rows])
     manifest = {
         "built_at": datetime.now(UTC).isoformat(),
         "feature_version": FEATURE_VERSION, "feature_names": FEATURE_NAMES,
@@ -148,6 +161,11 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
         "dropped": dict(sorted(dropped.items())), "labels": dict(sorted(labels.items())),
         "tremor_windows": sum(r["y"] for r in rows), "participants": dict(sorted(participants.items())),
         "synthetic_windows": sum(r["synthetic"] for r in rows),
+        "look_alikes": dict(sorted(look_alikes.items())),
+        "datasets": dict(sorted(Counter(r["dataset"] for r in rows).items())),
+        # The watch measures its real rate from timestamps; a rate well under 50 Hz means CoreMotion fell behind.
+        "sample_rate_hz": {"min": round(float(rates.min()), 2), "median": round(float(np.median(rates)), 2),
+                           "max": round(float(rates.max()), 2), "under_45hz": int((rates < 45).sum())},
         "inputs": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in files},
     }
     (out_dir / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
@@ -164,6 +182,10 @@ def main() -> None:
           f"({m['tremor_windows']} tremor); ssl array {m['ssl_windows']}")
     print("dropped:", m["dropped"] or "nothing")
     print("labels:", m["labels"])
+    if m["look_alikes"]:
+        print("look-alikes (all counted as not tremor):", m["look_alikes"])
+    sr = m["sample_rate_hz"]
+    print(f"sample rate: median {sr['median']} Hz, min {sr['min']} Hz, {sr['under_45hz']} windows under 45 Hz")
     if m["synthetic_windows"]:
         print(f"WARNING: {m['synthetic_windows']} synthetic windows. Results on them only show the code runs.")
     print(f"wrote {args.out}/windows.csv, windows_ssl.npz, manifest.json")

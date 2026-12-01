@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 Lang = Literal["en", "hi", "kn"]
 Activity = Literal["resting", "walking", "eating", "writing", "brushing", "unknown"]
@@ -206,6 +206,7 @@ CaptureLabelName = Literal[
     "walking", "waving", "typing", "other", "unsure", "none",
 ]
 CODE_PATTERN = r"^[a-z0-9_-]{1,32}$"  # pseudonymous codes such as p01 / s1, never a real name
+TremorVariant = Literal["slow_fine", "slow_large", "fast_fine", "fast_large", "during_movement"]
 
 
 class CaptureLabel(BaseModel):
@@ -213,6 +214,25 @@ class CaptureLabel(BaseModel):
     participant: str = Field(pattern=CODE_PATTERN)
     session: str = Field(pattern=CODE_PATTERN)
     label: CaptureLabelName
+    # Optional look-alike tag for a not-tremor activity, such as "auto_rickshaw" or "electric_toothbrush"
+    # (docs/false-positives.md). Not a label: it never changes the class, and it is refused on tremor labels.
+    detail: str | None = Field(default=None, pattern=CODE_PATTERN)
+    # Optional style of an imitated tremor (only on tremor labels), so the model learns many imitations,
+    # not one: slow_fine, slow_large, fast_fine, fast_large, during_movement.
+    variant: TremorVariant | None = None
+    # Recording conditions, so false-tremor rates can be reported by condition (e.g. loose strap).
+    wrist: Literal["left", "right"] | None = None
+    dominant_hand: bool | None = None
+    strap: Literal["snug", "loose"] | None = None
+
+    @model_validator(mode="after")
+    def _tags_match_the_class(self):
+        tremor = self.label in ("tremor_mimic", "postural_bottle")
+        if self.detail is not None and (tremor or self.label in ("none", "unsure")):
+            raise ValueError("a look-alike detail can only tag a not-tremor activity label")
+        if self.variant is not None and not tremor:
+            raise ValueError("a tremor variant can only tag a tremor label")
+        return self
 
 
 class CaptureState(CaptureLabel):
@@ -230,3 +250,162 @@ class ModelInfo(BaseModel):
     tremor_at_or_above: float | None = None
     synthetic_data: bool | None = None  # true means the model only proves the pipeline runs
     error: str | None = None  # why KINEON_MODEL was set but not loaded
+
+
+# History-aware monitoring (v2): episodes, alerts with a guardian's verdict, personal movement baselines.
+CalibrationActivity = Literal["brushing", "writing", "stirring", "walking", "eating", "typing", "waving",
+                              "washing", "cooking", "other"]
+
+
+class CalibrationWindow(BaseModel):
+    """One window of a patient's own everyday movement, recorded under normal conditions and observed by someone."""
+    activity: CalibrationActivity
+    window: MotionWindow
+
+
+class CalibrationStatus(BaseModel):
+    patient_id: str
+    windows: dict[str, int]  # activity -> calibration windows stored
+    ready: list[str]  # activities with enough windows to be used
+
+
+class Episode(BaseModel):
+    """Sustained tremor-like movement: enough tremor windows close together, above the person's own usual level."""
+    started_at: datetime
+    ended_at: datetime
+    windows: int  # windows in the look-back period
+    tremor_windows: int  # of those, scored tremor at or above the threshold
+    mean_score: float
+    threshold: float  # the score a window needed: max(absolute floor, personal baseline + margin)
+    baseline_score: float | None = None
+
+
+class MonitorStatus(BaseModel):
+    patient_id: str
+    sustained: bool  # an episode is in progress right now
+    episode: Episode | None = None
+    threshold: float
+    baseline_score: float | None = None
+    calibrated_activities: list[str]
+    open_alerts: int
+
+
+AlertState = Literal["open", "tremor_confirmed", "false_positive", "unsure"]
+
+
+class Alert(BaseModel):
+    id: str
+    patient_id: str
+    started_at: datetime
+    ended_at: datetime
+    tremor_windows: int
+    mean_score: float
+    threshold: float
+    status: AlertState
+    cause: str | None = None  # for a false positive: what it really was, e.g. brushing, auto_rickshaw
+    note: str | None = None  # free text for the doctor
+    medication_note: str | None = None  # e.g. "dose taken late"
+    reported_by: Literal["guardian", "patient"] | None = None
+    resolved_at: datetime | None = None
+
+
+class AlertVerdict(BaseModel):
+    verdict: Literal["tremor_confirmed", "false_positive", "unsure"]
+    cause: str | None = Field(default=None, pattern=CODE_PATTERN)
+    note: str | None = Field(default=None, max_length=500)
+    medication_note: str | None = Field(default=None, max_length=300)
+    reported_by: Literal["guardian", "patient"] = "guardian"
+
+    @model_validator(mode="after")
+    def _cause_only_for_false_positive(self):
+        if self.cause is not None and self.verdict != "false_positive":
+            raise ValueError("a cause is only recorded for a false positive")
+        return self
+
+
+# Guided tremor exam (v2): the clinical bedside tasks, measured with the watch.
+ExamCondition = Literal["rest", "posture", "kinetic", "loaded", "tapping"]
+
+
+class ExamRequest(BaseModel):
+    windows: dict[ExamCondition, list[MotionWindow]]  # at least one window per condition that was done
+    tapping_hz: float | None = Field(default=None, gt=0, le=12)  # the rate the other hand tapped at
+
+
+class ExamConditionResult(BaseModel):
+    condition: ExamCondition
+    windows_used: int
+    present: bool  # a clear tremor-band rhythm above the noise floor
+    dominant_hz: float | None = None
+    tremor_rms_g: float | None = None
+    displacement_cm: float | None = None  # estimated peak-to-peak displacement at the wrist
+    constancy_pct: float | None = None  # share of 2 s segments with a clear rhythm
+    amplitude_band_estimate: int | None = None  # 0-4 on MDS-UPDRS 3.15-3.17 cut-offs; an estimate, not a rating
+    refused: list[str] = []  # quality reasons for windows that could not be used
+
+
+class ExamProfile(BaseModel):
+    patient_id: str
+    conditions: list[ExamConditionResult]
+    activation: Literal["rest_predominant", "action_predominant", "rest_and_action", "none_detected", "incomplete"]
+    load_frequency_shift_hz: float | None = None
+    load_amplitude_ratio: float | None = None
+    entrains_to_tapping: bool | None = None
+    observations: list[str]  # plain-language findings for the clinician
+    disclaimer: str
+
+
+# Sign-in for patients and guardians (v2, app/auth.py)
+Role = Literal["patient", "guardian"]
+
+
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254, pattern=r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+    password: str = Field(min_length=8, max_length=200)
+    role: Role
+    patient_id: str | None = Field(default=None, min_length=1, max_length=80)  # required for a patient account
+
+    @model_validator(mode="after")
+    def _patient_id_matches_role(self):
+        if (self.role == "patient") != (self.patient_id is not None):
+            raise ValueError("a patient account needs its patient_id; a guardian account has none")
+        return self
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=254)
+    password: str = Field(min_length=1, max_length=200)
+
+
+class Account(BaseModel):
+    id: str
+    email: str
+    role: Role
+    patient_id: str | None = None  # for a patient
+    patients: list[str] = []  # for a guardian: the patients they are linked to
+
+
+class AuthSession(BaseModel):
+    token: str  # bearer token, shown once
+    expires_at: datetime
+    account: Account
+
+
+class GuardianInvite(BaseModel):
+    code: str  # 8 characters, single use, give it to the guardian
+    expires_at: datetime
+
+
+class GuardianLinkRequest(BaseModel):
+    code: str = Field(min_length=8, max_length=12)
+
+
+class GuardianInfo(BaseModel):
+    id: str
+    email: str
+    linked_at: datetime
+
+
+class PushTokenRequest(BaseModel):
+    platform: Literal["apns", "fcm"]
+    token: str = Field(min_length=10, max_length=4096)

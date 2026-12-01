@@ -6,7 +6,10 @@ import uuid
 import zlib
 from datetime import UTC, datetime, timedelta
 
-from app.schemas import CalmOutcome, DoseEvent, MotionWindow, ReviewItem, ReviewVerdict, ScoreResult, TimelinePoint
+from app.schemas import (
+    Alert, AlertVerdict, CalmOutcome, DoseEvent, Episode, MotionWindow, ReviewItem, ReviewVerdict, ScoreResult,
+    TimelinePoint,
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patients (id TEXT PRIMARY KEY, illustrative INTEGER NOT NULL DEFAULT 0);
@@ -49,6 +52,29 @@ CREATE TABLE IF NOT EXISTS phone_scores (
     score_id INTEGER PRIMARY KEY REFERENCES scores(id), device_hash TEXT NOT NULL, link_id TEXT REFERENCES links(id));
 CREATE TABLE IF NOT EXISTS reviews (
     score_id INTEGER PRIMARY KEY REFERENCES scores(id), label TEXT NOT NULL, note TEXT, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS calibrations (
+    id INTEGER PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), activity TEXT NOT NULL,
+    features TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS alerts (
+    id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL, tremor_windows INTEGER NOT NULL, mean_score REAL NOT NULL, threshold REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open', cause TEXT, note TEXT, medication_note TEXT, reported_by TEXT,
+    resolved_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS alerts_by_patient ON alerts(patient_id, started_at);
+CREATE TABLE IF NOT EXISTS accounts (
+    id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, role TEXT NOT NULL, password_hash TEXT NOT NULL,
+    patient_id TEXT UNIQUE REFERENCES patients(id), created_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS sessions (
+    token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), expires_at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS guardian_invites (
+    code_hash TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), expires_at TEXT NOT NULL,
+    used_by TEXT REFERENCES accounts(id));
+CREATE TABLE IF NOT EXISTS guardian_links (
+    guardian_id TEXT NOT NULL REFERENCES accounts(id), patient_id TEXT NOT NULL REFERENCES patients(id),
+    created_at TEXT NOT NULL, PRIMARY KEY (guardian_id, patient_id));
+CREATE TABLE IF NOT EXISTS push_tokens (
+    token TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), platform TEXT NOT NULL,
+    created_at TEXT NOT NULL);
 """
 
 LIVE_SECONDS = 120
@@ -168,6 +194,177 @@ class Store:
             out.append(d)
         return out
 
+    # Personal movement baseline (app/sense/personal.py)
+    def add_calibration(self, pid: str, activity: str, features: list[float]) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR IGNORE INTO patients(id) VALUES (?)", (pid,))
+            self._db.execute("INSERT INTO calibrations(patient_id, activity, features, at) VALUES (?,?,?,?)",
+                             (pid, activity, json.dumps([None if f != f else f for f in features]),
+                              _iso(datetime.now(UTC))))
+
+    def calibrations(self, pid: str) -> dict[str, list[list[float]]]:
+        with self._lock:
+            rows = self._db.execute("SELECT activity, features FROM calibrations WHERE patient_id = ? ORDER BY id",
+                                    (pid,)).fetchall()
+        out: dict[str, list[list[float]]] = {}
+        for r in rows:
+            out.setdefault(r["activity"], []).append([float("nan") if f is None else f for f in json.loads(r["features"])])
+        return out
+
+    def clear_calibrations(self, pid: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM calibrations WHERE patient_id = ?", (pid,))
+
+    # Alerts from sustained episodes (app/sense/history.py), resolved by a guardian or the patient
+    def record_episode(self, pid: str, e: Episode, merge_seconds: float) -> tuple[Alert, bool]:
+        """Extends the open alert if this episode is close to it, otherwise opens a new one. (alert, is_new)."""
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT * FROM alerts WHERE patient_id = ? AND status = 'open' ORDER BY ended_at DESC LIMIT 1", (pid,)
+            ).fetchone()
+            if row and e.started_at - datetime.fromisoformat(row["ended_at"]) <= timedelta(seconds=merge_seconds):
+                ended = max(datetime.fromisoformat(row["ended_at"]), e.ended_at)
+                windows = max(row["tremor_windows"], e.tremor_windows) if e.started_at <= datetime.fromisoformat(
+                    row["ended_at"]) else row["tremor_windows"] + e.tremor_windows
+                self._db.execute("UPDATE alerts SET ended_at = ?, tremor_windows = ?, mean_score = ? WHERE id = ?",
+                                 (_iso(ended), windows, max(row["mean_score"], e.mean_score), row["id"]))
+                aid, created = row["id"], False
+            else:
+                created = True
+                aid = uuid.uuid4().hex[:12]
+                self._db.execute(
+                    "INSERT INTO alerts(id, patient_id, started_at, ended_at, tremor_windows, mean_score, threshold, "
+                    "created_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (aid, pid, _iso(e.started_at), _iso(e.ended_at), e.tremor_windows, e.mean_score, e.threshold,
+                     _iso(datetime.now(UTC))),
+                )
+            return self._alert(self._db.execute("SELECT * FROM alerts WHERE id = ?", (aid,)).fetchone()), created
+
+    def alerts(self, pid: str) -> list[Alert]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM alerts WHERE patient_id = ? ORDER BY started_at DESC", (pid,)).fetchall()
+        return [self._alert(r) for r in rows]
+
+    def alert(self, aid: str) -> Alert | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM alerts WHERE id = ?", (aid,)).fetchone()
+        return self._alert(row) if row else None
+
+    def resolve_alert(self, aid: str, v: AlertVerdict) -> Alert | None:
+        with self._lock, self._db:
+            if not self._db.execute(
+                "UPDATE alerts SET status = ?, cause = ?, note = ?, medication_note = ?, reported_by = ?, "
+                "resolved_at = ? WHERE id = ?",
+                (v.verdict, v.cause, v.note, v.medication_note, v.reported_by, _iso(datetime.now(UTC)), aid),
+            ).rowcount:
+                return None
+            return self._alert(self._db.execute("SELECT * FROM alerts WHERE id = ?", (aid,)).fetchone())
+
+    def alert_patient_ids(self) -> list[str]:
+        with self._lock:
+            return [r["patient_id"] for r in self._db.execute("SELECT DISTINCT patient_id FROM alerts ORDER BY patient_id")]
+
+    def open_alert_ids(self, pid: str) -> set[str]:
+        with self._lock:
+            return {r["id"] for r in self._db.execute(
+                "SELECT id FROM alerts WHERE patient_id = ? AND status = 'open'", (pid,)).fetchall()}
+
+    # Accounts, sessions, guardian links and push tokens (app/auth.py)
+    def add_account(self, email: str, role: str, password_hash: str, patient_id: str | None) -> dict | None:
+        """None if the email, or the patient id, already has an account."""
+        aid = uuid.uuid4().hex[:16]
+        with self._lock, self._db:
+            if patient_id:
+                self._db.execute("INSERT OR IGNORE INTO patients(id) VALUES (?)", (patient_id,))
+            try:
+                self._db.execute("INSERT INTO accounts VALUES (?,?,?,?,?,?)",
+                                 (aid, email, role, password_hash, patient_id, _iso(datetime.now(UTC))))
+            except sqlite3.IntegrityError:
+                return None
+        return self.account(aid)
+
+    def account(self, aid: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM accounts WHERE id = ?", (aid,)).fetchone()
+        return dict(row) if row else None
+
+    def account_by_email(self, email: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM accounts WHERE email = ?", (email,)).fetchone()
+        return dict(row) if row else None
+
+    def add_session(self, token_hash: str, aid: str, expires_at: datetime) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT INTO sessions VALUES (?,?,?)", (token_hash, aid, _iso(expires_at)))
+
+    def session_account(self, token_hash: str) -> dict | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT a.* FROM sessions s JOIN accounts a ON a.id = s.account_id "
+                "WHERE s.token_hash = ? AND s.expires_at > ?", (token_hash, _iso(datetime.now(UTC)))).fetchone()
+        return dict(row) if row else None
+
+    def end_session(self, token_hash: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM sessions WHERE token_hash = ?", (token_hash,))
+
+    def add_guardian_invite(self, code_hash: str, pid: str, expires_at: datetime) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT INTO guardian_invites(code_hash, patient_id, expires_at) VALUES (?,?,?)",
+                             (code_hash, pid, _iso(expires_at)))
+
+    def use_guardian_invite(self, code_hash: str, guardian_id: str) -> str | None:
+        """Links the guardian to the invite's patient. The patient id, or None if the code is wrong, used or old."""
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT patient_id FROM guardian_invites WHERE code_hash = ? AND used_by IS NULL AND expires_at > ?",
+                (code_hash, _iso(datetime.now(UTC)))).fetchone()
+            if not row:
+                return None
+            self._db.execute("UPDATE guardian_invites SET used_by = ? WHERE code_hash = ?", (guardian_id, code_hash))
+            self._db.execute("INSERT OR IGNORE INTO guardian_links VALUES (?,?,?)",
+                             (guardian_id, row["patient_id"], _iso(datetime.now(UTC))))
+            return row["patient_id"]
+
+    def guardian_patients(self, guardian_id: str) -> list[str]:
+        with self._lock:
+            return [r["patient_id"] for r in self._db.execute(
+                "SELECT patient_id FROM guardian_links WHERE guardian_id = ? ORDER BY created_at", (guardian_id,))]
+
+    def patient_guardians(self, pid: str) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._db.execute(
+                "SELECT a.id, a.email, l.created_at FROM guardian_links l JOIN accounts a ON a.id = l.guardian_id "
+                "WHERE l.patient_id = ? ORDER BY l.created_at", (pid,))]
+
+    def remove_guardian_link(self, guardian_id: str, pid: str) -> bool:
+        with self._lock, self._db:
+            return bool(self._db.execute("DELETE FROM guardian_links WHERE guardian_id = ? AND patient_id = ?",
+                                         (guardian_id, pid)).rowcount)
+
+    def add_push_token(self, aid: str, platform: str, token: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT INTO push_tokens VALUES (?,?,?,?) ON CONFLICT(token) DO UPDATE SET "
+                             "account_id = excluded.account_id, platform = excluded.platform",
+                             (token, aid, platform, _iso(datetime.now(UTC))))
+
+    def remove_push_token(self, aid: str, token: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM push_tokens WHERE token = ? AND account_id = ?", (token, aid))
+
+    def guardian_push_tokens(self, pid: str) -> list[tuple[str, str]]:
+        """(platform, token) for every device of every guardian linked to the patient."""
+        with self._lock:
+            return [(r["platform"], r["token"]) for r in self._db.execute(
+                "SELECT t.platform, t.token FROM guardian_links l JOIN push_tokens t ON t.account_id = l.guardian_id "
+                "WHERE l.patient_id = ?", (pid,))]
+
+    @staticmethod
+    def _alert(r: sqlite3.Row) -> Alert:
+        d = dict(r)
+        d.pop("created_at", None)
+        return Alert(**d)
+
     def add_dose(self, pid: str, d: DoseEvent) -> None:
         with self._lock, self._db:
             self._db.execute("INSERT OR IGNORE INTO patients(id) VALUES (?)", (pid,))
@@ -183,6 +380,19 @@ class Store:
             rows = self._db.execute(
                 f"SELECT s.* FROM scores s LEFT JOIN phone_scores p ON p.score_id = s.id "
                 f"WHERE s.patient_id = ? AND {visibility} ORDER BY s.at, s.id", (pid, *params),
+            ).fetchall()
+        return [self._point(r) for r in rows]
+
+    def history(self, pid: str, since: datetime | None = None) -> list[TimelinePoint]:
+        """Every scored watch window of a patient, whichever phone relayed it, oldest first. For monitoring.
+
+        Phone tests are left out: they are on-demand checks, not continuous wear.
+        """
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT s.* FROM scores s LEFT JOIN raw_windows w ON w.score_id = s.id "
+                "WHERE s.patient_id = ? AND s.at >= ? AND (w.source IS NULL OR w.source = 'watch') ORDER BY s.at, s.id",
+                (pid, _iso(since) if since else ""),
             ).fetchall()
         return [self._point(r) for r in rows]
 
