@@ -44,34 +44,75 @@ def _body(pid, x, seconds, source="watch"):
 
 # --- history: an episode needs several tremor windows close together, above the person's own level
 
-def test_one_or_two_tremor_windows_are_not_an_episode():
-    episode, bar, base = history.find_episode([_point(0, 60), _point(10, 5), _point(20, 60)])
-    assert episode is None and bar == history.ABS_MIN_SCORE and base is None
+def _run(n, score=60, hz=5.0, step=10, status="ok", reason=None, start=0):
+    """n windows, one every `step` seconds."""
+    return [TimelinePoint(at=T0 + timedelta(seconds=start + i * step),
+                          result=ScoreResult(status=status, reason=reason, tremor_score=score if status == "ok" else None,
+                                             dominant_hz=(hz(i) if callable(hz) else hz) if status == "ok" else None))
+            for i in range(n)]
 
 
-def test_three_tremor_windows_within_two_minutes_are_an_episode():
-    pts = [_point(i * 10, 60 if i in (0, 3, 6) else 5) for i in range(8)]
-    episode, _, _ = history.find_episode(pts)
-    assert episode is not None and episode.tremor_windows == 3 and episode.mean_score == 60
-
-
-def test_windows_spread_beyond_the_lookback_are_not_an_episode():
-    pts = [_point(0, 60), _point(100, 60), _point(250, 60)]
+def test_a_minute_of_tremor_is_a_concern_but_not_an_alert():
+    pts = _run(6)  # one minute of tremor
+    concern = history.find_concern(pts)
+    assert concern is not None and concern.windows == 6 and concern.since == T0
     assert history.find_episode(pts)[0] is None
 
 
+def test_one_or_two_tremor_windows_are_not_even_a_concern():
+    pts = [_point(0, 60), _point(10, 5), _point(20, 60)]
+    assert history.find_concern(pts) is None
+    episode, bar, base = history.find_episode(pts)
+    assert episode is None and bar == history.ABS_MIN_SCORE and base is None
+
+
+def test_a_long_steady_run_is_an_episode():
+    episode, _, _ = history.find_episode(_run(30))  # five minutes, steady 5 Hz
+    assert episode is not None and episode.tremor_windows == 30 and episode.windows == 30
+
+
+def test_a_run_shorter_than_the_long_window_is_not_an_episode():
+    assert history.find_episode(_run(12))[0] is None  # two minutes only: too few windows arrived
+
+
+def test_a_broken_run_is_not_an_episode():
+    pts = _run(12) + _run(14, start=200)  # tremor, then a 90 s pause, then tremor again
+    assert len(pts) >= history.MIN_RECEIVED
+    assert history.find_episode(pts)[0] is None
+
+
+def test_wandering_frequency_is_not_an_episode():
+    pts = _run(30, hz=lambda i: 3.5 + (i % 4) * 2.0)  # 3.5 to 9.5 Hz: hand exercises, not a tremor rhythm
+    assert history.find_episode(pts)[0] is None
+
+
+def test_mostly_quiet_windows_are_not_an_episode():
+    quiet = _run(30, score=3)
+    for i in range(0, 30, 3):  # a third of the windows are tremor
+        quiet[i] = _run(1, start=i * 10)[0]
+    assert history.find_episode(quiet)[0] is None
+
+
+def test_not_sure_windows_raise_concern_but_never_an_alert_alone():
+    unsure = _run(30, status="insufficient_data", reason="uncertain_activity")
+    assert history.find_concern(unsure) is not None
+    assert history.find_episode(unsure)[0] is None  # nothing confirmed, nothing to measure a rhythm on
+    mixed = [p if i % 2 else _run(1, start=i * 10)[0] for i, p in enumerate(unsure)]
+    assert history.find_episode(mixed)[0] is not None  # half confirmed and steady, half "not sure"
+
+
 def test_personal_baseline_raises_the_bar_for_someone_who_already_has_tremor():
-    usual = [_point(i * 10, 40) for i in range(30)]  # this person's usual tremor score is 40
-    same = usual + [_point(400 + i * 10, 44) for i in range(4)]
-    worse = usual + [_point(400 + i * 10, 70) for i in range(4)]
+    usual = _run(30, score=40)  # this person's usual tremor score is 40
+    same = usual + _run(30, score=44, start=400)
+    worse = usual + _run(30, score=70, start=400)
     episode, bar, base = history.find_episode(same)
     assert episode is None and base == 40 and bar == 55
     assert history.find_episode(worse)[0] is not None
 
 
 def test_refused_windows_never_count():
-    pts = [_point(i * 10, None, status="insufficient_data") for i in range(6)]
-    assert history.find_episode(pts)[0] is None
+    pts = _run(30, status="insufficient_data", reason="voluntary_movement")
+    assert history.find_episode(pts)[0] is None and history.find_concern(pts) is None
 
 
 # --- alerts through the API
@@ -80,15 +121,20 @@ def test_sustained_tremor_opens_one_alert_that_a_guardian_resolves(monkeypatch):
     pid = "mon-alert"
     g = guardian_of(pid, patient(pid))
     tremor = window(tremor_hz=5, tremor_amp=0.1, seed=3)
-    for i in range(3):
+    for i in range(6):  # a minute of tremor: concern, nobody is called yet
         client.post("/v1/windows", json=_body(pid, tremor, i * 10))
     assert client.get(f"/v2/patients/{pid}/status").status_code == 401
     status = client.get(f"/v2/patients/{pid}/status", headers=g).json()
+    assert status["concern"] and not status["sustained"] and status["open_alerts"] == 0
+    assert status["concern_since"].startswith(T0.isoformat()[:19])
+    for i in range(6, history.MIN_RECEIVED):  # it keeps going, steady: now it is an alert
+        client.post("/v1/windows", json=_body(pid, tremor, i * 10))
+    status = client.get(f"/v2/patients/{pid}/status", headers=g).json()
     assert status["sustained"] and status["open_alerts"] == 1
-    for i in range(3, 6):  # the same episode continues: no second alert
+    for i in range(history.MIN_RECEIVED, history.MIN_RECEIVED + 3):  # the same episode continues: no second alert
         client.post("/v1/windows", json=_body(pid, tremor, i * 10))
     (alert,) = client.get(f"/v2/patients/{pid}/alerts", headers=g).json()
-    assert alert["status"] == "open" and alert["tremor_windows"] >= 3
+    assert alert["status"] == "open" and alert["tremor_windows"] >= history.MIN_RECEIVED
 
     bad = {"verdict": "tremor_confirmed", "cause": "brushing"}
     assert client.post(f"/v2/alerts/{alert['id']}/verdict", json=bad, headers=g).status_code == 422

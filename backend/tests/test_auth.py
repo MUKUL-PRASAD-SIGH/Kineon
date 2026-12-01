@@ -8,6 +8,7 @@ from cryptography.hazmat.primitives.asymmetric import ec, rsa
 from fastapi.testclient import TestClient
 
 import app.main as main
+from app.sense import history
 from app.auth import check_password, hash_password, normalise_code
 from app.notify import Notifier
 from tests.synth import FS, window
@@ -212,7 +213,7 @@ def test_a_new_alert_pushes_to_linked_guardians_through_apns_and_fcm(tmp_path, m
     client.post("/v2/auth/me/push-tokens", json={"platform": "fcm", "token": "fcm-token-123"}, headers=g)
 
     t0 = datetime.now(UTC)
-    for i in range(5):  # one episode: only the first alert pushes, the rest extend it
+    for i in range(history.MIN_RECEIVED + 4):  # one long episode: only the first alert pushes, the rest extend it
         client.post("/v1/windows", json={"patient_id": pid, "started_at": (t0 + timedelta(seconds=10 * i)).isoformat(),
                                          "sample_rate_hz": FS, "source": "watch",
                                          "accel": window(tremor_hz=5, tremor_amp=0.1, seed=i).tolist()})
