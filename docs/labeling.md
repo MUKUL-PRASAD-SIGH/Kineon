@@ -27,7 +27,7 @@ Steps 1 and 5 matter: windows that straddle a change are labelled `none` and dro
 | Label | Counts as | Do | Do not |
 | --- | --- | --- | --- |
 | `rest` | not tremor | Forearm resting on a table or lap, hand relaxed and still. Sitting quietly, watching a screen | Fidget, talk with your hands |
-| `tremor_mimic` | tremor | Imitate a steady resting tremor: forearm resting, hand shaking rhythmically at about 4–6 beats per second, small and even | Shake wildly, change speed on purpose, stop and start |
+| `tremor_mimic` | tremor | Imitate a steady resting tremor: forearm resting, hand shaking rhythmically. Vary the style between recordings with the labeller's **Tremor style** (slow about 4 per second or fast about 8; fine or large; or during movement, such as while pouring) | Shake wildly, change speed in the middle of a recording, stop and start |
 | `postural_bottle` | tremor | Hold a half-full bottle out in front at shoulder height and imitate a fine steady tremor while holding it | Drink from it, swing it |
 | `brushing` | not tremor | Brush teeth normally, as you do every day. Alternate manual and electric brushes between sessions | Exaggerate the strokes |
 | `writing` | not tremor | Write sentences on paper. Alternate pen and pencil between sessions | Draw large shapes |
@@ -38,6 +38,12 @@ Steps 1 and 5 matter: windows that straddle a change are labelled `none` and dro
 | `other` | not tremor | Other everyday activities. Say which in the session log: eating with the hand, rolling rotis, chopping, folding clothes, using a phone | Anything that looks like a tremor imitation |
 | `unsure` | dropped | Anything that went wrong or you cannot label cleanly: the participant sneezed, dropped something, the activity changed early | |
 | `none` | dropped | Between activities, while setting up, during breaks | |
+
+**Imitated tremor is voluntary.** It stands in for real, involuntary tremor until patients are recorded. Keep it labelled as imitated in every result and claim.
+
+## Recording conditions
+
+Set **Wrist**, **Dominant hand** and **Strap** in the labeller at the start of every session. They're saved with every label, so results can be reported by condition. Set **Tremor style** before pressing a tremor button. See [`laptop-c-extra-recordings.md`](laptop-c-extra-recordings.md) steps C2 and C3.
 
 ## Session plan
 

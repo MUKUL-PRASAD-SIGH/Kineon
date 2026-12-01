@@ -6,6 +6,8 @@ Do the steps in order. Each step says which device to use and what you should se
 
 Background: [`Model_Training.md`](../Model_Training.md) explains the pipeline, [`labeling.md`](labeling.md) what each label means.
 
+**Nothing in this guide has changed since you started.** Extra recordings added later (varied tremor styles, recording conditions, look-alikes, personal baselines and the alert demo) are in [`laptop-c-extra-recordings.md`](laptop-c-extra-recordings.md). Do them after your Checkpoint 1, on this laptop.
+
 ## How the two laptops depend on each other
 
 | Phase | Laptop A (you) | Laptop B | Gate before the next phase |
@@ -236,30 +238,7 @@ Two people make it easy: the **participant** wears the watch, the **operator** p
 | **Walking** | Normal pace, arms swinging | Space |
 | **Waving** | Waves hello at different speeds | — |
 
-**Typing** and **Other** are welcome extras; for **Other**, write what it was in the log.
-
-### A16b. Record look-alikes
-
-After the eight activities, record everyday movements that can be mistaken for tremor. Use the **Look-alikes** buttons at the bottom of the labeller, with the same five steps as A16 (Between, settle, button, 60 s, Between). The panel then says "(look-alike, not tremor)".
-
-If time is short, start with these ten:
-
-1. Electric toothbrush
-2. Washing hands
-3. Washing dishes
-4. Eating with the hand
-5. Chopping vegetables or Rolling rotis
-6. Phone gaming
-7. Clapping
-8. Talking with gestures
-9. Auto-rickshaw ride or Two-wheeler, pillion (**passenger only**, never while driving)
-10. Tapping the watch
-
-Rules:
-
-- Turn on **Do Not Disturb** on the watch while recording, so notification taps don't add vibration.
-- If the participant shows a real tremor during a look-alike (from caffeine, cold or stress), press **Mark unsure**. A real tremor must never be saved as a look-alike.
-- **Once, on one watch, do the aliasing check** in [`false-positives.md`](false-positives.md#recording-plan-for-look-alikes): a switched-on electric toothbrush held still, and a continuously vibrating phone, 60 s each.
+**Typing** and **Other** (eating with the hand, rolling rotis, chopping) are welcome extras; for **Other**, write what it was in the log.
 
 ### A17. When something goes wrong
 
@@ -309,8 +288,6 @@ wrote data/training/windows.csv, windows_ssl.npz, manifest.json
 - [ ] `label_none` is around 10–20% of lines (time between activities; expected).
 - [ ] Quality drops (`quality_...`) are small. Large ones mean a loose strap.
 - [ ] `label_unknown_or_changed_during_window` is small. Large means the laptop clock is off (A6).
-- [ ] `look_alikes` in `manifest.json` lists what you recorded, for example `other:auto_rickshaw`. All of them count as not tremor.
-- [ ] `sample_rate_hz` has a median near 50 and few windows `under_45hz`. Many slow windows mean the watch fell behind; tell Person B.
 - [ ] The test windows from `p00` are not in `participants`. If they are, they were recorded under a real label; tell Person B to ignore that participant.
 
 ### A23. Settle the Oxford licence question, together
