@@ -17,10 +17,12 @@ import com.kineon.tremorkit.InstantSerializer
 import com.kineon.tremorkit.MotionWindow
 import com.kineon.tremorkit.Outbox
 import com.kineon.tremorkit.ScoreResult
+import com.kineon.tremorkit.ScoreStatus
 import com.kineon.tremorkit.SetupInput
 import com.kineon.tremorkit.Source
 import com.kineon.tremorkit.SyntheticSignal
 import com.kineon.tremorkit.Timeline
+import com.kineon.tremorkit.TimelinePoint
 import com.kineon.tremorkit.TremorJson
 import com.kineon.tremorkit.SyntheticMotionSource
 import kotlinx.coroutines.CancellationException
@@ -71,7 +73,11 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     var activeRole by mutableStateOf(prefs.getString("activeRole", null)); private set
     /** The role whose sign-in screen is open (the landing page, or "Switch to ..."). Not saved. */
     var pickedRole by mutableStateOf<String?>(null)
-    private fun setActive(role: String?) { activeRole = role; prefs.edit().putString("activeRole", role).apply() }
+    private fun setActive(role: String?) {
+        activeRole = role
+        prefs.edit().putString("activeRole", role).apply()
+        guardianRelayDemo.setActive(appInForeground, role)
+    }
 
     /** Switches to a role that is already signed in, or opens its sign-in screen. */
     fun switchRole(role: String) {
@@ -93,10 +99,14 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     val server: String? get() = SetupInput.serverUrl(serverText)
     val patientProblem: String? get() = SetupInput.patientIdProblem(patientIdText)
     val patientId: String? get() = if (patientProblem == null) SetupInput.patientId(patientIdText) else null
-    val api: ApiClient? get() = server?.let { runCatching { ApiClient(it, patientDeviceKey) }.getOrNull() }
+    val onDeviceDemo = BuildConfig.ON_DEVICE_DEMO
+    val api: ApiClient? get() =
+        if (onDeviceDemo) null else server?.let { runCatching { ApiClient(it, patientDeviceKey) }.getOrNull() }
 
     /** Sign-in to the Kineon server for guardian invites and tremor alerts (ServerSession.kt). */
     val serverSession = ServerSession(app, prefs) { api }
+    val guardianRelayDemo = GuardianRelayDemo(File(files, "guardian-relay-demo.json"), prefs, scope)
+    var appInForeground by mutableStateOf(false); private set
 
     // Live state
 
@@ -117,6 +127,7 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     val live = LiveTremor(
         source = { if (simulated) LiveSyntheticSource() else PhoneMotionSource(app) },
         simulated = simulated, scope = scope,
+        onCompletedWindow = guardianRelayDemo::sendSample,
     )
 
     /** The 30-second test's motion source. */
@@ -156,6 +167,8 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     // App open: refresh, then retry queued readings every 30 seconds, as the iPhone app does.
 
     fun onForeground() {
+        appInForeground = true
+        guardianRelayDemo.setActive(true, activeRole)
         foreground?.cancel()
         foreground = scope.launch {
             if (!isSetUp || account == null) return@launch
@@ -168,6 +181,8 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     }
 
     fun onBackground() {
+        appInForeground = false
+        guardianRelayDemo.setActive(false, activeRole)
         foreground?.cancel()
         foreground = null
     }
@@ -388,6 +403,14 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
      */
     suspend fun ingestLive(w: MotionWindow): Pair<ScoreResult?, Boolean> {
         val window = patientId?.let { w.copy(patientId = it) } ?: w
+        if (onDeviceDemo) {
+            val score = try {
+                scoreLocally(window)
+            } catch (e: IOException) {
+                ScoreResult(status = ScoreStatus.INSUFFICIENT_DATA, reason = "scorer_unavailable")
+            }
+            return score to false
+        }
         return try {
             val r = post(Outbox.Item.Window(window))
             show(r, window.startedAt, Source.PHONE)
@@ -401,15 +424,41 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
         }
     }
 
-    /** A phone test result, so it shows on the home screen too. */
-    fun notePhoneTest(r: ScoreResult, at: Instant) {
-        show(r, at, Source.PHONE)
+    suspend fun scorePhoneTest(window: MotionWindow): ScoreResult {
+        if (onDeviceDemo) return scoreLocally(window)
+        val score = (api ?: throw IOException("Enter the server address first.")).postPhoneTest(window)
+        show(score, window.startedAt, Source.PHONE)
         scope.launch { refresh() }
+        return score
+    }
+
+    private suspend fun scoreLocally(window: MotionWindow): ScoreResult {
+        val current = readingScope
+        val result = NeuroSense.score(window)
+        if (current == null || current.patientId != window.patientId || current != readingScope || account == null) {
+            return result
+        }
+        val history = timeline ?: Timeline(patientId = current.patientId)
+        val points = history.points.filterNot { it.at == window.startedAt } + TimelinePoint(window.startedAt, result)
+        saveLocalHistory(current, history.copy(points = points.sortedBy { it.at }))
+        show(result, window.startedAt, Source.PHONE)
+        return result
+    }
+
+    private fun saveLocalHistory(current: ReadingScope, history: Timeline) {
+        timeline = history
+        historyStorageFailed = !current.saveHistory(history)
     }
 
     /** Posts a dose, or queues it. Returns true if it reached the server now. */
     suspend fun logDose(d: DoseEvent): Boolean {
         val pid = patientId ?: return false
+        if (onDeviceDemo) {
+            val current = readingScope ?: return false
+            val history = timeline ?: Timeline(patientId = pid)
+            saveLocalHistory(current, history.copy(doses = (history.doses + d).sortedBy { it.takenAt }))
+            return !historyStorageFailed
+        }
         return try {
             post(Outbox.Item.Dose(pid, d))
             refreshTimeline()
@@ -423,6 +472,7 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
     }
 
     suspend fun refresh() {
+        if (onDeviceDemo) return
         sendPending()
         refreshTimeline()
     }
@@ -473,7 +523,7 @@ class AppModel(context: Context, private val scope: CoroutineScope) {
 
     private val readingScope: ReadingScope?
         get() {
-            val s = server ?: return null
+            val s = if (onDeviceDemo) "neurosense-local" else server ?: return null
             val p = patientId ?: return null
             return ReadingScope(files, s, p)
         }

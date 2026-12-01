@@ -65,6 +65,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.kineon.tremorkit.LivePhoneDay
 import com.kineon.tremorkit.ScoreDisplay
 import com.kineon.tremorkit.ScoreStatus
 import com.kineon.tremorkit.Source
@@ -79,6 +80,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.ZoneId
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import kotlin.math.abs
 import kotlin.math.floor
@@ -166,6 +168,27 @@ fun HistoryScreen(model: AppModel, modifier: Modifier) {
                 }
 
                 LiveCard(model)
+
+                val patientId = model.patientId
+                val token = model.serverSession.token
+                if (!model.onDeviceDemo && patientId != null && token != null) {
+                    val trendDays = remember(timeline) {
+                        timeline?.points.orEmpty()
+                            .groupBy { it.at.atOffset(ZoneOffset.UTC).toLocalDate() }
+                            .map { (day, readings) ->
+                                val scores = readings.mapNotNull { reading ->
+                                    reading.result.tremorScore.takeIf { reading.result.status == ScoreStatus.OK }
+                                }
+                                LivePhoneDay(
+                                    day.toString(), readings.size, scores.size,
+                                    if (scores.isEmpty()) null else scores.average(), scores.minOrNull(), scores.maxOrNull(),
+                                )
+                            }
+                    }
+                    PhoneTrends(trendDays, now, token, patientId) {
+                        model.serverSession.illustrativeLiveTrends(patientId)
+                    }
+                }
 
                 SectionTitle("History")
                 SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {

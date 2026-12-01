@@ -29,7 +29,12 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.random.Random
 
-class LiveTremor(private val source: () -> MotionSource, val simulated: Boolean, private val scope: CoroutineScope) {
+class LiveTremor(
+    private val source: () -> MotionSource,
+    val simulated: Boolean,
+    private val scope: CoroutineScope,
+    private val onCompletedWindow: () -> Unit,
+) {
     companion object {
         const val RATE = 50.0
         const val TRACE_SECONDS = 10.0
@@ -142,7 +147,10 @@ class LiveTremor(private val source: () -> MotionSource, val simulated: Boolean,
         count++
         if (count % 4 == 0) trace = recent.toList()               // about 12 updates a second
         if (count % RATE.toInt() == 0) updateMetrics()           // once a second
-        buffer?.append(s, Instant.now())?.let { send(it) }
+        buffer?.append(s, Instant.now())?.let { window ->
+            onCompletedWindow()
+            send(window)
+        }
         if (count / RATE >= MAX_SECONDS) job?.cancel()
     }
 

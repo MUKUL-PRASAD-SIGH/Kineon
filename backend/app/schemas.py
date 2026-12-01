@@ -39,6 +39,20 @@ class TimelinePoint(BaseModel):
     result: ScoreResult
 
 
+class LivePhoneReading(TimelinePoint):
+    sample_rate_hz: float
+    sample_count: int
+
+
+class LivePhoneDay(BaseModel):
+    day: date
+    windows: int
+    scored_windows: int
+    average_score: float | None
+    min_score: float | None
+    max_score: float | None
+
+
 class Timeline(BaseModel):
     patient_id: str
     illustrative: bool = False  # true for the seeded demo patient

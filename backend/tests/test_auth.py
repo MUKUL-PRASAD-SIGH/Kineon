@@ -81,6 +81,90 @@ def test_expired_invites_are_refused():
     assert p  # the patient account exists
 
 
+def test_live_phone_reading_is_scoped_to_the_enabled_pair_and_device(monkeypatch):
+    pid = "auth-live-phone"
+    patient = _register("live-p@example.com", pid=pid).json()
+    guardian = _register("live-g@example.com", role="guardian").json()
+    other = _register("live-other@example.com", role="guardian").json()
+    p, g, o = [_h(account["token"]) for account in (patient, guardian, other)]
+    url = f"/v2/patients/{pid}/live-phone-reading"
+    trends_url = f"/v2/patients/{pid}/live-phone-trends"
+    mock_url = f"/v2/patients/{pid}/illustrative-live-phone-trends"
+    invites = f"/v2/patients/{pid}/guardian-invites"
+    for headers in (g, o):
+        code = client.post(invites, headers=p).json()["code"]
+        assert client.post("/v2/guardian/links", headers=headers, json={"code": code}).status_code == 200
+
+    assert client.get(url, headers=g).status_code == 403
+    assert client.get(mock_url, headers=p).status_code == 404
+    device_key = "d" * 64
+    monkeypatch.setenv("KINEON_LIVE_PHONE_PATIENT_ID", pid)
+    monkeypatch.setenv("KINEON_LIVE_PHONE_GUARDIAN_ID", guardian["account"]["id"])
+    monkeypatch.setenv("KINEON_LIVE_PHONE_DEVICE_HASH", main._h(device_key))
+    assert client.get(url).status_code == 401
+    assert client.get(url, headers=o).status_code == 403
+    assert client.get(trends_url, headers=o).status_code == 403
+    assert client.get(mock_url, headers=o).status_code == 403
+    assert client.get(url, headers=g).json() is None
+    assert client.get(trends_url, headers=g).json() == []
+    preview = client.get(mock_url, headers=g)
+    assert preview.status_code == 200 and preview.headers["Cache-Control"] == "no-store"
+    mock_days = preview.json()
+    assert len({row["day"][:7] for row in mock_days}) == 4
+    assert len({row["average_score"] for row in mock_days}) > 7
+    assert client.get(mock_url, headers=p).json() == mock_days
+    assert client.get(trends_url + "?months=true", headers=g).json() == []
+    assert client.get(url, headers=g).json() is None
+
+    at = datetime.now(UTC)
+    motion = {"patient_id": pid, "sample_rate_hz": FS, "source": "phone",
+              "accel": window(tremor_hz=5, tremor_amp=0.1).tolist()}
+    headers = {"X-Patient-Device-Key": device_key}
+    expected = client.post("/v1/windows", headers=headers, json=motion | {"started_at": at.isoformat()})
+    assert expected.status_code == 200
+    assert expected.json()["tremor_score"] is not None
+    later = (at + timedelta(seconds=10)).isoformat()
+    assert client.post("/v1/windows", json=motion | {"started_at": later}).status_code == 200
+    assert client.post("/v1/phone-test", headers=headers, json=motion | {"started_at": later}).status_code == 200
+    assert client.post("/v1/windows", headers={"X-Patient-Device-Key": "e" * 64},
+                       json=motion | {"started_at": later}).status_code == 200
+
+    result = client.get(url, headers=g)
+    assert result.status_code == 200 and result.headers["Cache-Control"] == "no-store"
+    assert datetime.fromisoformat(result.json()["at"]) == at
+    assert result.json()["result"] == expected.json()
+    assert result.json()["sample_rate_hz"] == FS
+    assert result.json()["sample_count"] == len(motion["accel"])
+    refused = client.post("/v1/windows", headers=headers, json=motion | {
+        "started_at": at.isoformat(), "accel": motion["accel"][:20],
+    })
+    assert refused.json()["status"] == "insufficient_data"
+    score = expected.json()["tremor_score"]
+    for age in (7, 35):
+        past = at - timedelta(days=age)
+        assert client.post("/v1/windows", headers=headers,
+                           json=motion | {"started_at": past.isoformat()}).status_code == 200
+    trend = client.get(trends_url, headers=g)
+    assert trend.headers["Cache-Control"] == "no-store"
+    assert trend.json() == [{
+        "day": (at - timedelta(days=7)).date().isoformat(), "windows": 1, "scored_windows": 1,
+        "average_score": score, "min_score": score, "max_score": score,
+    }, {
+        "day": at.date().isoformat(), "windows": 2, "scored_windows": 1,
+        "average_score": score, "min_score": score, "max_score": score,
+    }]
+    monthly = client.get(trends_url + "?months=true", headers=g).json()
+    assert [row["day"] for row in monthly] == [
+        (at - timedelta(days=35)).date().isoformat(),
+        (at - timedelta(days=7)).date().isoformat(),
+        at.date().isoformat(),
+    ]
+    assert client.delete(f"/v2/patients/{pid}/guardians/{guardian['account']['id']}", headers=p).status_code == 204
+    assert client.get(url, headers=g).status_code == 403
+    assert client.get(trends_url, headers=g).status_code == 403
+    assert client.get(mock_url, headers=g).status_code == 403
+
+
 # --- push notifications
 
 

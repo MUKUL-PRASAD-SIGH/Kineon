@@ -4,10 +4,11 @@ import struct
 import threading
 import uuid
 import zlib
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 from app.schemas import (
-    Alert, AlertVerdict, CalmOutcome, DoseEvent, Episode, MotionWindow, ReviewItem, ReviewVerdict, ScoreResult,
+    Alert, AlertVerdict, CalmOutcome, DoseEvent, Episode, LivePhoneDay, LivePhoneReading, MotionWindow,
+    ReviewItem, ReviewVerdict, ScoreResult,
     TimelinePoint,
 )
 
@@ -382,6 +383,34 @@ class Store:
                 f"WHERE s.patient_id = ? AND {visibility} ORDER BY s.at, s.id", (pid, *params),
             ).fetchall()
         return [self._point(r) for r in rows]
+
+    def latest_live_phone_reading(self, pid: str, device_hash: str) -> LivePhoneReading | None:
+        with self._lock:
+            row = self._db.execute(
+                "SELECT s.*, w.sample_rate_hz, w.n FROM scores s JOIN phone_scores p ON p.score_id = s.id "
+                "JOIN raw_windows w ON w.score_id = s.id "
+                "WHERE s.patient_id = ? AND p.device_hash = ? AND w.source = 'phone' "
+                "ORDER BY s.at DESC, s.id DESC LIMIT 1",
+                (pid, device_hash),
+            ).fetchone()
+        if row is None:
+            return None
+        point = self._point(row)
+        return LivePhoneReading(at=point.at, result=point.result, sample_rate_hz=row["sample_rate_hz"], sample_count=row["n"])
+
+    def live_phone_days(self, pid: str, device_hash: str, start: date, end: date) -> list[LivePhoneDay]:
+        with self._lock:
+            rows = self._db.execute(
+                "WITH readings AS ("
+                "SELECT substr(s.at, 1, 10) AS day, CASE WHEN s.status = 'ok' THEN s.tremor_score END AS score "
+                "FROM scores s JOIN phone_scores p ON p.score_id = s.id "
+                "JOIN raw_windows w ON w.score_id = s.id "
+                "WHERE s.patient_id = ? AND p.device_hash = ? AND w.source = 'phone' AND s.at >= ? AND s.at < ?"
+                ") SELECT day, count(*) AS windows, count(score) AS scored_windows, avg(score) AS average_score, "
+                "min(score) AS min_score, max(score) AS max_score FROM readings GROUP BY day ORDER BY day",
+                (pid, device_hash, start.isoformat(), end.isoformat()),
+            ).fetchall()
+        return [LivePhoneDay(**dict(row)) for row in rows]
 
     def history(self, pid: str, since: datetime | None = None) -> list[TimelinePoint]:
         """Every scored watch window of a patient, whichever phone relayed it, oldest first. For monitoring.

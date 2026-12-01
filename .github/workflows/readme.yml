@@ -3,14 +3,20 @@ on:
   push:
     branches: [main]
     paths-ignore: ["README.md", "readme-action/tests/**"]
+  # Same-repo pull requests: the bot commits the refreshed README to the PR branch,
+  # so the result can be reviewed before merging. Fork PRs are skipped (no write token).
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   readme:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref || github.ref_name }}
       - uses: ./readme-action
         with:
           gemini-api-key: ${{ secrets.GEMINI_API_KEY }}

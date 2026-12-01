@@ -249,6 +249,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/patients/{pid}/live-phone-reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Phone Reading
+         * @description Latest scored phone window for the explicitly enabled local demo pairing.
+         */
+        get: operations["live_phone_reading_v2_patients__pid__live_phone_reading_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/live-phone-trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Live Phone Trends
+         * @description Daily phone score summaries for the authorized pairing.
+         */
+        get: operations["live_phone_trends_v2_patients__pid__live_phone_trends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/patients/{pid}/illustrative-live-phone-trends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Illustrative Live Phone Trends
+         * @description Generate synthetic daily trends for preview without storing or reading patient scores.
+         */
+        get: operations["illustrative_live_phone_trends_v2_patients__pid__illustrative_live_phone_trends_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/alerts/{alert_id}/verdict": {
         parameters: {
             query?: never;
@@ -1295,6 +1355,37 @@ export interface components {
              */
             expires_at: string;
         };
+        /** LivePhoneDay */
+        LivePhoneDay: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Windows */
+            windows: number;
+            /** Scored Windows */
+            scored_windows: number;
+            /** Average Score */
+            average_score: number | null;
+            /** Min Score */
+            min_score: number | null;
+            /** Max Score */
+            max_score: number | null;
+        };
+        /** LivePhoneReading */
+        LivePhoneReading: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            result: components["schemas"]["ScoreResult"];
+            /** Sample Rate Hz */
+            sample_rate_hz: number;
+            /** Sample Count */
+            sample_count: number;
+        };
         /** LoginRequest */
         LoginRequest: {
             /** Email */
@@ -2161,6 +2252,107 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    live_phone_reading_v2_patients__pid__live_phone_reading_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivePhoneReading"] | null;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    live_phone_trends_v2_patients__pid__live_phone_trends_get: {
+        parameters: {
+            query?: {
+                months?: boolean;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivePhoneDay"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    illustrative_live_phone_trends_v2_patients__pid__illustrative_live_phone_trends_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LivePhoneDay"][];
                 };
             };
             /** @description Validation Error */

@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.nullable
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
@@ -138,6 +139,17 @@ class ApiClient(
     suspend fun monitorStatus(token: String, patientId: String): MonitorStatus =
         send<Unit, MonitorStatus>("GET", url("v2", "patients", patientId, "status"), null, null,
             MonitorStatus.serializer(), bearer(token))
+
+    suspend fun latestLivePhoneReading(token: String, patientId: String): LivePhoneReading? =
+        send<Unit, LivePhoneReading?>("GET", url("v2", "patients", patientId, "live-phone-reading"), null, null,
+            LivePhoneReading.serializer().nullable, bearer(token))
+
+    suspend fun livePhoneTrends(token: String, patientId: String, illustrative: Boolean = false): List<LivePhoneDay> {
+        val endpoint = if (illustrative) url("v2", "patients", patientId, "illustrative-live-phone-trends")
+            else url("v2", "patients", patientId, "live-phone-trends").newBuilder().addQueryParameter("months", "true").build()
+        return send<Unit, List<LivePhoneDay>>("GET", endpoint, null, null,
+            ListSerializer(LivePhoneDay.serializer()), bearer(token))
+    }
 
     suspend fun answerAlert(token: String, alertId: String, v: AlertVerdict): TremorAlert =
         send("POST", url("v2", "alerts", alertId, "verdict"), AlertVerdict.serializer(), v, TremorAlert.serializer(),
