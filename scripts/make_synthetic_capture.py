@@ -48,6 +48,17 @@ def typing(seed, **_):
     return x
 
 
+def vehicle(seed, **_):
+    """A ride: slow sway plus broadband road vibration that reaches into the tremor band."""
+    from scipy.signal import butter, sosfiltfilt
+    rng = np.random.default_rng(seed)
+    t = _t()
+    x = window(seed=seed, noise=0.01)
+    x += 0.15 * np.sin(2 * np.pi * 0.5 * t)[:, None] * np.array([0.3, 0.3, 1.0])
+    road = sosfiltfilt(butter(4, [6, 14], btype="band", fs=FS, output="sos"), rng.normal(size=(len(t), 3)), axis=0)
+    return x + 0.05 * road / road.std()
+
+
 def tremor_mimic(seed, hz, amp, **_):
     rng = np.random.default_rng(seed)
     x = window(tremor_hz=hz + rng.normal(0, 0.2), tremor_amp=amp, seed=seed)
@@ -65,6 +76,13 @@ GENERATORS = {
     "waving": waving,
     "typing": typing,
     "other": lambda seed, **_: eating(seed=seed),
+}
+
+
+# Tagged look-alikes: (label, detail) -> generator. Always not-tremor labels.
+LOOK_ALIKES = {
+    ("other", "auto_rickshaw"): vehicle,
+    ("other", "eating_with_hand"): lambda seed, **_: eating(seed=seed),
 }
 
 
@@ -94,12 +112,14 @@ def main() -> None:
             rot = _rotation(prng)  # each participant wears the watch a little differently
             person = {"hz": prng.uniform(4.0, 6.5), "amp": prng.uniform(0.05, 0.2)}
             for s in range(1, args.sessions + 1):
-                for label, make in GENERATORS.items():
+                tasks = [(label, None, make) for label, make in GENERATORS.items()]
+                tasks += [(label, detail, make) for (label, detail), make in LOOK_ALIKES.items()]
+                for i, (label, detail, make) in enumerate(tasks):
                     for k in range(args.windows):
-                        seed = p * 100_000 + s * 1000 + list(GENERATORS).index(label) * 50 + k
+                        seed = p * 100_000 + s * 1000 + i * 50 + k
                         accel = make(seed=seed, **person) @ rot.T
                         line = {"capture_version": 1, "synthetic": True, "participant": f"syn{p:02d}",
-                                "session": f"s{s}", "label": label, "route": "windows", "source": "watch",
+                                "session": f"s{s}", "label": label, "detail": detail, "route": "windows", "source": "watch",
                                 "upload_id": f"syn-{seed}", "started_at": (start + timedelta(seconds=10 * n)).isoformat(),
                                 "sample_rate_hz": FS, "accel": np.round(accel, 5).tolist(), "gyro": None}
                         f.write(json.dumps(line, separators=(",", ":")) + "\n")
