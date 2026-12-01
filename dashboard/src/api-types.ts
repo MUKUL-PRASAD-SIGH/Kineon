@@ -1186,6 +1186,107 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/doctor/patients/{pid}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Readings
+         * @description Readings after `since` (all if omitted), at most `limit` of the newest, oldest first. Poll with the last `at`.
+         */
+        get: operations["doctor_readings_v2_doctor_patients__pid__readings_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/readings/{reading_id}/raw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Raw Window
+         * @description One reading's raw signal, its spectrum, and what the deployed model makes of it now.
+         */
+        get: operations["doctor_raw_window_v2_doctor_patients__pid__readings__reading_id__raw_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/visit-summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Visit Summary
+         * @description One page for the visit: tremor time and share, by hour and after doses, wear, emergencies, and optionally
+         *     before vs after a medication change (`change`, a local date). Findings are observations; caveats always come.
+         */
+        get: operations["doctor_visit_summary_v2_doctor_patients__pid__visit_summary_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/visit-export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Doctor Visit Export
+         * @description The visit summary as a signed file: a one-page PDF, the interactive HTML report, or the daily totals as CSV.
+         */
+        post: operations["doctor_visit_export_v2_doctor_patients__pid__visit_export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v2/doctor/patients/{pid}/emergencies": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Emergencies
+         * @description The guardian emergencies, with how each ended (the patient's false alarm, a guardian's answer, or timeout).
+         */
+        get: operations["doctor_emergencies_v2_doctor_patients__pid__emergencies_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/doctor/patients/{pid}/timeline": {
         parameters: {
             query?: never;
@@ -1779,6 +1880,24 @@ export interface components {
             last_reading_at?: string | null;
             /** Tremor Minutes Today */
             tremor_minutes_today?: number | null;
+        };
+        /**
+         * DoctorReading
+         * @description One scored window in a patient's file, with the ID that opens its raw signal.
+         */
+        DoctorReading: {
+            /** Id */
+            id: number;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Source */
+            source?: ("watch" | "phone") | null;
+            /** Has Raw */
+            has_raw: boolean;
+            result: components["schemas"]["ScoreResult"];
         };
         /**
          * DoctorShare
@@ -2385,6 +2504,54 @@ export interface components {
             /** Token */
             token: string;
         };
+        /**
+         * RawWindow
+         * @description One reading's raw signal, as the scorer saw it, for a doctor to inspect.
+         */
+        RawWindow: {
+            /** Id */
+            id: number;
+            /** Patient Id */
+            patient_id: string;
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "watch" | "phone";
+            /** Sample Rate Hz */
+            sample_rate_hz: number;
+            /** Accel */
+            accel: [
+                number,
+                number,
+                number
+            ][];
+            /** Gyro */
+            gyro?: [
+                number,
+                number,
+                number
+            ][] | null;
+            /** Heart Rate Bpm */
+            heart_rate_bpm?: number | null;
+            result: components["schemas"]["ScoreResult"];
+            /** Spectrum */
+            spectrum: [
+                number,
+                number
+            ][];
+            /** Model Version */
+            model_version?: string | null;
+            /** Model Probability */
+            model_probability?: number | null;
+            /** Model Decision */
+            model_decision?: ("tremor" | "not_tremor" | "not_sure" | "quality") | null;
+        };
         /** RegisterRequest */
         RegisterRequest: {
             /** Email */
@@ -2504,6 +2671,109 @@ export interface components {
             valid: boolean;
             /** Signed At */
             signed_at?: string | null;
+        };
+        /**
+         * VisitBin
+         * @description Share of judged readings that were tremor, in an hour of the day or a half hour after a dose.
+         */
+        VisitBin: {
+            /** Label */
+            label: string;
+            /** Tremor Share */
+            tremor_share?: number | null;
+            /** Readings */
+            readings: number;
+        };
+        /** VisitDay */
+        VisitDay: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Worn Minutes */
+            worn_minutes: number;
+            /** Judged Minutes */
+            judged_minutes: number;
+            /** Tremor Minutes */
+            tremor_minutes: number;
+            /** Possible Minutes */
+            possible_minutes: number;
+        };
+        /**
+         * VisitPeriod
+         * @description Totals over a stretch of local days. Shares are of judged time (readings that passed the quality checks).
+         */
+        VisitPeriod: {
+            /**
+             * Start
+             * Format: date
+             */
+            start: string;
+            /**
+             * End
+             * Format: date
+             */
+            end: string;
+            /** Days With Readings */
+            days_with_readings: number;
+            /** Worn Minutes Per Day */
+            worn_minutes_per_day?: number | null;
+            /** Judged Minutes Per Day */
+            judged_minutes_per_day?: number | null;
+            /** Tremor Minutes Per Day */
+            tremor_minutes_per_day?: number | null;
+            /** Possible Minutes Per Day */
+            possible_minutes_per_day?: number | null;
+            /** Tremor Share */
+            tremor_share?: number | null;
+            /** Median Hz */
+            median_hz?: number | null;
+            /** Median Score */
+            median_score?: number | null;
+            /**
+             * Emergencies
+             * @default 0
+             */
+            emergencies: number;
+            /**
+             * False Alarms
+             * @default 0
+             */
+            false_alarms: number;
+        };
+        /** VisitSummary */
+        VisitSummary: {
+            /** Patient Id */
+            patient_id: string;
+            /** Illustrative */
+            illustrative: boolean;
+            /**
+             * Generated At
+             * Format: date-time
+             */
+            generated_at: string;
+            /** Tz Offset Minutes */
+            tz_offset_minutes: number;
+            period: components["schemas"]["VisitPeriod"];
+            /** Days */
+            days: components["schemas"]["VisitDay"][];
+            /** By Hour */
+            by_hour: components["schemas"]["VisitBin"][];
+            /** After Dose */
+            after_dose: components["schemas"]["VisitBin"][];
+            /** Doses */
+            doses: number;
+            /** Change Date */
+            change_date?: string | null;
+            before?: components["schemas"]["VisitPeriod"] | null;
+            after?: components["schemas"]["VisitPeriod"] | null;
+            /** Change In Tremor Share */
+            change_in_tremor_share?: number | null;
+            /** Findings */
+            findings: string[];
+            /** Caveats */
+            caveats: string[];
         };
     };
     responses: never;
@@ -4868,6 +5138,187 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Alert"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_readings_v2_doctor_patients__pid__readings_get: {
+        parameters: {
+            query?: {
+                since?: string | null;
+                limit?: number;
+            };
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DoctorReading"][];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_raw_window_v2_doctor_patients__pid__readings__reading_id__raw_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+                reading_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RawWindow"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_visit_summary_v2_doctor_patients__pid__visit_summary_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                change?: string | null;
+                tz_offset_minutes?: number;
+            };
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitSummary"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_visit_export_v2_doctor_patients__pid__visit_export_post: {
+        parameters: {
+            query: {
+                format: string;
+                days?: number;
+                change?: string | null;
+                tz_offset_minutes?: number;
+            };
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_emergencies_v2_doctor_patients__pid__emergencies_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-clinic-key"?: string | null;
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Emergency"][];
                 };
             };
             /** @description Validation Error */
