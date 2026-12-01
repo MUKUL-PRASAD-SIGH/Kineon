@@ -48,6 +48,34 @@ BINARY_EXTENSIONS = frozenset(
 )
 
 
+# Path tables for the hard overrides (Phase 2). Directories and extensions match
+# case-insensitively; TEST_FILE_GLOBS match the file name case-sensitively (so
+# `*Test.kt` does not catch `latest.kt`).
+DOC_EXTENSIONS = ("md", "rst")
+DOC_STEMS = ("readme", "changelog", "license", "licence", "contributing")  # README, README.txt, ...
+DOC_DIRS = ("docs",)
+TEST_DIRS = ("tests", "test", "__tests__", "spec", "specs", "androidtest")
+TEST_FILE_GLOBS = (
+    "test_*.py", "*_test.py", "conftest.py", "*_test.go", "*.test.*", "*.spec.*", "*_spec.rb",
+    "*Test.kt", "*Tests.kt", "*Test.java", "*Tests.java", "*Test.swift", "*Tests.swift",
+)
+EXPERIMENT_DIRS = ("experiments", "prototype", "poc", "sandbox", "playground", "scratch", "spike")
+MODEL_EXTENSIONS = ("pt", "pth", "h5", "onnx", "pkl", "safetensors")
+VISUAL_EXTENSIONS = (
+    "png", "jpg", "jpeg", "gif", "webp", "svg", "ico", "bmp", "avif",
+    "woff", "woff2", "ttf", "otf", "eot", "mp4", "webm", "lottie",
+)
+FRONTEND_EXTENSIONS = (
+    "css", "scss", "sass", "less", "styl", "html", "htm", "vue", "svelte", "jsx", "tsx",
+    "astro", "hbs", "ejs", "pug", "jinja", "jinja2", "j2",
+)
+SCRIPT_EXTENSIONS = ("js", "ts", "mjs", "cjs", "mts", "cts")  # frontend only inside FRONTEND_DIRS
+FRONTEND_DIRS = (  # a directory name, or a consecutive pair such as src/hooks
+    "frontend", "client", "web", "ui", "public", "static", "assets", "templates",
+    "components", "pages", "views", "styles", "src/hooks", "src/store",
+)
+
+
 def _list(*items: str):
     return field(default_factory=lambda: list(items))
 
