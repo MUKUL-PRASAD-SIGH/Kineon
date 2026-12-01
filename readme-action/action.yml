@@ -25,9 +25,11 @@ runs:
       if: inputs.commit == 'true'
       shell: bash
       run: |
-        if git diff --quiet -- README.md README.rst readme.md 2>/dev/null; then exit 0; fi
+        for f in README.md README.rst readme.md; do
+          if [ -f "$f" ]; then git add "$f"; fi
+        done
+        if git diff --cached --quiet; then echo "README unchanged"; exit 0; fi
         git config user.name "whackiest-readme[bot]"
         git config user.email "actions@users.noreply.github.com"
-        git add README.md README.rst readme.md 2>/dev/null || true
         git commit -m "scribble: refresh generated README sections"
         git push
