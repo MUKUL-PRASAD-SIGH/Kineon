@@ -51,14 +51,14 @@ def post_window(
         raise HTTPException(status_code=403, detail="the illustrative patient cannot receive phone readings")
     r = score_window(w.accel, w.sample_rate_hz)
     store.add_score(w.patient_id, w.started_at, r, watch_upload_id=x_watch_upload_id if w.source == "watch" else None,
-                    device_hash=_h(x_patient_device_key) if x_patient_device_key else None)
+                    device_hash=_h(x_patient_device_key) if x_patient_device_key else None, raw=w)
     return r
 
 
 @app.post("/v1/phone-test", response_model=ScoreResult)
 def post_phone_test(w: MotionWindow):
     r = score_window(w.accel, w.sample_rate_hz)
-    store.add_score(w.patient_id, w.started_at, r)
+    store.add_score(w.patient_id, w.started_at, r, raw=w)
     return r
 
 

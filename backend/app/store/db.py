@@ -1,10 +1,12 @@
 import json
 import sqlite3
+import struct
 import threading
 import uuid
+import zlib
 from datetime import UTC, datetime, timedelta
 
-from app.schemas import CalmOutcome, DoseEvent, ReviewItem, ReviewVerdict, ScoreResult, TimelinePoint
+from app.schemas import CalmOutcome, DoseEvent, MotionWindow, ReviewItem, ReviewVerdict, ScoreResult, TimelinePoint
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patients (id TEXT PRIMARY KEY, illustrative INTEGER NOT NULL DEFAULT 0);
@@ -13,6 +15,9 @@ CREATE TABLE IF NOT EXISTS scores (
     status TEXT NOT NULL, reason TEXT, activity TEXT,
     tremor_score REAL, band_low REAL, band_high REAL, dominant_hz REAL);
 CREATE INDEX IF NOT EXISTS scores_by_patient ON scores(patient_id, at);
+CREATE TABLE IF NOT EXISTS raw_windows (
+    score_id INTEGER PRIMARY KEY REFERENCES scores(id), source TEXT NOT NULL, sample_rate_hz REAL NOT NULL,
+    n INTEGER NOT NULL, accel BLOB NOT NULL, gyro BLOB, heart_rate_bpm REAL);
 CREATE TABLE IF NOT EXISTS received_watch_windows (
     patient_id TEXT NOT NULL REFERENCES patients(id), upload_id TEXT NOT NULL, PRIMARY KEY(patient_id, upload_id));
 CREATE TABLE IF NOT EXISTS doses (
@@ -61,6 +66,18 @@ def _iso(dt: datetime) -> str:
     return (dt.replace(tzinfo=UTC) if dt.tzinfo is None else dt.astimezone(UTC)).isoformat()
 
 
+def pack_xyz(xyz) -> bytes:
+    """(x, y, z) samples as zlib-compressed little-endian float32, about 4 KB for a 10 s window at 50 Hz."""
+    flat = [float(v) for p in xyz for v in p]
+    return zlib.compress(struct.pack(f"<{len(flat)}f", *flat), 6)
+
+
+def unpack_xyz(blob: bytes) -> list[tuple[float, float, float]]:
+    raw = zlib.decompress(blob)
+    flat = struct.unpack(f"<{len(raw) // 4}f", raw)
+    return [tuple(flat[i:i + 3]) for i in range(0, len(flat), 3)]
+
+
 class Store:
     """SQLite store. shortcut: one shared connection behind a lock, move to Postgres for production."""
 
@@ -98,7 +115,7 @@ class Store:
         return bool(row and row["illustrative"])
 
     def add_score(self, pid: str, at: datetime, r: ScoreResult, *, watch_upload_id: str | None = None,
-                  device_hash: str | None = None) -> None:
+                  device_hash: str | None = None, raw: MotionWindow | None = None) -> None:
         with self._lock, self._db:
             self._db.execute("INSERT OR IGNORE INTO patients(id) VALUES (?)", (pid,))
             at_iso = _iso(at)
@@ -112,6 +129,14 @@ class Store:
                 "VALUES (?,?,?,?,?,?,?,?,?)",
                 (pid, at_iso, r.status, r.reason, r.activity, r.tremor_score, r.band_low, r.band_high, r.dominant_hz),
             )
+            if raw is not None:
+                # Kept for later analysis and model training, refused windows included.
+                # shortcut: kept forever; add a retention period before real patient use.
+                self._db.execute(
+                    "INSERT INTO raw_windows VALUES (?,?,?,?,?,?,?)",
+                    (score.lastrowid, raw.source, raw.sample_rate_hz, len(raw.accel), pack_xyz(raw.accel),
+                     pack_xyz(raw.gyro) if raw.gyro else None, raw.heart_rate_bpm),
+                )
             if device_hash:
                 live = self._db.execute(
                     "SELECT l.id FROM links l JOIN live_devices d ON d.link_id = l.id "
@@ -120,6 +145,28 @@ class Store:
                     (pid, device_hash, _iso(datetime.now(UTC))),
                 ).fetchone()
                 self._db.execute("INSERT INTO phone_scores VALUES (?, ?, ?)", (score.lastrowid, device_hash, live["id"] if live else None))
+
+    def raw_windows(self, pid: str | None = None, since: datetime | None = None) -> list[dict]:
+        """Stored windows with their scores, oldest first. Signals are unpacked to lists of (x, y, z) in g."""
+        sql = ("SELECT s.id, s.patient_id, s.at, s.status, s.reason, s.activity, s.tremor_score, s.band_low, "
+               "s.band_high, s.dominant_hz, w.source, w.sample_rate_hz, w.n, w.accel, w.gyro, w.heart_rate_bpm "
+               "FROM raw_windows w JOIN scores s ON s.id = w.score_id WHERE 1=1")
+        params: list = []
+        if pid:
+            sql += " AND s.patient_id = ?"
+            params.append(pid)
+        if since:
+            sql += " AND s.at >= ?"
+            params.append(_iso(since))
+        with self._lock:
+            rows = self._db.execute(sql + " ORDER BY s.patient_id, s.at", params).fetchall()
+        out = []
+        for r in rows:
+            d = dict(r)
+            d["accel"] = unpack_xyz(d["accel"])
+            d["gyro"] = unpack_xyz(d["gyro"]) if d["gyro"] else None
+            out.append(d)
+        return out
 
     def add_dose(self, pid: str, d: DoseEvent) -> None:
         with self._lock, self._db:

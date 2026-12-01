@@ -20,6 +20,10 @@ final class WatchTracker {
     private(set) var allDayOn: Bool
     private(set) var collecting = false
     private var liveSince: Date?
+    private var autoStop: Task<Void, Never>?
+    /// Live tracking runs a workout session, which costs as much battery as an indoor workout.
+    /// shortcut: 30 minutes chosen to cover a symptom episode; all-day recording covers the rest.
+    static let liveLimit: TimeInterval = 30 * 60
     private let capture = MotionCapture()
     private let session = TrackingSession()
 
@@ -48,6 +52,13 @@ final class WatchTracker {
         state = .tracking
         liveSince = .now
         WKInterfaceDevice.current().play(.start)
+        autoStop = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(Self.liveLimit))
+            guard !Task.isCancelled, let self, self.state == .tracking else { return }
+            self.finish(self.allDayOn ? "Stopped after 30 minutes to save battery. All-day recording carries on."
+                                      : "Stopped after 30 minutes to save battery.", alert: false)
+            WKInterfaceDevice.current().play(.stop)
+        }
     }
 
     func stop() {
@@ -70,12 +81,15 @@ final class WatchTracker {
         collecting = true
         defer { collecting = false }
         allDay.arm()
-        let windows = await allDay.collect(patientId: patientId, maxSpan: background ? 3600 : 4 * 3600)
+        // Background refreshes get a few seconds of CPU, so they take a short slice; opening the app catches up.
+        let windows = await allDay.collect(patientId: patientId, maxSpan: background ? 20 * 60 : 4 * 3600)
         windows.forEach(link.send)
         AllDayRecorder.scheduleRefresh()
     }
 
-    private func finish(_ why: String?) {
+    private func finish(_ why: String?, alert: Bool = true) {
+        autoStop?.cancel()
+        autoStop = nil
         if let liveSince { allDay.noteLive(from: liveSince, to: .now) }
         liveSince = nil
         capture.stop()
@@ -84,6 +98,6 @@ final class WatchTracker {
         heartRate = nil
         sessionKind = nil
         state = why.map(State.stopped) ?? .idle
-        if why != nil { WKInterfaceDevice.current().play(.failure) }
+        if why != nil, alert { WKInterfaceDevice.current().play(.failure) }
     }
 }
