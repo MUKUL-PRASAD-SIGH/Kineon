@@ -79,6 +79,9 @@ GENERATORS = {
 }
 
 
+TREMOR = ("tremor_mimic", "postural_bottle")
+VARIANTS = ("slow_fine", "slow_large", "fast_fine", "fast_large")
+
 # Tagged look-alikes: (label, detail) -> generator. Always not-tremor labels.
 LOOK_ALIKES = {
     ("other", "auto_rickshaw"): vehicle,
@@ -119,7 +122,10 @@ def main() -> None:
                         seed = p * 100_000 + s * 1000 + i * 50 + k
                         accel = make(seed=seed, **person) @ rot.T
                         line = {"capture_version": 1, "synthetic": True, "participant": f"syn{p:02d}",
-                                "session": f"s{s}", "label": label, "detail": detail, "route": "windows", "source": "watch",
+                                "session": f"s{s}", "label": label, "detail": detail,
+                                "variant": VARIANTS[k % len(VARIANTS)] if label in TREMOR else None,
+                                "wrist": "left" if s == 1 else "right", "dominant_hand": s == 1,
+                                "strap": "snug" if s == 1 else "loose", "route": "windows", "source": "watch",
                                 "upload_id": f"syn-{seed}", "started_at": (start + timedelta(seconds=10 * n)).isoformat(),
                                 "sample_rate_hz": FS, "accel": np.round(accel, 5).tolist(), "gyro": None}
                         f.write(json.dumps(line, separators=(",", ":")) + "\n")
