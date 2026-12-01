@@ -121,3 +121,63 @@ struct LivePhoneBackendTests {
         }
     }
 }
+
+/// The guardian flow end to end, through the API client both apps use. Skipped unless TREMORKIT_LIVE_URL is set.
+@Suite(.enabled(if: liveURL != nil, "set TREMORKIT_LIVE_URL to run against a backend"))
+struct LiveGuardianTests {
+    let api = APIClient(baseURL: liveURL!)
+
+    private func pair() async throws -> (pid: String, patient: String, guardian: String) {
+        let pid = "guardian-test-\(UUID().uuidString.prefix(8).lowercased())"
+        let p = try await api.register(RegisterRequest(email: "\(pid)@example.invalid", password: "correct-horse",
+                                                       role: .patient, patientId: pid))
+        let g = try await api.register(RegisterRequest(email: "g-\(pid)@example.invalid", password: "correct-horse", role: .guardian))
+        let code = try await api.inviteGuardian(token: p.token, patientId: pid).code
+        _ = try await api.linkPatient(token: g.token, code: code)
+        return (pid, p.token, g.token)
+    }
+
+    private func tremorMinute(as patientId: String) async throws {
+        for i in 0..<4 {
+            let sim = SyntheticSignal.parkinsonLike(seed: UInt64(i))
+            _ = try await api.postWindow(MotionWindow(patientId: patientId, startedAt: Date().addingTimeInterval(Double(i * 10 - 40)),
+                                                      sampleRateHz: SyntheticSignal.sampleRate, accel: sim.accel, gyro: sim.gyro))
+        }
+    }
+
+    @Test func aMinuteOfTremorReachesTheGuardianAndTheFalseAlarmClearsIt() async throws {
+        let (pid, patient, guardian) = try await pair()
+        try await api.shareLocation(token: patient, patientId: pid,
+                                    PatientLocation(latitude: 12.9716, longitude: 77.5946, accuracyM: 20, at: Date()))
+        var watch = GuardianWatch()
+        #expect(watch.events(in: try await api.guardianLive(token: guardian, patientId: pid)).isEmpty)
+
+        try await tremorMinute(as: pid)
+        let live = try await api.guardianLive(token: guardian, patientId: pid)
+        let e = try #require(live.emergency)
+        #expect(live.state == .emergency && e.state == .open && !e.simulated)
+        #expect(e.location?.latitude == 12.9716)
+        #expect(live.reading?.result.status == .ok)
+        #expect(watch.events(in: live) == [.emergencyStarted(e)])
+
+        _ = try await api.falseAlarm(token: patient, emergencyId: e.id, reason: "brushing teeth")
+        let after = try await api.guardianLive(token: guardian, patientId: pid)
+        #expect(after.state != .emergency && after.emergency?.state == .falseAlarm && after.emergency?.location == nil)
+        let events = watch.events(in: after)
+        #expect(events.count == 1)
+        if case let .allClear(cleared)? = events.first {
+            #expect(GuardianText.allClearLine(cleared, patientName: "Aniket") == "Aniket says it was a false alarm (brushing teeth).")
+        }
+    }
+
+    @Test func aSimulationOpensASimulatedEmergency() async throws {
+        let (pid, _, guardian) = try await pair()
+        try await tremorMinute(as: WatchWire.simulatedPatientId(for: pid))
+        let live = try await api.guardianLive(token: guardian, patientId: pid)
+        #expect(live.state == .emergency && live.emergency?.simulated == true && live.readingSimulated)
+        #expect(live.watchSeenAt == nil)  // nothing real was kept
+        _ = try await api.answerEmergency(token: guardian, emergencyId: try #require(live.emergency).id,
+                                          EmergencyAnswer(verdict: "false_alarm", note: "demo"))
+        #expect(try await api.guardianLive(token: guardian, patientId: pid).emergency?.state == .falseAlarm)
+    }
+}
