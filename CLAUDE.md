@@ -106,6 +106,12 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - Pick the prefix by what the change does, not by the file type alone: a test file is always `checkpoint`, a docs-only change is `scribble`, images/CSS/Swift or Compose UI work is `polish`.
 - `roadmap.md` is the build plan for the commit-classification tool (hooks, `setup.sh`, `whack` CLI). It is not built yet. Once `setup.sh` exists, every contributor must run it once per clone, and then must not bypass the hooks with `--no-verify`. Until then, follow the prefixes by hand. Never put the Gemini key in the repo; it lives in `~/.config/whackiest/env`.
 
+## README generator (wHACKiest brownie challenge, part 2)
+
+- `readme-action/` is a GitHub composite action (`action.yml`) around `readme_gen.py` (standard library only; optional Gemini summary via `GEMINI_API_KEY`, facts only, never source). `.github/workflows/readme.yml` runs it on push to `main`. Part 1 is `whackiest-commit/`.
+- It classifies the repo (ai-ml, fintech, web, devtool, mobile, general) by keyword scores, adds type-specific sections, and writes only between the `<!-- whackiest-readme:start/end -->` markers. Never rewrite hand-written README text outside them; a README without markers gets one block after its intro. Placeholders say "Needs the team's input" instead of inventing content.
+- Tests: `backend/.venv/bin/python -m pytest readme-action/tests`. The bot commits as `scribble: refresh generated README sections`. The README has the setup steps.
+
 ## Conventions
 
 - Tuning knobs are module-level constants at the top of each file (e.g. thresholds in `sense/score.py`, `calm.py`). Untuned/provisional choices are marked with `shortcut:` comments explaining what needs real data — preserve and update these when changing thresholds.

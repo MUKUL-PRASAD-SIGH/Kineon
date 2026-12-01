@@ -166,6 +166,18 @@ The commit tool classifies your staged changes, suggests a prefixed message, and
 
 `roadmap.md` is the build plan for the tool: 13 phases from the project setup to the `v0.1.0` release, and the nine categories' detection rules.
 
+## README generator (brownie challenge, part 2)
+
+Part 2 of the wHACKiest brownie challenge is a GitHub Action that writes and maintains a project-specific README. It lives in [`readme-action/`](readme-action/) and runs from [`.github/workflows/readme.yml`](.github/workflows/readme.yml) on every push to `main` and on manual dispatch. Part 1 is the commit tool above.
+
+It reads the repository (and a problem statement if there is one), picks a category (AI/ML, fintech, web, developer tool, mobile or general), and adds sections for that category, for example Models, Datasets and Evaluation metrics for AI/ML, or Transaction workflow and Security considerations for fintech. It also lists languages, technologies, folders, scripts and environment variables. It never rewrites existing text: generated content sits between `<!-- whackiest-readme:start -->` and `<!-- whackiest-readme:end -->`, and a README with no markers keeps every line and gains one block after its intro. A second run with no repo changes does nothing.
+
+**Set it up in this repo:** merge the workflow to `main`. Optionally add a `GEMINI_API_KEY` repository secret (Settings, Secrets and variables, Actions); it is only used to write a two-sentence summary for a repo that has no README yet, and only the detected facts are sent, never source code. If `main` is protected, the bot's push is blocked; allow it or run the generator by hand.
+
+**Use it in another repo:** add `.github/workflows/readme.yml` with `permissions: {contents: write}`, a checkout step and `uses: V4RSH1TH-R3DDY/Kineon/readme-action@main` (the repo must be public, or in the same org). Pass `statement: path/to/problem.md` to point it at the hackathon problem statement.
+
+**Try it locally:** `python3 readme-action/readme_gen.py --check` says whether the README is out of date; without `--check` it writes it. Tests: `backend/.venv/bin/python -m pytest readme-action/tests`. Limits: the category is a keyword guess, the type-specific sections are marked "Needs the team's input" rather than invented, and it cannot read PDFs.
+
 ## Data
 
 Signal processing was checked against the [PADS Parkinson's Disease Smartwatch dataset](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/), which is licensed CC BY-NC-SA 4.0 (non-commercial). It is not in this repository. To reproduce the checks, download it into `backend/data/pads/` and run `scripts/eval_pads.py`. Do not ship models trained on it in a commercial product without checking its terms.
