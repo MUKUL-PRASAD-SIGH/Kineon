@@ -72,6 +72,7 @@ PYTHONPATH=. uv run python ../scripts/build_training_set.py data/capture --out d
 It reads every `.ndjson` file and drops, with a count for each reason:
 
 - unreadable lines, and repeat uploads (the watch's outbox retries; the first copy is kept by upload id);
+- windows recorded while no label was set, or during which the label changed. Labels are matched to each window by **when it was recorded**, using the timed label log `labels.ndjson`, because watch windows can reach the backend seconds or minutes later;
 - `none` and `unsure` labels;
 - windows the quality gate refuses (flat, clipped, too short, too slow a sample rate, noise), because the model never sees those in the app either.
 

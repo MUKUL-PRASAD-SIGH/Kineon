@@ -7,7 +7,9 @@ Writes to --out:
   windows_ssl.npz   X (N, 3, 300) float32: the same windows resampled to 30 Hz x 10 s for ssl-wearables, + window_id
   manifest.json     counts of everything dropped and why, label counts, feature version, input file hashes
 
-Labels: tremor_mimic and postural_bottle are the tremor class (y=1); unsure and none are dropped;
+Labels come from labels.ndjson by each window's recording time when available (a window during which the label
+changed is dropped), else from the label stored at arrival. tremor_mimic and postural_bottle are the
+tremor class (y=1); unsure and none are dropped;
 everything else is not tremor (y=0). Windows the quality gate refuses are dropped and counted, because the
 model never sees them in the app either. The rules' voluntary_movement refusal is kept as a comparator column.
 """
@@ -27,14 +29,45 @@ from app.sense.score import QUALITY_REASONS, score_window
 
 TREMOR_LABELS = {"tremor_mimic", "postural_bottle"}
 DROPPED_LABELS = {"none", "unsure"}
+LABELS_FILE = "labels.ndjson"  # label changes with their times, written by app/capture.py
+
+
+def _time(iso: str) -> datetime:
+    t = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    return t if t.tzinfo else t.replace(tzinfo=UTC)
+
+
+def load_label_changes(capture_dir: Path) -> dict[str, list[tuple[datetime, dict]]]:
+    """Label changes per stream, oldest first."""
+    path = capture_dir / LABELS_FILE
+    changes: dict[str, list[tuple[datetime, dict]]] = {}
+    if path.exists():
+        for line in path.read_text(encoding="utf-8").splitlines():
+            try:
+                c = json.loads(line)
+                changes.setdefault(c["stream"], []).append((_time(c["set_at"]), c))
+            except (ValueError, KeyError, TypeError):
+                continue
+    for v in changes.values():
+        v.sort(key=lambda x: x[0])
+    return changes
+
+
+def label_by_time(changes: list[tuple[datetime, dict]], start: datetime, seconds: float) -> dict | None:
+    """The label in force for the whole window, or None if none was set before it or it changed during it."""
+    end = start.timestamp() + seconds
+    before = [c for t, c in changes if t <= start]
+    changed_during = any(start < t and t.timestamp() < end for t, _ in changes)
+    return before[-1] if before and not changed_during else None
 
 
 def build(capture_dir: Path, out_dir: Path) -> dict:
-    files = sorted(capture_dir.glob("*.ndjson"))
+    files = sorted(p for p in capture_dir.glob("*.ndjson") if p.name != LABELS_FILE)
     if not files:
         sys.exit(f"no .ndjson files in {capture_dir}")
     counts, dropped, labels = Counter(), Counter(), Counter()
     seen, rows, ssl_x, ssl_ids = set(), [], [], []
+    changes = load_label_changes(capture_dir)
 
     for path in files:
         for n, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
@@ -53,6 +86,19 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                 continue
             seen.add(key)
             label = w.get("label", "none")
+            stream = w.get("stream")
+            if stream in changes:  # label by when the window was recorded, not when it arrived
+                try:
+                    by_time = label_by_time(changes[stream], _time(w["started_at"]), len(accel) / fs)
+                except (ValueError, KeyError, TypeError):
+                    by_time = None
+                if by_time is None:
+                    dropped["label_unknown_or_changed_during_window"] += 1
+                    continue
+                if by_time["label"] != label:
+                    counts["relabelled_by_record_time"] += 1
+                label = by_time["label"]
+                w["participant"], w["session"] = by_time["participant"], by_time["session"]
             if label in DROPPED_LABELS:
                 dropped[f"label_{label}"] += 1
                 continue
@@ -98,6 +144,7 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
         "feature_version": FEATURE_VERSION, "feature_names": FEATURE_NAMES,
         "ssl_input": {"sample_rate_hz": SSL_HZ, "seconds": SSL_SECONDS, "units": "g, gravity included"},
         "lines_read": counts["lines"], "windows_kept": len(rows), "ssl_windows": len(ssl_x),
+        "relabelled_by_record_time": counts["relabelled_by_record_time"],
         "dropped": dict(sorted(dropped.items())), "labels": dict(sorted(labels.items())),
         "tremor_windows": sum(r["y"] for r in rows), "participants": dict(sorted(participants.items())),
         "synthetic_windows": sum(r["synthetic"] for r in rows),

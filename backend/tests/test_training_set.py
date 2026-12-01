@@ -56,3 +56,31 @@ def test_ssl_window_resamples_ten_seconds_to_300_samples():
     assert x.shape == (3, 300)
     assert x[0, 0] == 0 and abs(x[0, -1] - 498.33) < 0.1
     assert bts.ssl_input(np.zeros((400, 3)), 50.0) is None  # 8 s
+
+
+def test_windows_are_labelled_by_when_they_were_recorded(tmp_path):
+    """A watch window can arrive after the label changed; it must keep the label in force when it was recorded."""
+    cap = tmp_path / "capture"
+    cap.mkdir()
+    changes = [("09:00:00", "brushing"), ("09:01:00", "none"), ("09:01:05", "tremor_mimic")]
+    (cap / "labels.ndjson").write_text("".join(
+        json.dumps({"set_at": f"2026-12-01T{t}+00:00", "stream": "s1", "participant": "p01", "session": "s1",
+                    "label": lab}) + "\n" for t, lab in changes))
+
+    def win(start, arrival_label, uid):
+        return json.dumps({"stream": "s1", "participant": "p01", "session": "s1", "label": arrival_label,
+                           "upload_id": uid, "started_at": f"2026-12-01T{start}+00:00", "sample_rate_hz": FS,
+                           "accel": brushing(seed=4).tolist(), "gyro": None})
+
+    (cap / "2026-12-01.ndjson").write_text("\n".join([
+        win("09:00:30", "tremor_mimic", "late"),    # recorded while brushing, arrived after the switch
+        win("09:00:55", "brushing", "straddle"),    # 09:00:55-09:01:05 crosses the change at 09:01:00
+        win("08:59:00", "brushing", "early"),       # before any label was set
+        win("09:01:10", "tremor_mimic", "ontime"),
+    ]) + "\n")
+    m = bts.build(cap, tmp_path / "out")
+    import csv
+    rows = list(csv.DictReader((tmp_path / "out" / "windows.csv").open()))
+    assert [r["label"] for r in rows] == ["brushing", "tremor_mimic"]
+    assert m["relabelled_by_record_time"] == 1
+    assert m["dropped"]["label_unknown_or_changed_during_window"] == 2

@@ -17,8 +17,9 @@ def _window(pid="cap-p", seconds=10, tremor=False):
             "accel": x.tolist(), "source": "watch"}
 
 
-def _lines(root):
-    return [json.loads(line) for f in sorted(root.glob("*.ndjson")) for line in f.read_text().splitlines()]
+def _lines(root, name=None):
+    files = [root / name] if name else sorted(p for p in root.glob("*.ndjson") if p.name != "labels.ndjson")
+    return [json.loads(line) for f in files for line in f.read_text().splitlines()]
 
 
 @pytest.fixture
@@ -50,6 +51,10 @@ def test_windows_are_saved_with_the_current_label(capture_on):
     assert len(rows[0]["accel"]) == 500 and rows[0]["sample_rate_hz"] == FS
     state = client.get("/v2/capture/label", params={"patient_id": "cap-p"}).json()
     assert state["label"] == "brushing" and state["windows_recorded"] == 1
+
+    changes = _lines(capture_on, "labels.ndjson")  # every change, timed, for relabelling by record time
+    assert [c["label"] for c in changes] == ["tremor_mimic", "brushing"]
+    assert {c["stream"] for c in changes} == {r["stream"] for r in rows} and "cap-p" not in json.dumps(changes)
 
 
 def test_unlabelled_patients_are_saved_as_none(capture_on):
