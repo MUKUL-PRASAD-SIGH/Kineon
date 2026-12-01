@@ -104,14 +104,15 @@ Signing: copy `ios/Config/Local.xcconfig.example` to `Local.xcconfig` (gitignore
 - First line at most 72 characters, description at least 3 characters, no trailing period, never a bare `update`/`changes`/`wip`/`misc`/`stuff`/`fix`. Be specific: `whack: add google login`, not `update auth files`.
 - One category per commit. If the staged change mixes categories (feature + tests + docs), split it into one commit per category, in this order: blueprint, whack, unbreak, brainwave, tune, polish, experiment, checkpoint, scribble.
 - Pick the prefix by what the change does, not by the file type alone: a test file is always `checkpoint`, a docs-only change is `scribble`, images/CSS/Swift or Compose UI work is `polish`.
-- `roadmap.md` is the build plan for the commit-classification tool (hooks, `setup.sh`, `whack` CLI). It is not built yet. Once `setup.sh` exists, every contributor must run it once per clone, and then must not bypass the hooks with `--no-verify`. Until then, follow the prefixes by hand. Never put the Gemini key in the repo; it lives in `~/.config/whackiest/env`.
+- `roadmap.md` is the build plan for the commit-classification tool (hooks, `setup.sh`, `whack` CLI), which lives in `whackiest-commit/`. Its collector, redaction, override rules and scoring are built; the hooks are stubs until Phase 5 and `setup.sh` is a placeholder until Phase 10. Once `setup.sh` exists, every contributor must run it once per clone, and then must not bypass the hooks with `--no-verify`. Until then, follow the prefixes by hand. Never put the Gemini key in the repo; it lives in `~/.config/whackiest/env`.
 - **Pull requests:** create a PR when asked, but never merge it (no `gh pr merge`, no auto-merge). Somebody else on the team merges.
 
 ## README generator (wHACKiest brownie challenge, part 2)
 
-- `readme-action/` is a GitHub composite action (`action.yml`) around `readme_gen.py` (standard library only; optional Gemini summary via `GEMINI_API_KEY`, facts only, never source). `.github/workflows/readme.yml` runs it on push to `main`. Part 1 is `whackiest-commit/`.
+- `readme-action/` is a GitHub composite action (`action.yml`) around `readme_gen.py` (standard library only; optional Gemini summary via `GEMINI_API_KEY`, facts only, never source). `.github/workflows/readme.yml` runs it on push to `main`, on same-repo pull requests (the bot commits to the PR branch) and on manual dispatch. Part 1 is `whackiest-commit/`.
 - It classifies the repo (ai-ml, fintech, web, devtool, mobile, general) by keyword scores, adds type-specific sections, and writes only between the visible `**Brownie 2 section start**` / `**Brownie 2 end**` marker lines. Never rewrite hand-written README text outside them; a README without markers gets one block after its intro. Placeholders say "Needs the team's input" instead of inventing content.
-- Tests: `backend/.venv/bin/python -m pytest readme-action/tests`. The bot commits as `scribble: refresh generated README sections`. The README has the setup steps.
+- Markers count only on a line of their own, so prose may mention them. The README is read whole (other files are scanned with a 20,000-character cap); an earlier cap on the README cut its tail on every bot run. If a bot commit deletes README lines, treat it as a bug.
+- Tests: `backend/.venv/bin/python -m pytest readme-action/tests`. The bot commits as `scribble: refresh generated README sections`. The README has the setup steps and "How to show it" for the demo.
 
 ## Conventions
 
