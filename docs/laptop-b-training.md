@@ -26,15 +26,18 @@ Checked 1 Dec 2026 against the repository and the files on the laptop where the 
 | Step | Status | Evidence or what is left |
 | --- | --- | --- |
 | B1–B3 Terminal, tools, code | ✅ Done | Repository on `main`, Git and uv installed |
-| B4 Backend tests | ✅ Done | `uv run pytest -q`: 135 passed on `main` (upstream added tests since this guide said 130) |
+| B4 Backend tests | ✅ Done | `uv run pytest -q`: 165 passed on `main` after #24 (sign-in, alerts, public data) |
 | B5 Read the files | ❔ Not checkable | Tick it yourself once read |
 | B6 Fake recordings | ✅ Done | `backend/data/capture_synthetic/2026-12-01.ndjson`, 480 windows |
 | B7 Fake training set | ✅ Done | `backend/data/training_synthetic/`: 480 windows, 6 participants, all synthetic |
 | B8 Colab dry run | ✅ Done | All three candidates ran: the report has `rules`, `xgboost` and `ssl_wearables` columns, and the decision rule picked XGBoost. Two problems found and fixed in the notebook: `onnxscript` was missing from the install line, and ssl-wearables was exported as two files (`.onnx` + `.onnx.data`); it is now always one file |
-| B9 Exported model loads | 🟡 Partly done | Both the XGBoost and the ssl-wearables exports load into the backend gate and answer correctly. **Left:** step 5, delete `backend/data/models_synthetic/` and `Downloads/kineon-models-20261201-0844(.zip)`, so a fake model never reaches Laptop A |
-| B10 "Laptop B ready" | ⬜ Not done | Post it in the team chat after B9 step 5. If you used the notebook before the fix, upload the new `notebooks/kineon_training_colab.ipynb` for the real run |
-| B11 Licence question | ⬜ Not done | Needed only before handing over a winning ssl-wearables model |
-| B12–B13 Feature freeze, preparation | ⬜ Ongoing | No changes to `features.py` since the training set format was fixed |
+| B9 Exported model loads | ✅ Done | Both the XGBoost and the ssl-wearables exports loaded into the backend gate and answered correctly. Step 5 done: `backend/data/models_synthetic/` and `Downloads/kineon-models-20261201-0844(.zip)` deleted |
+| B10 "Laptop B ready" | ✅ Done | Posted in the team chat. For the real run, upload `notebooks/kineon_training_colab.ipynb` from `main` (B11b) |
+| B11 Licence question | ✅ Done | Agreed: ssl-wearables may be used **for the hackathon demo only** (academic, non-commercial). Any product use needs a licence from Oxford University Innovation |
+| B11b Newest notebook | ✅ Checked | The notebook on `main` has the look-alike report, results by condition and results by dataset |
+| B12 Feature freeze | ⬜ Ongoing | `FEATURE_VERSION = 2`; `features.py` unchanged since the training set format was fixed |
+| B13 Preparation | ✅ Done | Notebook settings and Colab GPU time checked |
+| B13b Public data (PADS) | ⏸ Waiting | PADS downloaded to `backend/data/pads/`. **Do not import yet:** PADS is 100 Hz with gravity removed, while the watch sends 50 Hz with gravity. A teammate is fixing `import_pads.py`; run it after that fix is merged |
 | B14–B21 Real training | ⬜ Waiting | Needs Laptop A's 3 files (Checkpoint 2). No real recordings exist yet: `backend/data/capture/` is empty on Laptop A |
 | B22 Pitch numbers | ⬜ Waiting | After B21 |
 
