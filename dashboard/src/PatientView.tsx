@@ -20,6 +20,7 @@ const LANGS: [Lang, string][] = [['en', 'English'], ['hi', 'हिन्दी']
 const REASONS: Record<string, string> = {
   no_motion_signal: 'The watch is not picking up movement. It may be loose or off the wrist.',
   voluntary_movement: 'The patient was moving their arm, so tremor could not be measured.',
+  uncertain_activity: 'The model could not tell this movement apart from tremor, so it was not scored.',
   motion_artefact_or_noise: 'The signal was too noisy to trust.',
   sensor_saturated: 'The movement was too strong for the sensor.',
   sample_rate_too_low: 'The sensor was too slow for this reading.',
