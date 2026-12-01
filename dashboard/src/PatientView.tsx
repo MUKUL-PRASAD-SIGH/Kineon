@@ -5,7 +5,7 @@ import LiveSharing from './LiveSharing'
 import Workspace, { Icon } from './Workspace'
 import {
   ApiError, doctorApi, link, sha256Hex, verify,
-  type Alert, type Baseline, type ExportFormat, type Lang, type MedicalRecord, type Report, type ReviewItem,
+  type Alert, type Baseline, type DailySummary, type ExportFormat, type Lang, type MedicalRecord, type Report, type ReviewItem,
   type LiveLink, type Session, type Timeline, type TimelinePoint, type Verdict, type VerifyResult,
 } from './api'
 
@@ -48,6 +48,13 @@ function download(blob: Blob, name: string) {
   URL.revokeObjectURL(url)
 }
 
+/** 72 -> "1 h 12 min", 35 -> "35 min". */
+function mins(m: number): string {
+  const total = Math.round(m)
+  if (total < 60) return `${total} min`
+  return total % 60 === 0 ? `${total / 60} h` : `${Math.floor(total / 60)} h ${total % 60} min`
+}
+
 export default function PatientView({ session, onExit, onLive }: {
   session: Session
   onExit: (notice?: string) => void
@@ -59,6 +66,7 @@ export default function PatientView({ session, onExit, onLive }: {
   const [baseline, setBaseline] = useState<Baseline | null>(null)
   const [queue, setQueue] = useState<ReviewItem[]>([])
   const [alerts, setAlerts] = useState<Alert[]>([])
+  const [daily, setDaily] = useState<DailySummary | null>(null)
   const [record, setRecord] = useState<MedicalRecord | null | undefined>(undefined)
   const [recordError, setRecordError] = useState(false)
   const [range, setRange] = useState(0)
@@ -82,6 +90,7 @@ export default function PatientView({ session, onExit, onLive }: {
     try {
       const [t, b, q, a] = await Promise.all([api.timeline(), api.baseline(), api.queue(), api.alerts()])
       setTimeline(t); setBaseline(b); setQueue(q); setAlerts(a); setUpdatedAt(Date.now()); setOffline(false); setError(null)
+      api.daily().then(setDaily).catch(() => setDaily(null))  // optional: an older backend has no daily route
     } catch (e) {
       if (e instanceof ApiError) fail(e)
       else setOffline(true) // the server is unreachable: keep showing the last data and retry
@@ -347,6 +356,37 @@ export default function PatientView({ session, onExit, onLive }: {
           )}
           {queue.length > 8 && <p className="muted">{queue.length - 8} more not shown.</p>}
         </section>
+
+        {daily && (
+          <section className="surface" id="daily">
+            <div className="panel-heading"><h2>Daily summary</h2>
+              <span className="count-label">last {daily.days.length} days</span></div>
+            <p className="muted">Watch readings per local day. Tremor is confirmed tremor; &quot;not sure&quot; is shown apart and never
+              added. Minutes come from readings of about 10 s. A summary, not a diagnosis.</p>
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>Day</th><th>Worn</th><th>Tremor</th><th>Share</th><th>Not sure</th><th>Rhythm</th>
+                  <th>Worst hour</th><th>Bouts (longest)</th><th>Alerts</th></tr></thead>
+                <tbody>
+                  {daily.days.map((d) => (
+                    <tr key={d.date}>
+                      <td>{d.date}</td>
+                      <td>{mins(d.worn_minutes)}</td>
+                      <td>{d.worn_minutes ? mins(d.tremor_minutes) : '—'}</td>
+                      <td>{d.tremor_share != null ? `${Math.round(d.tremor_share * 100)}%` : '—'}</td>
+                      <td>{d.worn_minutes ? mins(d.possible_tremor_minutes) : '—'}</td>
+                      <td>{d.median_hz != null ? `${d.median_hz.toFixed(1)} Hz` : '—'}</td>
+                      <td>{d.worst_hour != null ? `${String(d.worst_hour).padStart(2, '0')}:00` : '—'}</td>
+                      <td>{d.tremor_bouts ? `${d.tremor_bouts} (${mins(d.longest_bout_minutes)})` : '—'}</td>
+                      <td>{d.alerts || '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            {daily.illustrative && <p className="muted">Illustrative data from an invented demo patient.</p>}
+          </section>
+        )}
 
         <section className="surface" id="alerts">
           <div className="panel-heading"><h2>Alert log</h2>

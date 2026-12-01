@@ -129,6 +129,7 @@ private fun GuardianHome(model: AppModel) {
                 GuardianRelayDemoCard(model.guardianRelayDemo, "guardian")
             }
             GuardianAlertsCard(model)
+            DailySummaryCards(model, com.kineon.tremorkit.AccountRole.GUARDIAN)
             if (linked == null) AddPatientCard(model) else ReadingsCard(model, linked)
             KCard {
                 CardHeader("Account", Icons.Filled.Shield, Kc.Indigo)

@@ -93,6 +93,7 @@ private struct GuardianHome: View {
                         }
                     }
                     GuardianAlertsCard()
+                    DailySummarySection(role: .guardian)
                     if let linked = model.linkedPatient { readings(linked) } else { addPatient }
                     Card {
                         Label("Account", systemImage: "shield.lefthalf.filled")

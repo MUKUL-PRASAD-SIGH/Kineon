@@ -20,6 +20,8 @@ export type TremorVariant = NonNullable<CaptureLabel['variant']>
 export type Alert = S['Alert']
 export type AlertVerdict = S['AlertVerdict']
 export type MonitorStatus = S['MonitorStatus']
+export type DailySummary = S['DailySummary']
+export type DaySummary = S['DaySummary']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
 export type Session = { patientId: string; clinicKey: string | null; live?: LiveLink }
@@ -122,6 +124,10 @@ export function doctorApi(patientId: string, clinicKey: string | null) {
     report: (lang: Lang) => call('POST', `${base}/report?lang=${lang}`, access).then(json<Report>),
     queue: () => call('GET', `${base}/review-queue`, access).then(json<ReviewItem[]>),
     alerts: () => call('GET', `/v2/doctor/patients/${enc(patientId)}/alerts`, access).then(json<Alert[]>),
+    // Local days in the browser's time zone (getTimezoneOffset is minutes behind UTC, so negate it).
+    daily: (days = 14) =>
+      call('GET', `/v2/doctor/patients/${enc(patientId)}/daily?days=${days}&tz_offset_minutes=${-new Date().getTimezoneOffset()}`, access)
+        .then(json<DailySummary>),
     verdict: (id: string, label: Verdict) =>
       call('POST', `${base}/review-queue/${enc(id)}`, { ...access, body: { label } }).then(check),
     exportFile: async (format: ExportFormat) => {
