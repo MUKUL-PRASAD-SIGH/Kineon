@@ -34,6 +34,7 @@
 		4462AF662F990338B87FEC29 /* Alerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14A1832077E12C2E2A64A2A6 /* Alerts.swift */; };
 		4560F4E717162C1D7D0746AF /* ReportAnalysis.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9AFC24828060A9F3B5E52E12 /* ReportAnalysis.swift */; };
 		49D336779604CFD0D58A0DA3 /* MedicalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3402E4EECA6D2DF07E45261 /* MedicalView.swift */; };
+		4EAFFA7EA5F5EFCED803E209 /* ServerSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B9F9B7A9C3534B5BE08818 /* ServerSession.swift */; };
 		56DEE2B4C751B324ECA803AA /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 516A4B546F4A8E0676F0FAA4 /* AppModel.swift */; };
 		596429533217C483A3A83099 /* PhoneWatchLink.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE73D3087A142B0A8D4681EB /* PhoneWatchLink.swift */; };
 		5998252E27243BF8FB73EBE1 /* PhoneMotionSource.swift in Sources */ = {isa = PBXBuildFile; fileRef = 017C6036504EE1266ACBB71B /* PhoneMotionSource.swift */; };
@@ -52,6 +53,7 @@
 		8DAFE4788A4D07F2AA36BE98 /* PatientApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61FE856EEE1E5845209F7DCC /* PatientApp.swift */; };
 		8E62B90D5F8ED5B3C350BD40 /* LiveView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0CE63ED66650FC0B2A8FE014 /* LiveView.swift */; };
 		94E10896A32C75D07AF222CC /* MedicalInfo.swift in Sources */ = {isa = PBXBuildFile; fileRef = 937FD9316CF7767ACF7D6A69 /* MedicalInfo.swift */; };
+		98F47FB765129E3DC550309A /* ServerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF08876117EB45C5793E28CC /* ServerViews.swift */; };
 		A84057AA287D25827D4C494B /* PhoneTestView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E95A63EA949D9268818AB48F /* PhoneTestView.swift */; };
 		AA254EA71B8A294CE753A22B /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D78C63771879508EDB85815 /* TodayView.swift */; };
 		AC2396BA87F8344079801280 /* RoleChooserView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AF0CE23B0AA867AD50C06A1 /* RoleChooserView.swift */; };
@@ -69,9 +71,11 @@
 		EDCF20E064B13DA50FE74151 /* LiveTremor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A246AA3545737F5FC4A2A8DB /* LiveTremor.swift */; };
 		EFCC54C12D6149A6399FA972 /* TremorReport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29A2879965ED18F81541937D /* TremorReport.swift */; };
 		F179BB316934BED722D0133A /* DoseView.swift in Sources */ = {isa = PBXBuildFile; fileRef = ED1B465D61FD000CF4679BB7 /* DoseView.swift */; };
+		FA20F5C56FB44E3581052DCC /* ServerSession.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81B9F9B7A9C3534B5BE08818 /* ServerSession.swift */; };
 		FC42708373EB686340D5C9A9 /* WatchTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2EFDC69A7679607BC7A1170D /* WatchTracker.swift */; };
 		FC47295E058A1B0172100196 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71B4C19B95C62D5219BFF893 /* HistoryView.swift */; };
 		FD9B0816FA309728FC234B8A /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D78C63771879508EDB85815 /* TodayView.swift */; };
+		FF046CF5FE59BE9AC44BA9E3 /* ServerViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF08876117EB45C5793E28CC /* ServerViews.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -143,6 +147,7 @@
 		71B4C19B95C62D5219BFF893 /* HistoryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryView.swift; sourceTree = "<group>"; };
 		79E0BC0BBDDEEF8F73099042 /* KineonComplication.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KineonComplication.swift; sourceTree = "<group>"; };
 		8145B776AC304B73B9D906D5 /* GuardianApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GuardianApp.swift; sourceTree = "<group>"; };
+		81B9F9B7A9C3534B5BE08818 /* ServerSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerSession.swift; sourceTree = "<group>"; };
 		85B4747DF0FAD2892663ECFA /* LocalAccounts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalAccounts.swift; sourceTree = "<group>"; };
 		9337F3CD09EA01E065A5A385 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		937FD9316CF7767ACF7D6A69 /* MedicalInfo.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MedicalInfo.swift; sourceTree = "<group>"; };
@@ -161,6 +166,7 @@
 		ED1B465D61FD000CF4679BB7 /* DoseView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DoseView.swift; sourceTree = "<group>"; };
 		EE73D3087A142B0A8D4681EB /* PhoneWatchLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneWatchLink.swift; sourceTree = "<group>"; };
 		F2A65B0EFA4D592CFCA726D8 /* TrackingSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingSession.swift; sourceTree = "<group>"; };
+		FF08876117EB45C5793E28CC /* ServerViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerViews.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -288,6 +294,8 @@
 				EE73D3087A142B0A8D4681EB /* PhoneWatchLink.swift */,
 				9AFC24828060A9F3B5E52E12 /* ReportAnalysis.swift */,
 				2AF0CE23B0AA867AD50C06A1 /* RoleChooserView.swift */,
+				81B9F9B7A9C3534B5BE08818 /* ServerSession.swift */,
+				FF08876117EB45C5793E28CC /* ServerViews.swift */,
 				29A2879965ED18F81541937D /* TremorReport.swift */,
 				04CB1E2CD7F025CFEB707C44 /* TremorTrackApp.swift */,
 				8AAD16C7A81A4AF1C1C3BCF8 /* Guardian */,
@@ -465,6 +473,8 @@
 				596429533217C483A3A83099 /* PhoneWatchLink.swift in Sources */,
 				7F92036AEBF78161081243A4 /* ReportAnalysis.swift in Sources */,
 				1B2473C02C1E0243B3FB246D /* RoleChooserView.swift in Sources */,
+				FA20F5C56FB44E3581052DCC /* ServerSession.swift in Sources */,
+				FF046CF5FE59BE9AC44BA9E3 /* ServerViews.swift in Sources */,
 				FD9B0816FA309728FC234B8A /* TodayView.swift in Sources */,
 				C3358D0678615888A39B5073 /* TremorReport.swift in Sources */,
 				7646210682942458C9504011 /* TremorTrackApp.swift in Sources */,
@@ -497,6 +507,8 @@
 				3F14BED9804013EB2EC942CD /* PhoneWatchLink.swift in Sources */,
 				4560F4E717162C1D7D0746AF /* ReportAnalysis.swift in Sources */,
 				AC2396BA87F8344079801280 /* RoleChooserView.swift in Sources */,
+				4EAFFA7EA5F5EFCED803E209 /* ServerSession.swift in Sources */,
+				98F47FB765129E3DC550309A /* ServerViews.swift in Sources */,
 				AA254EA71B8A294CE753A22B /* TodayView.swift in Sources */,
 				EFCC54C12D6149A6399FA972 /* TremorReport.swift in Sources */,
 				6D47CD03EDFC0304618B7684 /* TremorTrackApp.swift in Sources */,

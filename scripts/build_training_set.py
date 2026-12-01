@@ -27,7 +27,7 @@ import numpy as np
 from app.sense.features import FEATURE_NAMES, FEATURE_VERSION, SSL_HZ, SSL_SECONDS, extract, ssl_input
 from app.sense.score import QUALITY_REASONS, score_window
 
-TREMOR_LABELS = {"tremor_mimic", "postural_bottle", "tremor_observed"}  # observed: real tremor from answered alerts
+TREMOR_LABELS = {"tremor_mimic", "postural_bottle", "tremor_observed", "tremor_pads_weak"}  # observed: real tremor from answered alerts; pads_weak: import_pads.py --weak-tremor
 DROPPED_LABELS = {"none", "unsure"}
 LABELS_FILE = "labels.ndjson"  # label changes with their times, written by app/capture.py
 
@@ -117,6 +117,8 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
             window_id = f"{path.stem}:{n}"
             gyro = np.asarray(w["gyro"], dtype=float) if w.get("gyro") else None
             feats = extract(accel, fs, gyro)
+            if w.get("gravity_removed"):  # e.g. PADS: no gravity in the signal, so this feature means nothing
+                feats["gravity_angle_drift_deg"] = float("nan")
             labels[label] += 1
             rows.append({
                 "window_id": window_id, "participant": w.get("participant", "unassigned"),

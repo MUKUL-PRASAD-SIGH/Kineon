@@ -51,12 +51,15 @@ def test_pads_healthy_controls_become_not_tremor_and_patients_are_skipped(tmp_pa
     assert {x["detail"] for x in lines} == {"pads_relaxed", "pads_drink_glass"}
     right_handed = [x for x in lines if x["participant"] == "pads001"]
     assert {(x["wrist"], x["dominant_hand"]) for x in right_handed} == {("left", False), ("right", True)}
-    assert len(lines[0]["accel"]) == 1024 and len(lines[0]["gyro"][0]) == 3
+    # Decimated to the watch's 50 Hz and marked gravity-free (PADS is Apple's user acceleration).
+    assert len(lines[0]["accel"]) == 512 and len(lines[0]["gyro"][0]) == 3
+    assert all(x["sample_rate_hz"] == 50.0 and x["gravity_removed"] for x in lines)
 
     m = bts.build(out, tmp_path / "training")
     rows = list(csv.DictReader((tmp_path / "training" / "windows.csv").open()))
     assert m["datasets"] == {"pads": len(rows)} and all(r["y"] == "0" for r in rows)
-    assert m["sample_rate_hz"]["median"] == 100.0
+    assert m["sample_rate_hz"]["median"] == 50.0
+    assert all(r["gravity_angle_drift_deg"] == "nan" for r in rows)
 
 
 def test_answered_alerts_become_training_windows(tmp_path):
@@ -92,3 +95,29 @@ def test_answered_alerts_become_training_windows(tmp_path):
     assert c2["windows"] == 6
     m = bts.build(tmp_path / "out2", tmp_path / "training")
     assert m["tremor_windows"] == 3 and m["datasets"] == {"alerts": 6}
+
+
+def test_pads_v1_task_names_are_imported(tmp_path):
+    root, out = tmp_path / "pads", tmp_path / "capture"
+    _fake_pads(root)
+    for f in (root / "movement" / "timeseries").glob("*_Relaxed1_*.txt"):
+        f.rename(f.with_name(f.name.replace("_Relaxed1_", "_Relaxed_")))  # PADS v1.0.0 names the task "Relaxed"
+    pads.convert(root, out)
+    lines = [json.loads(x) for x in (out / "pads_healthy.ndjson").read_text().splitlines()]
+    assert "pads_relaxed" in {x["detail"] for x in lines}
+
+
+def test_weak_tremor_keeps_only_clear_patient_tremor_from_rest_and_arms_out(tmp_path):
+    root, out = tmp_path / "pads", tmp_path / "capture"
+    _fake_pads(root)  # patient 002 (Parkinson's) has a 5 Hz tremor in both tasks
+    c = pads.convert(root, out, weak_tremor=True)
+    lines = [json.loads(x) for x in (out / "pads_healthy.ndjson").read_text().splitlines()]
+    patient = [x for x in lines if x["participant"] == "pads002"]
+    # Relaxed1 (rest) is kept as weak tremor; DrinkGlas is not a rest or arms-out task, so it is skipped.
+    assert patient and all(x["label"] == "tremor_pads_weak" and x["detail"] is None for x in patient)
+    assert {x["session"] for x in patient} == {"relaxed1"}
+    assert c["weak_tremor_windows"] == len(patient)
+    m = bts.build(out, tmp_path / "training")
+    rows = list(csv.DictReader((tmp_path / "training" / "windows.csv").open()))
+    assert {r["y"] for r in rows if r["participant"] == "pads002"} == {"1"}
+    assert {r["y"] for r in rows if r["participant"] != "pads002"} == {"0"}
