@@ -1,0 +1,68 @@
+{
+ "built_at": "2026-12-01T12:50:34.574541+00:00",
+ "feature_version": 2,
+ "feature_names": [
+  "low_rms_g",
+  "tremor_rms_g",
+  "hf_rms_g",
+  "dominant_hz",
+  "peak_concentration",
+  "frequency_drift_hz",
+  "spectral_entropy",
+  "harmonic_ratio",
+  "envelope_cv",
+  "zero_crossing_cv",
+  "low_to_tremor_ratio",
+  "axis_dominance",
+  "gravity_angle_drift_deg",
+  "gyro_tremor_rms",
+  "gyro_to_accel_ratio"
+ ],
+ "ssl_input": {
+  "sample_rate_hz": 30,
+  "seconds": 10,
+  "units": "g, gravity included"
+ },
+ "lines_read": 2639,
+ "windows_kept": 2426,
+ "ssl_windows": 2426,
+ "relabelled_by_record_time": 5,
+ "dropped": {
+  "duplicate_upload": 19,
+  "label_none": 31,
+  "label_unknown_or_changed_during_window": 43,
+  "quality_motion_artefact_or_noise": 7,
+  "quality_no_motion_signal": 5
+ },
+ "labels": {
+  "other": 1574,
+  "rest": 627,
+  "tremor_pads_weak": 225
+ },
+ "tremor_windows": 225,
+ "participants": 139,
+ "synthetic_windows": 0,
+ "look_alikes": {
+  "other:pads_cross_arms": 157,
+  "other:pads_drink_glass": 157,
+  "other:pads_entrainment": 316,
+  "other:pads_hold_weight": 158,
+  "other:pads_lift_hold": 158,
+  "other:pads_point_finger": 157,
+  "other:pads_stretch_hold": 158,
+  "other:pads_touch_index": 157,
+  "other:pads_touch_nose": 156,
+  "rest:pads_relaxed": 311,
+  "rest:pads_relaxed_task": 316
+ },
+ "datasets": {
+  "pads": 2426
+ },
+ "sample_rate_hz": {
+  "min": 49.95,
+  "median": 50.0,
+  "max": 50.0,
+  "under_45hz": 0
+ },
+ "handover_note": "PADS rows only (public, CC BY-NC-SA 4.0). The team's own recordings are sent separately and privately. Tremor windows are PADS Parkinson's/essential-tremor rest and arms-out windows with rules score >= 33 (weak labels). Set DECIDE_ON = 'all' in the notebook."
+}
