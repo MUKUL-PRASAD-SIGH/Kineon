@@ -1,12 +1,19 @@
 import { useState } from 'react'
-import { auth, type AuthSession } from './api'
+import { auth, type AuthSession, type Role } from './api'
 
-// Sign in or create an account (patient or guardian). Used by the /account and /guardian pages.
-export default function SignIn({ role, onSignedIn }: { role: 'patient' | 'guardian'; onSignedIn: (s: AuthSession) => void }) {
+// Sign in or create an account (patient, guardian or doctor). Used by /account, /guardian and the doctor dashboard.
+const PAGE: Record<Role, string> = {
+  patient: 'That is a patient account. Use the Patient account page (/account).',
+  guardian: 'That is a guardian account. Use the Guardian alerts page (/guardian).',
+  doctor: 'That is a doctor account. Use the doctor dashboard (/).',
+}
+
+export default function SignIn({ role, onSignedIn }: { role: Role; onSignedIn: (s: AuthSession) => void }) {
   const [mode, setMode] = useState<'signin' | 'register'>('signin')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [patientId, setPatientId] = useState('')
+  const [name, setName] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -17,10 +24,13 @@ export default function SignIn({ role, onSignedIn }: { role: 'patient' | 'guardi
     try {
       const session = mode === 'signin'
         ? await auth.login(email.trim(), password)
-        : await auth.register({ email: email.trim(), password, role, ...(role === 'patient' ? { patient_id: patientId.trim() } : {}) })
+        : await auth.register({
+          email: email.trim(), password, role,
+          ...(role === 'patient' ? { patient_id: patientId.trim() } : {}),
+          ...(role === 'doctor' && name.trim() ? { display_name: name.trim() } : {}),
+        })
       if (session.account.role !== role) {
-        setError(role === 'guardian' ? 'That is a patient account. Use the Patient account page.'
-          : 'That is a guardian account. Use the Guardian alerts page.')
+        setError(PAGE[session.account.role])
         return
       }
       onSignedIn(session)
@@ -47,6 +57,12 @@ export default function SignIn({ role, onSignedIn }: { role: 'patient' | 'guardi
       {mode === 'register' && role === 'patient' && (
         <label>Patient ID <span className="muted">(the ID your phone app uses)</span>
           <input value={patientId} onChange={(e) => setPatientId(e.target.value)} required autoComplete="off" />
+        </label>
+      )}
+      {mode === 'register' && role === 'doctor' && (
+        <label>Your name and clinic <span className="muted">(patients see this when they share)</span>
+          <input value={name} onChange={(e) => setName(e.target.value)} required maxLength={80}
+            placeholder="Dr A. Rao, City Clinic" autoComplete="name" />
         </label>
       )}
       {error && <p role="alert" className="error">{error}</p>}

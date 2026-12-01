@@ -132,6 +132,20 @@ class ApiClient(
         send("POST", url("v2", "guardian", "links"), GuardianLinkRequest.serializer(), GuardianLinkRequest(code),
             ServerAccount.serializer(), bearer(token))
 
+    /** The patient's consent to share with a doctor: a one-time code (24 h); access lasts the days chosen. */
+    suspend fun inviteDoctor(token: String, patientId: String, r: DoctorInviteRequest): DoctorInvite =
+        send("POST", url("v2", "patients", patientId, "doctor-invites"), DoctorInviteRequest.serializer(), r,
+            DoctorInvite.serializer(), bearer(token))
+
+    /** Doctors who can see the patient's data now (the patient and their guardians may ask). */
+    suspend fun doctors(token: String, patientId: String): List<DoctorShare> =
+        send<Unit, List<DoctorShare>>("GET", url("v2", "patients", patientId, "doctors"), null, null,
+            ListSerializer(DoctorShare.serializer()), bearer(token))
+
+    suspend fun stopSharing(token: String, patientId: String, doctorId: String) {
+        send<Unit, Unit>("DELETE", url("v2", "patients", patientId, "doctors", doctorId), null, null, null, bearer(token))
+    }
+
     suspend fun alerts(token: String, patientId: String): List<TremorAlert> =
         send<Unit, List<TremorAlert>>("GET", url("v2", "patients", patientId, "alerts"), null, null,
             ListSerializer(TremorAlert.serializer()), bearer(token))
@@ -139,6 +153,22 @@ class ApiClient(
     suspend fun monitorStatus(token: String, patientId: String): MonitorStatus =
         send<Unit, MonitorStatus>("GET", url("v2", "patients", patientId, "status"), null, null,
             MonitorStatus.serializer(), bearer(token))
+
+    /** Daily totals for the last [days] days, newest first; [tzOffsetMinutes] makes the days local. */
+    suspend fun daily(token: String, patientId: String, days: Int = 14, tzOffsetMinutes: Int = 0): DailySummary {
+        val u = url("v2", "patients", patientId, "daily").newBuilder()
+            .addQueryParameter("days", days.toString())
+            .addQueryParameter("tz_offset_minutes", tzOffsetMinutes.toString()).build()
+        return send<Unit, DailySummary>("GET", u, null, null, DailySummary.serializer(), bearer(token))
+    }
+
+    /** The clinical replay playing into this patient, or null when there is none (404). */
+    suspend fun clinicalReplay(token: String, patientId: String): ClinicalReplay? = try {
+        send<Unit, ClinicalReplay>("GET", url("v2", "patients", patientId, "clinical-replay"), null, null,
+            ClinicalReplay.serializer(), bearer(token))
+    } catch (_: ApiException.NotFound) {
+        null
+    }
 
     suspend fun latestLivePhoneReading(token: String, patientId: String): LivePhoneReading? =
         send<Unit, LivePhoneReading?>("GET", url("v2", "patients", patientId, "live-phone-reading"), null, null,

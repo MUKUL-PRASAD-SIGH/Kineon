@@ -44,34 +44,109 @@ def _body(pid, x, seconds, source="watch"):
 
 # --- history: an episode needs several tremor windows close together, above the person's own level
 
-def test_one_or_two_tremor_windows_are_not_an_episode():
-    episode, bar, base = history.find_episode([_point(0, 60), _point(10, 5), _point(20, 60)])
+def _run(n, score=60, hz=5.0, step=10, status="ok", reason=None, start=0):
+    """n windows, one every `step` seconds."""
+    return [TimelinePoint(at=T0 + timedelta(seconds=start + i * step),
+                          result=ScoreResult(status=status, reason=reason, tremor_score=score if status == "ok" else None,
+                                             dominant_hz=(hz(i) if callable(hz) else hz) if status == "ok" else None))
+            for i in range(n)]
+
+
+def test_a_minute_of_tremor_is_a_concern_but_not_an_alert():
+    pts = _run(6)  # one minute of tremor
+    concern = history.find_concern(pts)
+    assert concern is not None and concern.windows == 6 and concern.since == T0
+    assert history.find_episode(pts)[0] is None
+
+
+def test_one_or_two_tremor_windows_are_not_even_a_concern():
+    pts = [_point(0, 60), _point(10, 5), _point(20, 60)]
+    assert history.find_concern(pts) is None
+    episode, bar, base = history.find_episode(pts)
     assert episode is None and bar == history.ABS_MIN_SCORE and base is None
 
 
-def test_three_tremor_windows_within_two_minutes_are_an_episode():
-    pts = [_point(i * 10, 60 if i in (0, 3, 6) else 5) for i in range(8)]
+def test_a_long_steady_run_is_an_episode():
+    episode, _, _ = history.find_episode(_run(30))  # five minutes, steady 5 Hz
+    assert episode is not None and episode.tremor_windows == 30 and episode.windows == 30
+
+
+def test_a_run_shorter_than_the_long_window_is_not_an_episode():
+    assert history.find_episode(_run(12))[0] is None  # two minutes only: too few windows arrived
+
+
+def test_a_broken_run_is_not_an_episode():
+    pts = _run(12) + _run(14, start=200)  # tremor, then a 90 s pause, then tremor again
+    assert len(pts) >= history.MIN_RECEIVED
+    assert history.find_episode(pts)[0] is None
+
+
+def test_wandering_frequency_is_not_an_episode():
+    pts = _run(30, hz=lambda i: 3.5 + (i % 4) * 2.0)  # 3.5 to 9.5 Hz: hand exercises, not a tremor rhythm
+    assert history.find_episode(pts)[0] is None
+
+
+def test_mostly_quiet_windows_are_not_an_episode():
+    quiet = _run(30, score=3)
+    for i in range(0, 30, 3):  # a third of the windows are tremor
+        quiet[i] = _run(1, start=i * 10)[0]
+    assert history.find_episode(quiet)[0] is None
+
+
+def test_not_sure_windows_raise_concern_but_never_an_alert_alone():
+    unsure = _run(30, status="insufficient_data", reason="uncertain_activity")
+    assert history.find_concern(unsure) is not None
+    assert history.find_episode(unsure)[0] is None  # nothing confirmed, nothing to measure a rhythm on
+    mixed = [p if i % 2 else _run(1, start=i * 10)[0] for i, p in enumerate(unsure)]
+    assert history.find_episode(mixed)[0] is not None  # half confirmed and steady, half "not sure"
+
+
+def _bouts(n_bouts, hz=5.0, quiet_s=120):
+    """n separate one-minute bouts of tremor with `quiet_s` seconds of quiet windows between them."""
+    pts, at = [], 0
+    for b in range(n_bouts):
+        pts += _run(6, hz=hz(b) if callable(hz) else hz, start=at)
+        at += 60
+        pts += _run(quiet_s // 10, score=3, start=at)
+        at += quiet_s
+    return pts
+
+
+def test_tremor_that_keeps_coming_back_is_an_episode():
+    pts = _bouts(3)  # rests three times in ~9 minutes, tremor each time: never 5 continuous minutes
+    assert history.find_episode(pts[:len(pts) // 3 * 2])[0] is None  # two bouts are not enough
     episode, _, _ = history.find_episode(pts)
-    assert episode is not None and episode.tremor_windows == 3 and episode.mean_score == 60
+    assert episode is not None and episode.tremor_windows == 18
 
 
-def test_windows_spread_beyond_the_lookback_are_not_an_episode():
-    pts = [_point(0, 60), _point(100, 60), _point(250, 60)]
+def test_one_forced_bout_never_comes_back_and_never_alerts():
+    pts = _run(6) + _run(60, score=3, start=60)  # a minute of forced shaking, then ten quiet minutes
+    assert history.find_episode(pts[:6])[0] is None and history.find_concern(pts[:6]) is not None
+    assert history.find_episode(pts)[0] is None
+
+
+def test_bouts_with_different_rhythms_are_not_an_episode():
+    pts = _bouts(3, hz=lambda b: (3.5, 6.0, 9.0)[b])  # a different movement each time, not one tremor
+    assert history.find_episode(pts)[0] is None
+
+
+def test_bouts_too_far_apart_are_not_an_episode():
+    pts = _bouts(3, quiet_s=600)  # once every ten minutes: not within the 15-minute look-back
     assert history.find_episode(pts)[0] is None
 
 
 def test_personal_baseline_raises_the_bar_for_someone_who_already_has_tremor():
-    usual = [_point(i * 10, 40) for i in range(30)]  # this person's usual tremor score is 40
-    same = usual + [_point(400 + i * 10, 44) for i in range(4)]
-    worse = usual + [_point(400 + i * 10, 70) for i in range(4)]
+    usual = _run(30, score=40)  # this person's usual tremor score is 40
+    same = usual + _run(30, score=44, start=400)
+    worse = usual + _run(30, score=70, start=400)
     episode, bar, base = history.find_episode(same)
     assert episode is None and base == 40 and bar == 55
     assert history.find_episode(worse)[0] is not None
 
 
 def test_refused_windows_never_count():
-    pts = [_point(i * 10, None, status="insufficient_data") for i in range(6)]
-    assert history.find_episode(pts)[0] is None
+    pts = _run(30, status="insufficient_data", reason="voluntary_movement")
+    assert history.find_episode(pts)[0] is None and history.find_concern(pts) is None
 
 
 # --- alerts through the API
@@ -80,15 +155,20 @@ def test_sustained_tremor_opens_one_alert_that_a_guardian_resolves(monkeypatch):
     pid = "mon-alert"
     g = guardian_of(pid, patient(pid))
     tremor = window(tremor_hz=5, tremor_amp=0.1, seed=3)
-    for i in range(3):
+    for i in range(6):  # a minute of tremor: concern, nobody is called yet
         client.post("/v1/windows", json=_body(pid, tremor, i * 10))
     assert client.get(f"/v2/patients/{pid}/status").status_code == 401
     status = client.get(f"/v2/patients/{pid}/status", headers=g).json()
+    assert status["concern"] and not status["sustained"] and status["open_alerts"] == 0
+    assert status["concern_since"].startswith(T0.isoformat()[:19])
+    for i in range(6, history.MIN_RECEIVED):  # it keeps going, steady: now it is an alert
+        client.post("/v1/windows", json=_body(pid, tremor, i * 10))
+    status = client.get(f"/v2/patients/{pid}/status", headers=g).json()
     assert status["sustained"] and status["open_alerts"] == 1
-    for i in range(3, 6):  # the same episode continues: no second alert
+    for i in range(history.MIN_RECEIVED, history.MIN_RECEIVED + 3):  # the same episode continues: no second alert
         client.post("/v1/windows", json=_body(pid, tremor, i * 10))
     (alert,) = client.get(f"/v2/patients/{pid}/alerts", headers=g).json()
-    assert alert["status"] == "open" and alert["tremor_windows"] >= 3
+    assert alert["status"] == "open" and alert["tremor_windows"] >= history.MIN_RECEIVED
 
     bad = {"verdict": "tremor_confirmed", "cause": "brushing"}
     assert client.post(f"/v2/alerts/{alert['id']}/verdict", json=bad, headers=g).status_code == 422
@@ -199,3 +279,35 @@ def test_exam_api_and_quiet_hands():
     r = client.post("/v2/patients/exam-api/exam", json={"windows": quiet}, headers=h).json()
     assert r["activation"] == "none_detected"
     assert client.post("/v2/patients/exam-api/exam", json={"windows": {}}, headers=h).status_code == 422
+
+
+def _week(tremor_per_hour, hours=48):
+    """`hours` worn hours (one window every 10 s); the first `tremor_per_hour` windows of each hour are tremor."""
+    pts = []
+    for h in range(hours):
+        for i in range(360):
+            pts.append(_run(1, score=60 if i < tremor_per_hour else 3, start=h * 3600 + i * 10)[0])
+    return pts
+
+
+def test_usual_tremor_from_a_week_of_wear():
+    week = _week(180)  # 30 minutes of tremor every hour for two days
+    u = history.usual_tremor(week, week[-1].at + timedelta(seconds=10))
+    assert u is not None and u.chronic and u.hourly_minutes == 30.0 and u.worn_hours == 48
+
+
+def test_chronic_tremor_alerts_only_when_worse_than_usual():
+    run = _run(36)  # a 6-minute steady run: an episode for anyone without chronic tremor
+    assert history.find_episode(run, usual=None)[0] is not None
+    busy = history.Usual(chronic=True, hourly_minutes=30.0, worn_hours=48)
+    assert history.find_episode(run, usual=busy)[0] is None  # 6 tremor minutes: an ordinary hour for them
+    quiet_usual = history.Usual(chronic=True, hourly_minutes=3.0, worn_hours=48)
+    assert history.find_episode(run, usual=quiet_usual)[0] is not None  # more than their usual hour: alert
+    not_chronic = history.Usual(chronic=False, hourly_minutes=30.0, worn_hours=48)
+    assert history.find_episode(run, usual=not_chronic)[0] is not None
+
+
+def test_occasional_tremor_is_not_chronic():
+    u = history.usual_tremor(_week(6), _week(6)[-1].at + timedelta(seconds=10))  # one minute an hour
+    assert u is not None and not u.chronic
+    assert history.usual_tremor(_week(120, hours=10), datetime(2030, 1, 1, tzinfo=UTC)) is None  # too little wear

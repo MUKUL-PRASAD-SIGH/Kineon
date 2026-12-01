@@ -147,6 +147,7 @@ At the hackathon Kineon has no data moat yet: XGBoost is open source and the UK 
 | Data engine designed in: raw capture, doctor review queue, dose log, consent records | This is how the future data moat gets built; competitors would start from zero | Built: every scored window's raw signal is stored, capture mode labels training sessions, team consent forms signed. Training consent for patients not yet |
 | Real patient tremor, converted to look like our watch (PADS) | Public data from another device only helps once it is measured and aligned to ours; see the next section | Built: 2,445 PADS windows aligned and tested |
 | Head-to-head model test on our own watch recordings | Shows judges we choose models by evidence, not hype | Built: three-way Colab run on 2,534 real windows. XGBoost deployed: 0% false tremor on every look-alike and PADS task; ssl-wearables found more tremor but called brushing, stirring and writing tremor |
+| External test on real Parkinson's patients wearing a smartwatch the model never saw ([Monipar](https://zenodo.org/records/8104853): consumer smartwatch, about 50 Hz, a clinician's tremor grade on every sample) | The team has no patients; most entries never test on real tremor at all. We measured both the hits and the false alarms, and say which way the cutoff leans | Built: `scripts/eval_monipar.py`, 12 patients with graded tremor. XGBoost: **0% false alarms at rest, 0–7% in healthy hand exercises (rules 9–20%)**, catches 20.5% of clearly visible (grade 2) tremor at its strict cutoff. Details: [`public-datasets.md`](public-datasets.md) |
 
 ### Preprocessing: making public patient data look like our watch
 
@@ -176,6 +177,27 @@ We have no patients of our own yet, so the real tremor examples come from **PADS
 After conversion, our watch looks to both models like just another PADS person. The effect on the model: on people it never saw, **brushing is called tremor 0% of the time** (the current rules: 64–80%), with 0–0.3% false tremor on PADS healthy people and 90% of patient tremor found. Details: [`pads-evaluation.md`](pads-evaluation.md).
 
 **Is this a moat?** The technique isn't: any team could rebuild gravity from a gyroscope once they know to. What is hard to copy is knowing *that* it matters and having measured it on our device, plus the look-alike recordings from our own watch that PADS doesn't have. Pitch it as "we measured our watch against a public patient dataset and corrected the difference", not as secret technology.
+
+### The cutoff: tuned for no false alarms, on purpose
+
+The deployed XGBoost (`xgb-fv2-20261201-1421`) gives a tremor probability per 10 s window and says **"tremor" only at 0.995 or above**. "Not tremor" is 0.99 or below, and between them is "Not sure". The notebook set this cutoff so that **no everyday activity is called tremor more than 5% of the time**. For Kineon a false alarm (a guardian called because someone brushed their teeth) costs more than a missed window, because single windows never decide an alert: about a minute of tremor-like windows (including "not sure") raises a concern that nobody is called for, and only a long, steady run (3–4 minutes, steady rhythm) opens an alert.
+
+**External test on Monipar** (12 Parkinson's patients wearing a smartwatch, never used in training, 1 Dec 2026):
+
+| | Rules (score ≥ 45) | XGBoost (p ≥ 0.995, deployed) | ssl-wearables |
+| --- | --- | --- | --- |
+| False tremor at rest (patients graded no tremor, healthy) | 0% | **0%** | 0% |
+| False tremor, healthy hand exercises (tapping, open-close, turning the hand, walking) | 9–20% | **0–7%** | 0% |
+| Tremor found, grade 2 (clearly visible, 1–3 cm) | 7.7% | **20.5%** | 0% |
+| Tremor found, grade 1 (slight, under 1 cm) | 0% | 0.5% | 0% |
+| Ranking with no cutoff (AUC; 0.5 = chance) | 0.965 | 0.904 | 0.51 |
+
+What it shows:
+- **The model sees the tremor.** Its median probability is 0.90 for grade-2 tremor and 0.59 for grade-1, against 0.002 for patients at rest without tremor. The cutoff, not the model, is why it calls so little of it tremor.
+- **The strict cutoff is a choice, and it works:** false alarms on healthy hand movements are a third of the rules' rate or less, and zero at rest.
+- **The cost:** slight tremor is missed. Lowering the cutoff trades false alarms for hits. That choice is made on training data with a tremor-recall target, then checked on Monipar again; never tuned on Monipar itself.
+- **ssl-wearables does not carry over to another watch** (about 0 for every window), which supports deploying XGBoost.
+- **Limits:** 12 patients (134 of 295 tremor windows from one of them), only grades 0–2, no gyroscope.
 
 **Be honest on stage about the model.** Say "we use XGBoost on features we designed", or "we compared against Oxford's pretrained wrist model as a research baseline". Do not call either one proprietary. If the Oxford model is shown at all, present it as a research comparison, because its licence is academic-only.
 
@@ -256,6 +278,7 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 8. False positives: "Even published tremor trackers mistake brushing teeth for tremor. We built a list of 28 everyday look-alikes, from auto-rickshaw rides to rolling rotis, record each one on the Apple Watch, and report for every model how often each look-alike fools it." Show the look-alike table once it has real numbers.
 9. History, not a snapshot: "One 10-second reading never sets off an alarm. Kineon alerts only when tremor lasts, above that person's own usual level, after checking it against their own everyday movements. Then a guardian calls, and their answer goes to the doctor." Show the alert story from Laptop C step C6.
 10. The exam: "The watch runs the neurologist's bedside tasks (rest, arms out, finger to nose, holding a weight, tapping with the other hand) and gives the doctor frequency, size and how they change." Say these are measurements for the doctor, not a diagnosis.
+11. The external test: "We have no patients on the team, so we tested on 12 real Parkinson's patients wearing a smartwatch, from a public dataset the model never saw. It raised no false alarms at rest, and far fewer than the rules on healthy hand movements. We set its cutoff on purpose so a guardian isn't called for brushing: at that cutoff it catches about a fifth of clearly visible tremor in single 10-second readings, and alerts wait for tremor that lasts." Then say the next step: "Next we pick the cutoff with a tremor-catch target too, and test again."
 
 **Do not say**
 
@@ -265,6 +288,7 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 - "Better than Apple". Apple's system was validated on 343 patients; ours was not.
 - "First in India", unless checked further. Our search found no Indian smartwatch tremor tracker, which is not proof.
 - "No false positives" or "never mistakes brushing". Say the measured rate for each look-alike instead.
+- An AUC on its own ("0.90 on real patients"). Always pair it with what the cutoff catches and what it misses. Don't say "detects Parkinson's tremor" as a percentage either: say "catches about a fifth of clearly visible tremor in single readings, with no false alarms at rest".
 - That Hindi or Kannada text is reviewed, or that the Android app runs on phones, until both are done.
 
 **Likely questions**
@@ -274,7 +298,8 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 | Why not just use Apple's Movement Disorder API? | It needs Apple's approval, is limited to diagnosed patients, runs only on Apple Watch, and its documented band is resting tremor at 3–7 Hz. Kineon reads the raw signal, covers 3–12 Hz, refuses when unsure, and runs on Android too. If Apple grants the entitlement, we can show both side by side. |
 | What if someone builds this on Apple's API? | "Apple's API tells you how much someone shook in a minute. It doesn't tell a doctor whether to trust that number, it doesn't work on Android, and it only covers resting Parkinson's tremor. Kineon is the layer doctors need around the signal." |
 | Does the AI run on the phone? | The watch and phone capture motion; scoring runs in our backend, so the model can be upgraded without updating the app. |
-| How accurate is it? | Give the head-to-head numbers on held-out people: false-tremor rate on brushing and writing, tremor recall, "Not sure" rate. Say plainly that the tremor was imitated by the team, not recorded from patients. |
+| How accurate is it? | Give the head-to-head numbers on held-out people: false-tremor rate on brushing and writing, tremor recall, "Not sure" rate. Then the external test: on 12 Parkinson's patients wearing a smartwatch (Monipar), 0% false alarms at rest, 0–7% in healthy hand exercises, 20.5% of clearly visible tremor caught per 10 s reading at the deployed cutoff. Say plainly that the team's own tremor was imitated, and that the patient tremor comes from public data. |
+| Why does it miss so much slight tremor? | "On purpose, for now. The cutoff is set so everyday movement is almost never called tremor, because a false alarm calls a guardian. The model's own probability is clearly higher for tremor (0.90 against 0.002), so it sees it. The cutoff decides how much we call. And we don't rely on single readings: after about a minute of tremor-like readings, including the model's 'not sure' ones, Kineon shows a concern, and a long, steady run of 3–4 minutes makes it an alert. Next we choose the cutoff with a catch-rate target as well." |
 | What data did you train on? | Our own Apple Watch recordings, labelled by activity; public data if access was granted. Name each source. |
 | Your model is XGBoost; what is proprietary? | Not the algorithm. Today it is the working system and its refusal and trust design; next it is the consented, labelled data and the test results. |
 | Does the model learn from patients automatically? | No. It is locked and versioned, and improves only through a tested retraining cycle on consented, labelled data. The personal baseline adapts per patient; the shared model does not. |
@@ -282,7 +307,7 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 | Is this a medical device? | Not yet. It is a tracking tool for doctors; clearance (CDSCO in India) is a later step. |
 | What stops a big company copying you? | The features can be copied. The labelled Indian daily-life data, the validation and the clinic relationships cannot, and they grow with use. |
 | What if the watch is loose or the patient is walking? | The quality checks refuse the window and say why. |
-| Won't it raise lots of false alarms? | "An alert needs tremor in at least 3 readings within two minutes, above the person's own usual level, and not matching their own recorded everyday movements. Then a person checks it, and that answer trains the next model." Give the measured false-alert rate once alerts have run |
+| Won't it raise lots of false alarms? | "After about a minute of tremor-like readings Kineon only shows a concern; it calls nobody. An alert needs a long, steady run (about 3–4 minutes of continuous tremor with a steady rhythm), or tremor that keeps coming back (3 separate bouts in 15 minutes with one rhythm), above the person's own usual level. Real tremor returns; a forced movement happens once. On the team's recordings no everyday activity raised an alert, and not matching their own recorded everyday movements. Then a person checks it, and that answer trains the next model." Give the measured false-alert rate once alerts have run |
 | How is this like what a neurologist does? | "The doctor's history and bedside tasks are what we copy: notes and doses from the guardian, and a guided exam with the same tasks: rest, posture, movement, a 500 g weight and tapping. Wearables are good at frequency and amplitude; the interpretation stays with the doctor." |
 | What about brushing teeth, or an auto-rickshaw ride? | "Those are exactly what fools wrist trackers; a 2025 study still found brushing, washing, stirring and typing in its false positives. We record 28 look-alikes on the Apple Watch, tag them so they can never count as tremor, and report each one's false-tremor rate for every model." Give the numbers from the look-alike table |
 | Could fast vibration, like an electric toothbrush, fool the watch? | "The watch samples at 50 Hz, so vibration above 25 Hz could fold into the tremor band if it isn't filtered. We test it directly with an electric toothbrush and a vibrating phone." Only claim a result once the aliasing check is done |

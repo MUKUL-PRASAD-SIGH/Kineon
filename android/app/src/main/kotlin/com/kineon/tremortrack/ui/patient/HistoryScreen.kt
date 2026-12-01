@@ -231,6 +231,9 @@ fun HistoryScreen(model: AppModel, modifier: Modifier) {
                     }
                 }
 
+                SectionTitle("Daily summary")
+                DailySummaryCards(model, com.kineon.tremorkit.AccountRole.PATIENT)
+
                 if (afterDose.size >= 3) {
                     SectionTitle("After a dose")
                     KCard {

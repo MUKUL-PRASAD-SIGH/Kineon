@@ -3,6 +3,13 @@
 package com.kineon.tremortrack.ui
 
 import android.Manifest
+import com.kineon.tremorkit.DoctorInvite
+import androidx.compose.material3.Checkbox
+import androidx.compose.material.icons.filled.MedicalServices
+import com.kineon.tremorkit.ClinicalReplay
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.background
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -198,6 +205,82 @@ fun GuardianInviteCard(model: AppModel) {
     }
 }
 
+private val SHARE_DAYS = listOf(7 to "1 week", 30 to "1 month", 90 to "3 months", 180 to "6 months", 365 to "1 year")
+
+/** Patient: consent to share with a doctor (a one-time code, for the days chosen), and see or stop each share. */
+@Composable
+fun DoctorShareCard(model: AppModel) {
+    val session = model.serverSession
+    val scope = rememberCoroutineScope()
+    var days by remember { mutableStateOf(90) }
+    var shareRecord by remember { mutableStateOf(true) }
+    var agreed by remember { mutableStateOf(false) }
+    var invite by remember { mutableStateOf<DoctorInvite?>(null) }
+    val account = session.account
+    if (!session.signedIn || account == null || account.role != AccountRole.PATIENT) return
+    LaunchedEffect(session.token, account.id) { session.loadDoctors() }
+    KCard {
+        CardHeader("Share with a doctor", Icons.Filled.MedicalServices, Kc.Teal)
+        Text("Your doctor creates a doctor account on the Kineon dashboard. Create a code and give it to them. " +
+            "It works once, for 24 hours.", color = secondaryText)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            SHARE_DAYS.forEach { (d, label) ->
+                FilterChip(days == d, { days = d; agreed = false }, label = { Text(label) })
+            }
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(shareRecord, { shareRecord = it; agreed = false })
+            Text("Include my medical record (diagnosis, medicines, emergency contacts)")
+        }
+        Text("I let the doctor who enters this code see my tremor history, daily summaries, alerts with my guardians' " +
+            "answers, and who my guardians are${if (shareRecord) ", and my medical record" else ""}, for $days days. " +
+            "Kineon does not diagnose. I can stop sharing at any time here.",
+            style = MaterialTheme.typography.bodySmall)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(agreed, { agreed = it })
+            Text("I agree")
+        }
+        invite?.let {
+            Text("${it.code.take(4)}-${it.code.drop(4)}", fontSize = 30.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp)
+            Text("Give this code to your doctor. Access lasts ${it.accessDays} days" +
+                (if (it.shareRecord) ", with your medical record." else ", without your medical record."),
+                color = secondaryText, style = MaterialTheme.typography.bodySmall)
+        }
+        session.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+        Button({ scope.launch { invite = session.inviteDoctor(days, shareRecord); agreed = false } }, Modifier.fillMaxWidth(),
+            enabled = agreed) { Text("Create doctor code") }
+        HorizontalDivider()
+        Text("Doctors you share with", style = MaterialTheme.typography.labelMedium, color = secondaryText)
+        if (session.doctors.isEmpty()) Text("You are not sharing with a doctor.", color = secondaryText)
+        session.doctors.forEach { d ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(d.displayName ?: d.email, fontWeight = FontWeight.Medium)
+                    Text("Until ${d.expiresAt.local(mediumDate)}" + (if (d.shareRecord) " · with medical record" else ""),
+                        color = secondaryText, style = MaterialTheme.typography.bodySmall)
+                }
+                TextButton({ scope.launch { session.stopSharing(d.doctorId) } }) { Text("Stop sharing") }
+            }
+        }
+    }
+}
+
+/** Shown wherever a clinical replay's readings appear: they are a real patient's recording, not this watch's. */
+@Composable
+fun ReplayBanner(r: ClinicalReplay) {
+    Column(Modifier.fillMaxWidth().background(Kc.Indigo.copy(alpha = 0.12f), RoundedCornerShape(10.dp)).padding(10.dp)) {
+        Text(if (r.running) "Clinical replay playing" else "Clinical replay", color = Kc.Indigo,
+            fontWeight = FontWeight.SemiBold)
+        Text(r.label, style = MaterialTheme.typography.bodySmall)
+        Text("${r.case.title}: ${r.case.person}", style = MaterialTheme.typography.bodySmall, color = secondaryText)
+        val grade = when (r.currentClinicianGrade) { 0 -> "no tremor"; 1 -> "slight tremor"; 2 -> "mild tremor"; else -> null }
+        Text("${r.played} of ${r.total} windows" + (r.currentExercise?.let { " · $it" } ?: "") +
+            (grade?.let { " · clinician: $it" } ?: ""), style = MaterialTheme.typography.bodySmall, color = secondaryText)
+        Text("Source: ${r.case.source.dataset} (${r.case.source.licence})", style = MaterialTheme.typography.labelSmall,
+            color = secondaryText)
+    }
+}
+
 private val CAUSES = listOf(
     "brushing" to "Brushing", "electric_toothbrush" to "Electric toothbrush", "eating_with_hand" to "Eating",
     "cooking" to "Cooking", "washing" to "Washing", "writing" to "Writing or typing", "walking" to "Walking",
@@ -218,11 +301,12 @@ fun GuardianAlertsCard(model: AppModel) {
         if (Build.VERSION.SDK_INT >= 33 && session.signedIn) permission.launch(Manifest.permission.POST_NOTIFICATIONS)
         while (isActive && session.signedIn) {  // refresh while this card is on screen
             session.refreshAlerts()
-            delay(30_000)
+            delay(if (session.replay?.running == true) 5_000 else 30_000)  // quicker while a replay plays
         }
     }
     KCard {
         CardHeader("Tremor alerts", Icons.Filled.NotificationsActive, Kc.Red)
+        session.replay?.let { ReplayBanner(it) }
         val account = session.account
         when {
             !session.signedIn || account == null -> {
@@ -245,9 +329,17 @@ fun GuardianAlertsCard(model: AppModel) {
                 val status = session.status
                 Text(when {
                     status == null -> "Checking…"
-                    status.sustained -> "Tremor-like movement is going on right now."
+                    status.sustained -> "Tremor has kept a steady rhythm for several minutes. An alert is open."
+                    status.concern -> "Watching: tremor-like movement for about a minute. Not confirmed yet, so no alert."
                     else -> "Nothing sustained right now."
-                }, fontWeight = FontWeight.SemiBold, color = if (status?.sustained == true) Kc.Red else MaterialTheme.colorScheme.onSurface)
+                }, fontWeight = FontWeight.SemiBold, color = when {
+                    status?.sustained == true -> Kc.Red
+                    status?.concern == true -> Kc.Orange
+                    else -> MaterialTheme.colorScheme.onSurface
+                })
+                Text(if (session.doctors.isEmpty()) "Your answers are saved for their doctor; the patient has not shared with a doctor yet."
+                    else "Your answers go to ${session.doctors.joinToString { it.displayName ?: it.email }} (shared by the patient).",
+                    color = secondaryText, style = MaterialTheme.typography.bodySmall)
                 val open = session.alerts.filter { it.status == AlertState.OPEN }
                 if (open.isEmpty()) Text("No alerts waiting for an answer.", color = secondaryText)
                 open.forEach { a ->

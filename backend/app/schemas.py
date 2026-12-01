@@ -315,11 +315,38 @@ class Episode(BaseModel):
 class MonitorStatus(BaseModel):
     patient_id: str
     sustained: bool  # an episode is in progress right now
+    concern: bool = False  # about a minute of tremor-like windows: show it, but nobody is called yet
+    concern_since: datetime | None = None  # first tremor-like window of that minute
     episode: Episode | None = None
     threshold: float
     baseline_score: float | None = None
     calibrated_activities: list[str]
     open_alerts: int
+
+
+class DaySummary(BaseModel):
+    """One local day of watch readings (app/sense/daily.py). Minutes are window counts times ~10 s."""
+    date: date
+    worn_minutes: float          # every watch window that arrived
+    judged_minutes: float        # passed the quality gate
+    tremor_minutes: float        # confirmed tremor
+    possible_tremor_minutes: float  # the model was not sure; shown apart, never added to tremor
+    tremor_share: float | None = None  # tremor / judged
+    median_hz: float | None = None
+    median_score: float | None = None
+    high_score: float | None = None  # 90th percentile of tremor scores
+    worst_hour: int | None = None    # local hour (0-23) with the most tremor
+    hourly_tremor_minutes: list[float]  # 24 values, local hours
+    tremor_bouts: int
+    longest_bout_minutes: float
+    alerts: int
+
+
+class DailySummary(BaseModel):
+    patient_id: str
+    tz_offset_minutes: int
+    illustrative: bool = False
+    days: list[DaySummary]  # newest first
 
 
 AlertState = Literal["open", "tremor_confirmed", "false_positive", "unsure"]
@@ -387,8 +414,8 @@ class ExamProfile(BaseModel):
     disclaimer: str
 
 
-# Sign-in for patients and guardians (v2, app/auth.py)
-Role = Literal["patient", "guardian"]
+# Sign-in for patients, guardians and doctors (v2, app/auth.py)
+Role = Literal["patient", "guardian", "doctor"]
 
 
 class RegisterRequest(BaseModel):
@@ -396,11 +423,12 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=200)
     role: Role
     patient_id: str | None = Field(default=None, min_length=1, max_length=80)  # required for a patient account
+    display_name: str | None = Field(default=None, min_length=1, max_length=80)  # e.g. "Dr A. Rao, City Clinic"
 
     @model_validator(mode="after")
     def _patient_id_matches_role(self):
         if (self.role == "patient") != (self.patient_id is not None):
-            raise ValueError("a patient account needs its patient_id; a guardian account has none")
+            raise ValueError("a patient account needs its patient_id; guardian and doctor accounts have none")
         return self
 
 
@@ -414,7 +442,8 @@ class Account(BaseModel):
     email: str
     role: Role
     patient_id: str | None = None  # for a patient
-    patients: list[str] = []  # for a guardian: the patients they are linked to
+    patients: list[str] = []  # for a guardian: linked patients; for a doctor: patients sharing with them now
+    display_name: str | None = None
 
 
 class AuthSession(BaseModel):
@@ -438,6 +467,86 @@ class GuardianInfo(BaseModel):
     linked_at: datetime
 
 
+class DoctorInviteRequest(BaseModel):
+    access_days: int = Field(90, ge=1, le=365)  # how long the doctor may see the data after linking
+    share_record: bool = True  # include the medical record (diagnosis, medicines, emergency contacts)
+
+
+class DoctorInvite(BaseModel):
+    code: str  # 8 characters, single use within 24 h; the patient gives it to their doctor
+    expires_at: datetime  # when the code stops working
+    access_days: int
+    share_record: bool
+    consent: str  # what the patient agrees to, shown before they hand over the code
+
+
+class DoctorLinkRequest(BaseModel):
+    code: str = Field(min_length=8, max_length=12)
+
+
+class DoctorShare(BaseModel):
+    """A doctor who can see this patient's data now (shown to the patient and their guardians)."""
+    doctor_id: str
+    email: str
+    display_name: str | None = None
+    granted_at: datetime
+    expires_at: datetime
+    share_record: bool
+
+
+class DoctorPatient(BaseModel):
+    """One patient on a doctor's list: the share and a quick look at today."""
+    patient_id: str
+    granted_at: datetime
+    expires_at: datetime
+    share_record: bool
+    guardians: int
+    open_alerts: int
+    concern: bool
+    sustained: bool
+    last_reading_at: datetime | None = None
+    tremor_minutes_today: float | None = None  # UTC day
+
+
 class PushTokenRequest(BaseModel):
     platform: Literal["apns", "fcm"]
     token: str = Field(min_length=10, max_length=4096)
+
+
+class ClinicalCaseSource(BaseModel):
+    dataset: str
+    citation: str
+    licence: str
+    url: str
+
+
+class ClinicalCase(BaseModel):
+    """A real patient's recorded watch data from a public clinical dataset (app/clinical.py)."""
+    id: str
+    title: str
+    person: str  # who was recorded, as the dataset describes them (no names)
+    description: str
+    source: ClinicalCaseSource
+    windows: int
+    duration_s: float
+    clinician_tremor_windows: int  # windows a clinician graded as tremor
+
+
+class ClinicalReplayRequest(BaseModel):
+    case_id: str = Field(min_length=1, max_length=80)
+    seconds_between: float = Field(10.0, ge=0.0, le=10.0)  # 10 = real time, as the watch sends windows
+
+
+class ClinicalReplay(BaseModel):
+    patient_id: str
+    case: ClinicalCase
+    label: str  # show this on screen while the replay's readings are visible
+    running: bool
+    played: int
+    total: int
+    seconds_between: float
+    started_at: datetime
+    clinician_tremor_played: int  # of the windows played, how many the clinician graded tremor
+    current_exercise: str | None = None
+    current_clinician_grade: int | None = None  # 0 none, 1 slight, 2 mild; None where not graded
+    error: str | None = None

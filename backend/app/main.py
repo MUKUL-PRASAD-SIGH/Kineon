@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
 
 from app import auth as authz
+from app import clinical
 from app.calm import decide
 from app.capture import Capture
 from app.notify import Notifier
@@ -18,7 +19,7 @@ from app.report.render import chart_png, csv_bytes, pdf_bytes
 from app.report.summary import DISCLAIMER, compute, summary_text
 from app.trust.signing import Signer
 from app.voice.calm import VoiceFailed, VoiceUnavailable, synthesize
-from app.sense import exam, history, personal
+from app.sense import daily, exam, history, personal
 from app.sense.features import FEATURE_NAMES, extract
 from app.sense.model_gate import load_gate
 from app.sense.score import QUALITY_REASONS, score_window
@@ -26,9 +27,11 @@ from app.store.db import Store
 from app.twin.baseline import compute_baseline
 from app.schemas import (
     Account, Alert, AlertVerdict, AuthSession, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision,
-    CalmEvaluateRequest, GuardianInfo, GuardianInvite, GuardianLinkRequest, LoginRequest, PushTokenRequest,
+    CalmEvaluateRequest, DailySummary, DoctorInvite, DoctorInviteRequest, DoctorLinkRequest, DoctorPatient,
+    DoctorShare, GuardianInfo, GuardianInvite, GuardianLinkRequest, LoginRequest, PushTokenRequest,
     RegisterRequest,
-    CalmOutcome, CaptureLabel, CaptureState, DoseEvent, ExamProfile, ExamRequest, MonitorStatus,
+    CalmOutcome, CaptureLabel, CaptureState, ClinicalCase, ClinicalReplay, ClinicalReplayRequest, DoseEvent,
+    ExamProfile, ExamRequest, MonitorStatus,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
     LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, LivePhoneDay, LivePhoneReading,
     MedicalRecord, ModelDecision, ModelInfo,
@@ -119,8 +122,14 @@ def patient_self(pid: str, account: dict = Depends(signed_in)) -> dict:
 
 
 def _account(a: dict) -> Account:
-    patients = store.guardian_patients(a["id"]) if a["role"] == "guardian" else []
-    return Account(id=a["id"], email=a["email"], role=a["role"], patient_id=a["patient_id"], patients=patients)
+    if a["role"] == "guardian":
+        patients = store.guardian_patients(a["id"])
+    elif a["role"] == "doctor":
+        patients = [s["patient_id"] for s in store.doctor_patients(a["id"])]
+    else:
+        patients = []
+    return Account(id=a["id"], email=a["email"], role=a["role"], patient_id=a["patient_id"], patients=patients,
+                   display_name=a.get("display_name"))
 
 
 def _session(a: dict) -> AuthSession:
@@ -131,10 +140,12 @@ def _session(a: dict) -> AuthSession:
 
 @app.post("/v2/auth/register", response_model=AuthSession, status_code=201)
 def register(r: RegisterRequest):
-    """Create a patient account (tied to the patient id the phone uploads with) or a guardian account."""
+    """Create a patient account (tied to the patient id the phone uploads with), a guardian or a doctor account.
+    shortcut: a doctor account is not checked against a medical register; it sees nothing until a patient shares."""
     if r.patient_id and store.illustrative(r.patient_id):
         raise HTTPException(status_code=403, detail="the illustrative patient cannot have an account")
-    a = store.add_account(r.email.strip().lower(), r.role, authz.hash_password(r.password), r.patient_id)
+    a = store.add_account(r.email.strip().lower(), r.role, authz.hash_password(r.password), r.patient_id,
+                          r.display_name.strip() if r.display_name else None)
     if a is None:
         raise HTTPException(status_code=409, detail="An account with this email or patient ID already exists")
     store.add_audit(r.patient_id or "-", f"account_created_{r.role}")
@@ -189,6 +200,78 @@ def remove_guardian(pid: str, guardian_id: str, _: dict = Depends(patient_self))
     if not store.remove_guardian_link(guardian_id, pid):
         raise HTTPException(status_code=404, detail="not a guardian of this patient")
     store.add_audit(pid, "guardian_removed")
+
+
+# --- Sharing with a doctor: the patient's consent, given as a one-time code, for a set number of days.
+
+DOCTOR_CONSENT = ("I let the doctor who enters this code see my tremor history, daily summaries, alerts with my "
+                  "guardians' answers, and who my guardians are{record}, for {days} days. Kineon does not diagnose. "
+                  "I can stop sharing at any time in my account.")
+
+
+@app.post("/v2/patients/{pid}/doctor-invites", response_model=DoctorInvite, status_code=201)
+def invite_doctor(pid: str, r: DoctorInviteRequest, _: dict = Depends(patient_self)):
+    """The patient creates a one-time code (24 h) and gives it to their doctor; access lasts access_days from linking."""
+    code, code_hash, expires = authz.new_invite_code()
+    store.add_doctor_invite(code_hash, pid, expires, r.access_days, r.share_record)
+    store.add_audit(pid, f"doctor_invite_created:{r.access_days}d{':record' if r.share_record else ''}")
+    return DoctorInvite(code=code, expires_at=expires, access_days=r.access_days, share_record=r.share_record,
+                        consent=DOCTOR_CONSENT.format(record=", and my medical record" if r.share_record else "",
+                                                      days=r.access_days))
+
+
+def _doctor_share(s: dict) -> DoctorShare:
+    return DoctorShare(doctor_id=s["doctor_id"], email=s["email"], display_name=s["display_name"],
+                       granted_at=s["granted_at"], expires_at=s["expires_at"], share_record=bool(s["share_record"]))
+
+
+@app.get("/v2/patients/{pid}/doctors", response_model=list[DoctorShare])
+def list_doctors(pid: str, _: dict = Depends(patient_or_guardian)):
+    """Doctors who can see this patient's data now. Guardians see it too: their alert answers go to these doctors."""
+    return [_doctor_share(s) for s in store.patient_doctors(pid)]
+
+
+@app.delete("/v2/patients/{pid}/doctors/{doctor_id}", status_code=204)
+def stop_sharing(pid: str, doctor_id: str, _: dict = Depends(patient_self)):
+    if not store.revoke_doctor_share(doctor_id, pid):
+        raise HTTPException(status_code=404, detail="not a doctor this patient shares with")
+    store.add_audit(pid, f"doctor_share_revoked:{doctor_id}")
+
+
+def doctor_account(account: dict = Depends(signed_in)) -> dict:
+    if account["role"] != "doctor":
+        raise HTTPException(status_code=403, detail="Only a doctor account can do this")
+    return account
+
+
+def _doctor_patient(share: dict) -> DoctorPatient:
+    pid = share["patient_id"]
+    points = store.history(pid)
+    alerts = store.alerts(pid)
+    episode = history.find_episode(points)[0] if points else None
+    today = daily.summarise(points, alerts, days=1)[0] if points else None
+    return DoctorPatient(patient_id=pid, granted_at=share["granted_at"], expires_at=share["expires_at"],
+                         share_record=bool(share["share_record"]), guardians=len(store.patient_guardians(pid)),
+                         open_alerts=sum(a.status == "open" for a in alerts),
+                         concern=episode is not None or (bool(points) and history.find_concern(points) is not None),
+                         sustained=episode is not None, last_reading_at=max((p.at for p in points), default=None),
+                         tremor_minutes_today=today.tremor_minutes if today else None)
+
+
+@app.post("/v2/doctor/links", response_model=DoctorPatient)
+def link_doctor(r: DoctorLinkRequest, account: dict = Depends(doctor_account)):
+    """A doctor enters the code the patient gave them."""
+    pid = store.use_doctor_invite(authz.token_hash(authz.normalise_code(r.code)), account["id"])
+    if pid is None:
+        raise HTTPException(status_code=400, detail="That code is wrong, already used, or older than 24 hours")
+    store.add_audit(pid, f"doctor_linked:{account['id']}")
+    return _doctor_patient(store.doctor_share(account["id"], pid))
+
+
+@app.get("/v2/doctor/patients", response_model=list[DoctorPatient])
+def doctor_patients(account: dict = Depends(doctor_account)):
+    """The doctor's patients: everyone whose share is in force, newest first."""
+    return [_doctor_patient(s) for s in store.doctor_patients(account["id"])]
 
 
 @app.post("/v2/guardian/links", response_model=Account)
@@ -286,11 +369,83 @@ def clear_calibration(pid: str, _: dict = Depends(patient_or_guardian)):
 
 @app.get("/v2/patients/{pid}/status", response_model=MonitorStatus)
 def monitor_status(pid: str, _: dict = Depends(patient_or_guardian)):
-    """Is a sustained episode in progress? Judged on the recent history, against the person's own baseline."""
-    episode, bar, base = history.find_episode(store.history(pid))
+    """Concern (about a minute of tremor-like windows) and sustained episode (a long, steady run, which opens an
+    alert), judged on the recent history against the person's own baseline."""
+    points = store.history(pid)
+    episode, bar, base = history.find_episode(points)
+    concern = history.find_concern(points)
     return MonitorStatus(patient_id=pid, sustained=episode is not None, episode=episode, threshold=round(bar, 1),
+                         concern=concern is not None or episode is not None,
+                         concern_since=concern.since if concern else (episode.started_at if episode else None),
                          baseline_score=base, calibrated_activities=_calibration_status(pid).ready,
                          open_alerts=sum(a.status == "open" for a in store.alerts(pid)))
+
+
+# --- Clinical replay (app/clinical.py): a real patient's recording played through the watch path. Off unless
+# KINEON_CLINICAL_REPLAY=1; for a demo patient on a demo server.
+
+def _replay_window(w: MotionWindow) -> None:
+    """The /v1/windows path for a watch window, without capture: replayed data must never become training data."""
+    store.add_score(w.patient_id, w.started_at, _score(w), raw=w)
+    _monitor(w.patient_id)
+
+
+def _replay_on() -> None:
+    if not clinical.enabled():
+        raise HTTPException(status_code=403, detail="Clinical replay is off. Start the backend with "
+                                                    "KINEON_CLINICAL_REPLAY=1 to use it.")
+
+
+@app.get("/v2/clinical-cases", response_model=list[ClinicalCase])
+def clinical_cases(_: dict = Depends(signed_in)):
+    """Real patients' recordings available for replay (empty when replay is off or no cases are installed)."""
+    return clinical.cases() if clinical.enabled() else []
+
+
+@app.post("/v2/patients/{pid}/clinical-replay", response_model=ClinicalReplay, status_code=201)
+def start_clinical_replay(pid: str, r: ClinicalReplayRequest, _: dict = Depends(patient_or_guardian)):
+    """Play a case into this patient's history, one window every seconds_between, as if the watch sent it."""
+    _replay_on()
+    if store.illustrative(pid):
+        raise HTTPException(status_code=403, detail="the illustrative patient cannot receive readings")
+    case = clinical.load(r.case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="unknown clinical case")
+    replay = clinical.start(pid, case, r.seconds_between, _replay_window)
+    if replay is None:
+        raise HTTPException(status_code=409, detail="a replay is already running for this patient")
+    store.add_audit(pid, f"clinical_replay:{case['id']}")
+    return replay.status()
+
+
+@app.get("/v2/patients/{pid}/clinical-replay", response_model=ClinicalReplay)
+def clinical_replay_status(pid: str, _: dict = Depends(patient_or_guardian)):
+    replay = clinical.get(pid)
+    if replay is None:
+        raise HTTPException(status_code=404, detail="no clinical replay for this patient")
+    return replay.status()
+
+
+@app.delete("/v2/patients/{pid}/clinical-replay", response_model=ClinicalReplay)
+def stop_clinical_replay(pid: str, _: dict = Depends(patient_or_guardian)):
+    replay = clinical.get(pid)
+    if replay is None:
+        raise HTTPException(status_code=404, detail="no clinical replay for this patient")
+    replay.stop()
+    replay.join(2)
+    return replay.status()
+
+
+def _daily(pid: str, days: int, tz_offset_minutes: int) -> DailySummary:
+    return DailySummary(patient_id=pid, tz_offset_minutes=tz_offset_minutes, illustrative=store.illustrative(pid),
+                        days=daily.summarise(store.history(pid), store.alerts(pid), days, tz_offset_minutes))
+
+
+@app.get("/v2/patients/{pid}/daily", response_model=DailySummary)
+def patient_daily(pid: str, days: int = Query(14, ge=1, le=90), tz_offset_minutes: int = Query(0, ge=-840, le=840),
+                  _: dict = Depends(patient_or_guardian)):
+    """Per day: time worn, minutes of tremor, its rhythm, worst hour and bouts. Watch readings only."""
+    return _daily(pid, days, tz_offset_minutes)
 
 
 @app.get("/v2/patients/{pid}/alerts", response_model=list[Alert])
@@ -570,6 +725,20 @@ def patient_file_access(pid: str, x_clinic_key: str | None = Header(None, max_le
         clinic_access(x_clinic_key)
 
 
+def doctor_file_access(pid: str, x_clinic_key: str | None = Header(None, max_length=256),
+                       authorization: str | None = Header(None, max_length=512)) -> dict | None:
+    """The clinic key (as before), or a signed-in doctor the patient shares with now. Returns the share, or None
+    for the clinic key."""
+    if not (authorization and authorization.lower().startswith("bearer ")):
+        patient_file_access(pid, x_clinic_key)
+        return None
+    account = doctor_account(signed_in(authorization))
+    share = store.doctor_share(account["id"], pid)
+    if share is None:
+        raise HTTPException(status_code=403, detail="This patient is not sharing with you, or the share has ended")
+    return share
+
+
 def _state(link: dict) -> str:
     live = link["state"] in ("pending", "patient_approved", "active")
     return "expired" if live and datetime.fromisoformat(link["expires_at"]) <= datetime.now(UTC) else link["state"]
@@ -702,8 +871,70 @@ def doctor_verdict(pid: str, item_id: str, v: ReviewVerdict, _: None = Depends(p
         raise HTTPException(status_code=404, detail="unknown review item")
 
 
+@app.get("/v2/doctor/patients/{pid}/daily", response_model=DailySummary)
+def doctor_daily(pid: str, days: int = Query(14, ge=1, le=90), tz_offset_minutes: int = Query(0, ge=-840, le=840),
+                 _: dict | None = Depends(doctor_file_access)):
+    """The same daily summary for the doctor's dashboard (clinic key or a doctor the patient shares with)."""
+    _known(pid)
+    return _daily(pid, days, tz_offset_minutes)
+
+
 @app.get("/v2/doctor/patients/{pid}/alerts", response_model=list[Alert])
-def doctor_alerts(pid: str, _: None = Depends(patient_file_access)):
+def doctor_alerts(pid: str, _: dict | None = Depends(doctor_file_access)):
     """The alert log with guardian verdicts and notes, for the doctor's dashboard."""
     _known(pid)
     return store.alerts(pid)
+
+
+# The patient file for a doctor the patient shares with (or the clinic key): v2 twins of the /v1/doctor file routes.
+
+@app.get("/v2/doctor/patients/{pid}/timeline", response_model=Timeline)
+def doctor2_timeline(pid: str, _: dict | None = Depends(doctor_file_access)):
+    return _timeline(pid, archived=True)
+
+
+@app.get("/v2/doctor/patients/{pid}/baseline", response_model=Baseline)
+def doctor2_baseline(pid: str, _: dict | None = Depends(doctor_file_access)):
+    return compute_baseline(pid, store.points(pid, archived=True))
+
+
+@app.get("/v2/doctor/patients/{pid}/record", response_model=MedicalRecord)
+def doctor2_record(pid: str, share: dict | None = Depends(doctor_file_access)):
+    if share is not None and not share["share_record"]:
+        raise HTTPException(status_code=403, detail="The patient did not share their medical record")
+    return doctor_record(pid)
+
+
+@app.get("/v2/doctor/patients/{pid}/status", response_model=MonitorStatus)
+def doctor2_status(pid: str, _: dict | None = Depends(doctor_file_access)):
+    return monitor_status(pid)
+
+
+@app.get("/v2/doctor/patients/{pid}/guardians", response_model=list[GuardianInfo])
+def doctor2_guardians(pid: str, _: dict | None = Depends(doctor_file_access)):
+    """Who answers this patient's alerts: their answers are in the alert log."""
+    return list_guardians(pid)
+
+
+@app.post("/v2/doctor/patients/{pid}/report", response_model=Report)
+def doctor2_report(pid: str, lang: Lang = "en", _: dict | None = Depends(doctor_file_access)):
+    return _report(pid, lang, archived=True)
+
+
+@app.post("/v2/doctor/patients/{pid}/export", response_class=Response)
+def doctor2_export(pid: str, format: str = Query(pattern="^(pdf|csv|png)$"),
+                   share: dict | None = Depends(doctor_file_access)):
+    if share is not None:
+        store.add_audit(pid, f"doctor_export:{share['doctor_id']}", None, format)
+    return _export(pid, format, None, archived=True)
+
+
+@app.get("/v2/doctor/patients/{pid}/review-queue", response_model=list[ReviewItem])
+def doctor2_review_queue(pid: str, _: dict | None = Depends(doctor_file_access)):
+    return store.uncertain(pid=pid, archived=True)
+
+
+@app.post("/v2/doctor/patients/{pid}/review-queue/{item_id}")
+def doctor2_verdict(pid: str, item_id: str, v: ReviewVerdict, _: dict | None = Depends(doctor_file_access)):
+    if not (item_id.isdigit() and store.add_review(int(item_id), v, pid=pid)):
+        raise HTTPException(status_code=404, detail="unknown review item")

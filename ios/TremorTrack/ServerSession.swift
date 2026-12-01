@@ -15,6 +15,11 @@ final class ServerSession {
     private(set) var account: ServerAccount?
     private(set) var alerts: [TremorAlert] = []
     private(set) var status: MonitorStatus?
+    private(set) var daily: DailySummary?
+    /// A clinical replay into this patient (a real patient's recording): screens must say so while it shows.
+    private(set) var replay: ClinicalReplay?
+    /// Doctors the patient shares with now (the patient's own, or the guardian's chosen patient's).
+    private(set) var doctors: [DoctorShare] = []
     private(set) var patientId: String? = UserDefaults.standard.string(forKey: "guardianPatient")
     // Guardian: the linked patient's latest live phone window and daily trends (enabled per pairing on the server).
     private(set) var liveReading: LivePhoneReading?
@@ -80,7 +85,7 @@ final class ServerSession {
     }
 
     private func signOutLocally() {
-        token = nil; account = nil; alerts = []; status = nil
+        token = nil; account = nil; alerts = []; status = nil; daily = nil; replay = nil; doctors = []
         clearLiveReading()
         UserDefaults.standard.removeObject(forKey: "serverToken")
     }
@@ -108,11 +113,47 @@ final class ServerSession {
         return true
     }
 
+    /// Patient: consent to share with a doctor. Returns the one-time code to give them.
+    func inviteDoctor(accessDays: Int, shareRecord: Bool, api: APIClient?) async -> DoctorInvite? {
+        guard let t = token, let pid = account?.patientId else { return nil }
+        return await attempt(api, {
+            try await $0.inviteDoctor(token: t, patientId: pid, DoctorInviteRequest(accessDays: accessDays, shareRecord: shareRecord))
+        })
+    }
+
+    func loadDoctors(api: APIClient?) async {
+        guard let t = token, let account else { return }
+        guard let pid = account.role == .patient ? account.patientId : patientId else { return }
+        if let d = await attempt(api, { try await $0.doctors(token: t, patientId: pid) }) { doctors = d }
+    }
+
+    func stopSharing(doctorId: String, api: APIClient?) async {
+        guard let t = token, let pid = account?.patientId else { return }
+        guard await attempt(api, { try await $0.stopSharing(token: t, patientId: pid, doctorId: doctorId) }) != nil else { return }
+        await loadDoctors(api: api)
+    }
+
+    /// Daily totals: a patient sees their own days, a guardian the linked patient's.
+    func loadDaily(api: APIClient?, days: Int = 14) async {
+        guard let t = token, let account else { return }
+        guard let pid = account.role == .patient ? account.patientId : patientId else { return }
+        if let d = await attempt(api, { try await $0.daily(token: t, patientId: pid, days: days) }) { daily = d }
+        await loadReplay(api: api, patientId: pid)
+    }
+
+    /// Errors here never hide other cards: an older server without the route just shows no banner.
+    private func loadReplay(api: APIClient?, patientId pid: String) async {
+        guard let t = token, let api else { return }
+        replay = (try? await api.clinicalReplay(token: t, patientId: pid)) ?? nil
+    }
+
     func refreshAlerts(api: APIClient?) async {
         guard let t = token, let pid = patientId else { return }
         guard let list = await attempt(api, { try await $0.alerts(token: t, patientId: pid) }) else { return }
         alerts = list
         status = await attempt(api, { try await $0.monitorStatus(token: t, patientId: pid) })
+        await loadReplay(api: api, patientId: pid)
+        await loadDoctors(api: api)
         for a in list where a.status == .open && !notified.contains(a.id) {
             await notify(a)
             notified.insert(a.id)

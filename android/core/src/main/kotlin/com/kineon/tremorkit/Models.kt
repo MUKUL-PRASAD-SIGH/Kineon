@@ -221,7 +221,7 @@ data class LinkApprove(
 // Sign-in, guardians and alerts (backend /v2, app/auth.py and app/sense/history.py)
 
 @Serializable
-enum class AccountRole { @SerialName("patient") PATIENT, @SerialName("guardian") GUARDIAN }
+enum class AccountRole { @SerialName("patient") PATIENT, @SerialName("guardian") GUARDIAN, @SerialName("doctor") DOCTOR }
 
 @Serializable
 data class RegisterRequest(
@@ -229,6 +229,7 @@ data class RegisterRequest(
     @SerialName("password") val password: String,
     @SerialName("role") val role: AccountRole,
     @SerialName("patient_id") val patientId: String? = null,
+    @SerialName("display_name") val displayName: String? = null,
 )
 
 @Serializable
@@ -241,6 +242,7 @@ data class ServerAccount(
     @SerialName("role") val role: AccountRole,
     @SerialName("patient_id") val patientId: String? = null,
     @SerialName("patients") val patients: List<String> = emptyList(),
+    @SerialName("display_name") val displayName: String? = null,
 )
 
 @Serializable
@@ -258,6 +260,33 @@ data class GuardianInvite(
 
 @Serializable
 data class GuardianLinkRequest(@SerialName("code") val code: String)
+
+/** The patient's consent to share with a doctor: access for [accessDays] after the doctor enters the code. */
+@Serializable
+data class DoctorInviteRequest(
+    @SerialName("access_days") val accessDays: Int = 90,
+    @SerialName("share_record") val shareRecord: Boolean = true,
+)
+
+@Serializable
+data class DoctorInvite(
+    @SerialName("code") val code: String,
+    @SerialName("expires_at") @Serializable(with = InstantSerializer::class) val expiresAt: Instant,
+    @SerialName("access_days") val accessDays: Int,
+    @SerialName("share_record") val shareRecord: Boolean,
+    @SerialName("consent") val consent: String,
+)
+
+/** A doctor who can see the patient's data now. */
+@Serializable
+data class DoctorShare(
+    @SerialName("doctor_id") val doctorId: String,
+    @SerialName("email") val email: String,
+    @SerialName("display_name") val displayName: String? = null,
+    @SerialName("granted_at") @Serializable(with = InstantSerializer::class) val grantedAt: Instant,
+    @SerialName("expires_at") @Serializable(with = InstantSerializer::class) val expiresAt: Instant,
+    @SerialName("share_record") val shareRecord: Boolean,
+)
 
 @Serializable
 data class PushTokenRequest(@SerialName("platform") val platform: String, @SerialName("token") val token: String)
@@ -312,11 +341,79 @@ data class Episode(
 data class MonitorStatus(
     @SerialName("patient_id") val patientId: String,
     @SerialName("sustained") val sustained: Boolean,
+    // About a minute of tremor-like windows: shown, but nobody is called until a long, steady run makes it sustained.
+    @SerialName("concern") val concern: Boolean = false,
+    @SerialName("concern_since") @Serializable(with = InstantSerializer::class) val concernSince: Instant? = null,
     @SerialName("episode") val episode: Episode? = null,
     @SerialName("threshold") val threshold: Double,
     @SerialName("baseline_score") val baselineScore: Double? = null,
     @SerialName("calibrated_activities") val calibratedActivities: List<String> = emptyList(),
     @SerialName("open_alerts") val openAlerts: Int,
+)
+
+/** One local day of watch readings (backend app/sense/daily.py). Minutes are window counts times about 10 s. */
+@Serializable
+data class DaySummary(
+    @SerialName("date") val date: String,  // "yyyy-MM-dd", the patient's local day
+    @SerialName("worn_minutes") val wornMinutes: Double,
+    @SerialName("judged_minutes") val judgedMinutes: Double,
+    @SerialName("tremor_minutes") val tremorMinutes: Double,
+    @SerialName("possible_tremor_minutes") val possibleTremorMinutes: Double,  // "not sure": shown apart, never added
+    @SerialName("tremor_share") val tremorShare: Double? = null,
+    @SerialName("median_hz") val medianHz: Double? = null,
+    @SerialName("median_score") val medianScore: Double? = null,
+    @SerialName("high_score") val highScore: Double? = null,
+    @SerialName("worst_hour") val worstHour: Int? = null,
+    @SerialName("hourly_tremor_minutes") val hourlyTremorMinutes: List<Double>,
+    @SerialName("tremor_bouts") val tremorBouts: Int,
+    @SerialName("longest_bout_minutes") val longestBoutMinutes: Double,
+    @SerialName("alerts") val alerts: Int,
+)
+
+@Serializable
+data class DailySummary(
+    @SerialName("patient_id") val patientId: String,
+    @SerialName("tz_offset_minutes") val tzOffsetMinutes: Int,
+    @SerialName("illustrative") val illustrative: Boolean = false,
+    @SerialName("days") val days: List<DaySummary>,  // newest first
+)
+
+@Serializable
+data class ClinicalCaseSource(
+    @SerialName("dataset") val dataset: String,
+    @SerialName("citation") val citation: String,
+    @SerialName("licence") val licence: String,
+    @SerialName("url") val url: String,
+)
+
+/** A real patient's recorded watch data from a public clinical dataset (backend app/clinical.py). */
+@Serializable
+data class ClinicalCase(
+    @SerialName("id") val id: String,
+    @SerialName("title") val title: String,
+    @SerialName("person") val person: String,
+    @SerialName("description") val description: String,
+    @SerialName("source") val source: ClinicalCaseSource,
+    @SerialName("windows") val windows: Int,
+    @SerialName("duration_s") val durationS: Double,
+    @SerialName("clinician_tremor_windows") val clinicianTremorWindows: Int,
+)
+
+/** A clinical replay playing into this patient's history: readings are a real patient's, not this watch's. */
+@Serializable
+data class ClinicalReplay(
+    @SerialName("patient_id") val patientId: String,
+    @SerialName("case") val case: ClinicalCase,
+    @SerialName("label") val label: String,
+    @SerialName("running") val running: Boolean,
+    @SerialName("played") val played: Int,
+    @SerialName("total") val total: Int,
+    @SerialName("seconds_between") val secondsBetween: Double,
+    @SerialName("started_at") @Serializable(with = InstantSerializer::class) val startedAt: Instant,
+    @SerialName("clinician_tremor_played") val clinicianTremorPlayed: Int,
+    @SerialName("current_exercise") val currentExercise: String? = null,
+    @SerialName("current_clinician_grade") val currentClinicianGrade: Int? = null,
+    @SerialName("error") val error: String? = null,
 )
 
 val contractModels: Map<String, KSerializer<*>> = mapOf(
@@ -343,9 +440,17 @@ val contractModels: Map<String, KSerializer<*>> = mapOf(
     "AuthSession" to AuthSession.serializer(),
     "GuardianInvite" to GuardianInvite.serializer(),
     "GuardianLinkRequest" to GuardianLinkRequest.serializer(),
+    "DoctorInviteRequest" to DoctorInviteRequest.serializer(),
+    "DoctorInvite" to DoctorInvite.serializer(),
+    "DoctorShare" to DoctorShare.serializer(),
     "PushTokenRequest" to PushTokenRequest.serializer(),
     "Alert" to TremorAlert.serializer(),
     "AlertVerdict" to AlertVerdict.serializer(),
     "Episode" to Episode.serializer(),
     "MonitorStatus" to MonitorStatus.serializer(),
+    "DaySummary" to DaySummary.serializer(),
+    "DailySummary" to DailySummary.serializer(),
+    "ClinicalCaseSource" to ClinicalCaseSource.serializer(),
+    "ClinicalCase" to ClinicalCase.serializer(),
+    "ClinicalReplay" to ClinicalReplay.serializer(),
 )

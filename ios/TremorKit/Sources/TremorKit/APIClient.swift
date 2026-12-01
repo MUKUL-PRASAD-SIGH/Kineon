@@ -159,6 +159,22 @@ public struct APIClient: Sendable {
         return try JSONDecoder.tremor.decode(ServerAccount.self, from: data)
     }
 
+    /// The patient's consent to share with a doctor: a one-time code (24 h); access lasts the days chosen.
+    public func inviteDoctor(token: String, patientId: String, _ r: DoctorInviteRequest) async throws -> DoctorInvite {
+        let (data, _) = try await perform(bearer(withBody(request("POST", "v2/patients/\(patientId.pathEscaped)/doctor-invites"), r), token))
+        return try JSONDecoder.tremor.decode(DoctorInvite.self, from: data)
+    }
+
+    /// Doctors who can see the patient's data now (the patient and their guardians may ask).
+    public func doctors(token: String, patientId: String) async throws -> [DoctorShare] {
+        let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/doctors"), token))
+        return try JSONDecoder.tremor.decode([DoctorShare].self, from: data)
+    }
+
+    public func stopSharing(token: String, patientId: String, doctorId: String) async throws {
+        _ = try await perform(bearer(request("DELETE", "v2/patients/\(patientId.pathEscaped)/doctors/\(doctorId.pathEscaped)"), token))
+    }
+
     public func alerts(token: String, patientId: String) async throws -> [TremorAlert] {
         let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/alerts"), token))
         return try JSONDecoder.tremor.decode([TremorAlert].self, from: data)
@@ -198,6 +214,26 @@ public struct APIClient: Sendable {
     public func registerPushToken(token: String, deviceToken: String) async throws {
         _ = try await perform(bearer(withBody(request("POST", "v2/auth/me/push-tokens"),
                                               PushTokenRequest(platform: "apns", token: deviceToken)), token))
+    }
+
+    /// Daily totals for the last `days` days, newest first, with local days from the phone's time zone.
+    public func daily(token: String, patientId: String, days: Int = 14,
+                      tzOffsetMinutes: Int = TimeZone.current.secondsFromGMT() / 60) async throws -> DailySummary {
+        var req = request("GET", "v2/patients/\(patientId.pathEscaped)/daily")
+        req.url = req.url?.appending(queryItems: [URLQueryItem(name: "days", value: String(days)),
+                                                  URLQueryItem(name: "tz_offset_minutes", value: String(tzOffsetMinutes))])
+        let (data, _) = try await perform(bearer(req, token))
+        return try JSONDecoder.tremor.decode(DailySummary.self, from: data)
+    }
+
+    /// The clinical replay playing into this patient, or nil when there is none (404).
+    public func clinicalReplay(token: String, patientId: String) async throws -> ClinicalReplay? {
+        do {
+            let (data, _) = try await perform(bearer(request("GET", "v2/patients/\(patientId.pathEscaped)/clinical-replay"), token))
+            return try JSONDecoder.tremor.decode(ClinicalReplay.self, from: data)
+        } catch APIError.notFound {
+            return nil
+        }
     }
 
     private func bearer(_ req: URLRequest, _ token: String) -> URLRequest {

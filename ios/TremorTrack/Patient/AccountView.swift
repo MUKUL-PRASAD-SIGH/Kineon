@@ -61,6 +61,7 @@ struct AccountView: View {
 
                 GuardianInviteSection()
                 GuardianRelayDemoSection()
+                DoctorShareSection()
 
                 Section {
                     ForEach(model.medical.emergencyContacts) { c in
