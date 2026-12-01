@@ -336,3 +336,7 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
 .label-button:hover:not(:disabled) { background: #f5f1fd; border-color: #d7c9f2; }
 .label-button.tremor { border-color: #e8d2b8; }
 .label-button[aria-pressed='true'] { background: #eae1ff; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.look-alikes h2 { margin-top: 8px; }
+.look-alikes > p { margin-top: 4px; font-size: .9rem; }
+.look-alike-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.label-button.look-alike { min-height: 52px; align-content: center; }
