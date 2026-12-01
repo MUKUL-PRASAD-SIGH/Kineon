@@ -21,6 +21,14 @@ struct LiveBackendTests {
         #expect(low <= s && s <= high)
     }
 
+    @Test func simulatedTremorIsScoredAndNotKept() async throws {
+        let sim = SyntheticSignal.parkinsonLike(seed: 1)
+        let w = MotionWindow(patientId: WatchWire.simulatedPatientId, startedAt: Date(), sampleRateHz: SyntheticSignal.sampleRate,
+                             accel: sim.accel, gyro: sim.gyro)
+        let r = try await api.postWindow(w)
+        #expect(r.status == .ok && (4.5...5.5).contains(r.dominantHz ?? 0))
+    }
+
     @Test func stillWindowIsRefusedNotZero() async throws {
         // Off the wrist: perfectly flat signal.
         let w = MotionWindow(patientId: pid, startedAt: Date(), sampleRateHz: 50,

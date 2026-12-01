@@ -25,6 +25,7 @@ fn matches_python_reference_windows() {
                 .map(|s| s.map(|v| f64::from(v) / 1e6))
                 .collect(),
             timestamps_s: None,
+            gyro: None,
             classifier: ClassifierRequest::RulesOnly,
         };
         let actual = serde_json::to_value(score_window(&window)).unwrap();
@@ -90,16 +91,18 @@ fn clean_window() -> MotionWindow {
                 .map(|i| i as f64 / case.sample_rate_hz)
                 .collect(),
         ),
+        gyro: None,
         classifier: ClassifierRequest::Model,
     }
 }
 
 #[test]
-fn missing_model_has_no_probability_and_keeps_the_rule_score() {
-    let window = clean_window();
+fn rules_only_has_no_probability_and_keeps_the_rule_score() {
+    let mut window = clean_window();
+    window.classifier = ClassifierRequest::RulesOnly;
     let result = score_window(&window);
     assert_eq!(result.status, Status::Ok);
-    assert_eq!(result.classifier_status, ClassifierStatus::ModelUnavailable);
+    assert_eq!(result.classifier_status, ClassifierStatus::NotRequested);
     assert!(result.model_version.is_none());
     assert!(result.probability.is_none());
     assert!(result.tremor_score.is_some());
