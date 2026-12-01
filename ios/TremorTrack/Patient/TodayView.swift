@@ -15,6 +15,7 @@ struct TodayView: View {
                     Greeting(name: model.account?.firstName)
                     if model.pendingUploads > 0 { QueueRow() }
                     TremorCard()
+                    ModelCheckCard()
                     if let week = WeekCompare(timeline: model.timeline) {
                         sectionTitle("Highlights")
                         WeekCard(week: week)
@@ -87,6 +88,64 @@ private struct Greeting: View {
         case 5..<12: "Good morning"
         case 12..<17: "Good afternoon"
         default: "Good evening"
+        }
+    }
+}
+
+/// Live check of the backend's tremor model: the latest windows with the model's answer and probability next to the
+/// rules. Shown only once the backend has decisions for this patient id; refreshes every 5 s while on screen.
+private struct ModelCheckCard: View {
+    @Environment(AppModel.self) private var model
+    @State private var rows: [ModelDecision] = []
+
+    var body: some View {
+        Group {
+            if !rows.isEmpty {
+                Card {
+                    CardHeader(title: "Model check", symbol: "cpu", tint: .indigo,
+                               detail: rows.first?.modelVersion ?? "Rules only")
+                    VStack(spacing: 8) {
+                        ForEach(rows.prefix(6)) { d in row(d) }
+                    }
+                    Text("What the tremor model decided for the latest watch windows, next to the rules. For testing the model.")
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .task(id: model.patientId) {
+            while !Task.isCancelled {
+                if let api = model.api, let pid = model.patientId,
+                   let r = try? await api.recentModelDecisions(patientId: pid, limit: 6) { rows = r }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    private func row(_ d: ModelDecision) -> some View {
+        let (name, tint) = Self.decision(d.decision)
+        return HStack(spacing: 10) {
+            Text(d.startedAt, format: .dateTime.hour().minute().second())
+                .font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+            Text(name).font(.subheadline.weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(tint.opacity(0.16), in: .capsule).foregroundStyle(tint)
+            if let p = d.probability {
+                Text(p, format: .number.precision(.fractionLength(3))).font(.subheadline.monospacedDigit())
+            }
+            Spacer(minLength: 4)
+            Text(d.rulesStatus == .ok ? "Rules \(Int((d.rulesScore ?? 0).rounded()))" : "Rules: refused")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    static func decision(_ d: String) -> (String, Color) {
+        switch d {
+        case "tremor": ("Tremor", .red)
+        case "not_tremor": ("Not tremor", .green)
+        case "not_sure": ("Not sure", .orange)
+        case "quality": ("Bad signal", .gray)
+        default: ("Rules only", .gray)
         }
     }
 }

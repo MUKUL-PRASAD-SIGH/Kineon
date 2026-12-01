@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, capture, type CaptureLabelName, type CaptureState, type TremorVariant } from './api'
+import { ApiError, capture, model, type CaptureLabelName, type CaptureState, type ModelDecision, type TremorVariant } from './api'
 import Workspace from './Workspace'
 
 // The labeller for training recordings (Model_Training.md, docs/labeling.md). Open /capture while the
@@ -81,6 +81,53 @@ function loadForm(): Form {
   } catch {
     return empty
   }
+}
+
+const DECISION_NAME: Record<ModelDecision['decision'], string> = {
+  tremor: 'Tremor', not_tremor: 'Not tremor', not_sure: 'Not sure', quality: 'Bad signal', rules_only: 'Rules only',
+}
+const labelName = (l: string | null | undefined) =>
+  !l ? '—' : l === 'none' ? 'Between' : ACTIVITIES.find((a) => a.label === l)?.name ?? l
+const rulesText = (d: ModelDecision) =>
+  d.rules_status === 'ok' ? `score ${Math.round(d.rules_score ?? 0)}` : `refused (${(d.rules_reason ?? '').replace(/_/g, ' ')})`
+
+/** Live check of the model: the latest windows from this patient id, the model's answer next to the rules. */
+function ModelPanel({ patientId }: { patientId: string }) {
+  const [rows, setRows] = useState<ModelDecision[]>([])
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    if (!patientId) return
+    const load = () => model.recent(patientId).then((r) => { setRows(r); setFailed(false) }).catch(() => setFailed(true))
+    load()
+    const t = window.setInterval(load, 3000)
+    return () => window.clearInterval(t)
+  }, [patientId])
+  const version = rows.find((r) => r.model_version)?.model_version
+  return (
+    <section className="surface model-panel" aria-label="Model decisions" aria-live="polite">
+      <h2>Model decisions</h2>
+      <p className="muted">{version ? `Model ${version}. ` : 'No model on watch windows yet: the rules decide. '}
+        Latest windows from {patientId}, newest first. Probability is the model's tremor probability.</p>
+      {failed && <p className="muted">Can't reach the backend.</p>}
+      {rows.length === 0 ? <p className="muted">No windows yet. Start live on the watch.</p> : (
+        <table className="model-table">
+          <thead><tr><th>Time</th><th>Labelled</th><th>Model</th><th>Probability</th><th>Rules</th><th>App shows</th></tr></thead>
+          <tbody>
+            {rows.map((d) => (
+              <tr key={d.started_at + d.source}>
+                <td>{new Date(d.started_at).toLocaleTimeString()}</td>
+                <td>{labelName(d.label)}</td>
+                <td><span className={`decision decision-${d.decision}`}>{DECISION_NAME[d.decision]}</span></td>
+                <td>{d.probability == null ? '—' : d.probability.toFixed(3)}</td>
+                <td>{rulesText(d)}</td>
+                <td>{d.final_status === 'ok' ? `score ${Math.round(d.final_score ?? 0)}` : 'Not enough data'}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </section>
+  )
 }
 
 export default function Labeller() {
@@ -224,6 +271,8 @@ export default function Labeller() {
           <button className="quiet" disabled={!ready || busy} onClick={() => choose('unsure')}
             aria-pressed={state?.label === 'unsure'}>Mark unsure</button>
         </div>
+
+        {form.patientId.trim() && <ModelPanel patientId={form.patientId.trim()} />}
 
         <div className="label-grid" role="group" aria-label="Activity">
           {ACTIVITIES.map((a) => (
