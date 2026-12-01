@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { ApiError, capture, type CaptureLabelName, type CaptureState } from './api'
+import { ApiError, capture, type CaptureLabelName, type CaptureState, type TremorVariant } from './api'
 import Workspace from './Workspace'
 
 // The labeller for training recordings (Model_Training.md, docs/labeling.md). Open /capture while the
@@ -60,10 +60,22 @@ const TARGET_SECONDS = 60
 const CODE = /^[a-z0-9_-]{1,32}$/
 const SAVED = 'kineon.capture-form'
 
-type Form = { patientId: string; participant: string; session: string }
+type Form = {
+  patientId: string; participant: string; session: string
+  wrist: '' | 'left' | 'right'; dominant: '' | 'yes' | 'no'; strap: '' | 'snug' | 'loose'
+}
+const TREMOR_LABELS: CaptureLabelName[] = ['tremor_mimic', 'postural_bottle']
+// Vary the imitation so the model learns tremor, not one person's way of shaking.
+const VARIANTS: { value: TremorVariant; name: string }[] = [
+  { value: 'slow_fine', name: 'Slow, fine' },
+  { value: 'slow_large', name: 'Slow, large' },
+  { value: 'fast_fine', name: 'Fast, fine' },
+  { value: 'fast_large', name: 'Fast, large' },
+  { value: 'during_movement', name: 'During movement' },
+]
 
 function loadForm(): Form {
-  const empty = { patientId: '', participant: '', session: 's1' }
+  const empty: Form = { patientId: '', participant: '', session: 's1', wrist: '', dominant: '', strap: '' }
   try {
     return { ...empty, ...JSON.parse(localStorage.getItem(SAVED) ?? '{}') }
   } catch {
@@ -73,6 +85,7 @@ function loadForm(): Form {
 
 export default function Labeller() {
   const [form, setForm] = useState<Form>(loadForm)
+  const [variant, setVariant] = useState<TremorVariant>('slow_fine')
   const [state, setState] = useState<CaptureState | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
@@ -111,8 +124,12 @@ export default function Labeller() {
     setBusy(true)
     setError(null)
     try {
-      setState(await capture.set({ patient_id: form.patientId.trim(), participant: form.participant,
-        session: form.session, label, detail: detail ?? null }))
+      setState(await capture.set({
+        patient_id: form.patientId.trim(), participant: form.participant, session: form.session, label,
+        detail: detail ?? null, variant: TREMOR_LABELS.includes(label) ? variant : null,
+        wrist: form.wrist || null, strap: form.strap || null,
+        dominant_hand: form.dominant === '' ? null : form.dominant === 'yes',
+      }))
     } catch (e) {
       setError(e instanceof ApiError && e.status === 404
         ? 'Capture mode is off. Start the backend with KINEON_CAPTURE_DIR set (see Model_Training.md).'
@@ -158,11 +175,37 @@ export default function Labeller() {
           </label>
         </section>
 
+        <section className="surface labeller-conditions" aria-label="Recording conditions">
+          <label>Wrist
+            <select value={form.wrist} onChange={(e) => setForm({ ...form, wrist: e.target.value as Form['wrist'] })}>
+              <option value="">not set</option><option value="left">Left</option><option value="right">Right</option>
+            </select>
+          </label>
+          <label>Dominant hand
+            <select value={form.dominant} onChange={(e) => setForm({ ...form, dominant: e.target.value as Form['dominant'] })}>
+              <option value="">not set</option><option value="yes">Yes</option><option value="no">No</option>
+            </select>
+          </label>
+          <label>Strap
+            <select value={form.strap} onChange={(e) => setForm({ ...form, strap: e.target.value as Form['strap'] })}>
+              <option value="">not set</option><option value="snug">Snug</option><option value="loose">Loose</option>
+            </select>
+          </label>
+          <label>Tremor style (for the two tremor buttons)
+            <select value={variant} onChange={(e) => setVariant(e.target.value as TremorVariant)}>
+              {VARIANTS.map((v) => <option key={v.value} value={v.value}>{v.name}</option>)}
+            </select>
+          </label>
+        </section>
+
         <section className={`surface labeller-now${between ? '' : ' recording'}`} aria-live="polite">
           <div>
             <p className="muted">Now labelling</p>
             <p className="labeller-current">{currentName}</p>
-            {state && <p className="muted">{state.participant} · {state.session} · {state.windows_recorded} windows saved</p>}
+            {state && <p className="muted">{state.participant} · {state.session}
+              {state.variant ? ` · ${VARIANTS.find((v) => v.value === state.variant)?.name}` : ''}
+              {state.wrist ? ` · ${state.wrist} wrist` : ''}{state.strap ? ` · ${state.strap}` : ''}
+              {' '}· {state.windows_recorded} windows saved</p>}
           </div>
           {!between && (
             <div className="labeller-timer" aria-label={`${elapsed} seconds`}>
