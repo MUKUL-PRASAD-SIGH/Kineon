@@ -16,6 +16,10 @@ export type ExportFormat = 'pdf' | 'csv' | 'png'
 export type CaptureLabel = S['CaptureLabel']
 export type CaptureLabelName = CaptureLabel['label']
 export type CaptureState = S['CaptureState']
+export type TremorVariant = NonNullable<CaptureLabel['variant']>
+export type Alert = S['Alert']
+export type AlertVerdict = S['AlertVerdict']
+export type MonitorStatus = S['MonitorStatus']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
 export type Session = { patientId: string; clinicKey: string | null; live?: LiveLink }
@@ -64,6 +68,14 @@ export const capture = {
   get: (patientId: string) => call('GET', '/v2/capture/label?patient_id=' + enc(patientId)).then(json<CaptureState>),
 }
 
+/** The guardian's view: sustained-tremor alerts to confirm or mark as false positives. Demo-grade: no sign-in. */
+export const guardian = {
+  alerts: (patientId: string) => call('GET', `/v2/patients/${enc(patientId)}/alerts`).then(json<Alert[]>),
+  status: (patientId: string) => call('GET', `/v2/patients/${enc(patientId)}/status`).then(json<MonitorStatus>),
+  verdict: (alertId: string, body: AlertVerdict) =>
+    call('POST', `/v2/alerts/${enc(alertId)}/verdict`, { body }).then(json<Alert>),
+}
+
 export function doctorApi(patientId: string, clinicKey: string | null) {
   const base = `/v1/doctor/patients/${enc(patientId)}`
   const access = { clinicKey }
@@ -78,6 +90,7 @@ export function doctorApi(patientId: string, clinicKey: string | null) {
       }),
     report: (lang: Lang) => call('POST', `${base}/report?lang=${lang}`, access).then(json<Report>),
     queue: () => call('GET', `${base}/review-queue`, access).then(json<ReviewItem[]>),
+    alerts: () => call('GET', `/v2/doctor/patients/${enc(patientId)}/alerts`, access).then(json<Alert[]>),
     verdict: (id: string, label: Verdict) =>
       call('POST', `${base}/review-queue/${enc(id)}`, { ...access, body: { label } }).then(check),
     exportFile: async (format: ExportFormat) => {

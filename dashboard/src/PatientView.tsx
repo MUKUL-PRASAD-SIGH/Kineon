@@ -5,7 +5,7 @@ import LiveSharing from './LiveSharing'
 import Workspace, { Icon } from './Workspace'
 import {
   ApiError, doctorApi, link, sha256Hex, verify,
-  type Baseline, type ExportFormat, type Lang, type MedicalRecord, type Report, type ReviewItem,
+  type Alert, type Baseline, type ExportFormat, type Lang, type MedicalRecord, type Report, type ReviewItem,
   type LiveLink, type Session, type Timeline, type TimelinePoint, type Verdict, type VerifyResult,
 } from './api'
 
@@ -15,6 +15,11 @@ const num = (n: number | null | undefined) => (n == null ? '–' : n.toFixed(1))
 const when = (iso: string) => new Date(iso).toLocaleString()
 const RANGES = [[1, '1 day'], [7, '7 days'], [30, '30 days'], [0, 'All history']] as const
 const LANGS: [Lang, string][] = [['en', 'English'], ['hi', 'हिन्दी'], ['kn', 'ಕನ್ನಡ']]
+
+const ALERT_STATUS: Record<Alert['status'], string> = {
+  open: 'Waiting for an answer', tremor_confirmed: 'Tremor confirmed', false_positive: 'False positive',
+  unsure: 'Not sure',
+}
 
 /** Plain words for each reason the scorer withholds a window (see backend/app/sense/score.py). */
 const REASONS: Record<string, string> = {
@@ -53,6 +58,7 @@ export default function PatientView({ session, onExit, onLive }: {
   const [timeline, setTimeline] = useState<Timeline | null>(null)
   const [baseline, setBaseline] = useState<Baseline | null>(null)
   const [queue, setQueue] = useState<ReviewItem[]>([])
+  const [alerts, setAlerts] = useState<Alert[]>([])
   const [record, setRecord] = useState<MedicalRecord | null | undefined>(undefined)
   const [recordError, setRecordError] = useState(false)
   const [range, setRange] = useState(0)
@@ -74,8 +80,8 @@ export default function PatientView({ session, onExit, onLive }: {
 
   const refresh = useCallback(async () => {
     try {
-      const [t, b, q] = await Promise.all([api.timeline(), api.baseline(), api.queue()])
-      setTimeline(t); setBaseline(b); setQueue(q); setUpdatedAt(Date.now()); setOffline(false); setError(null)
+      const [t, b, q, a] = await Promise.all([api.timeline(), api.baseline(), api.queue(), api.alerts()])
+      setTimeline(t); setBaseline(b); setQueue(q); setAlerts(a); setUpdatedAt(Date.now()); setOffline(false); setError(null)
     } catch (e) {
       if (e instanceof ApiError) fail(e)
       else setOffline(true) // the server is unreachable: keep showing the last data and retry
@@ -340,6 +346,32 @@ export default function PatientView({ session, onExit, onLive }: {
             </ul>
           )}
           {queue.length > 8 && <p className="muted">{queue.length - 8} more not shown.</p>}
+        </section>
+
+        <section className="surface" id="alerts">
+          <div className="panel-heading"><h2>Alert log</h2>
+            <span className="count-label">{alerts.filter((a) => a.status === 'open').length} open</span></div>
+          <p className="muted">Sustained tremor-like episodes, and what the guardian or patient said about each.</p>
+          {alerts.length === 0 ? <p className="muted">No alerts.</p> : (
+            <div className="table-scroll">
+              <table>
+                <thead><tr><th>When</th><th>Windows</th><th>Mean score</th><th>Answer</th><th>Cause</th><th>Note</th><th>Medication</th></tr></thead>
+                <tbody>
+                  {alerts.map((a) => (
+                    <tr key={a.id}>
+                      <td>{when(a.started_at)}</td>
+                      <td>{a.tremor_windows}</td>
+                      <td>{num(a.mean_score)}</td>
+                      <td><span className={`status-chip alert-${a.status}`}>{ALERT_STATUS[a.status]}</span></td>
+                      <td>{a.cause ?? '—'}</td>
+                      <td className="notes">{a.note ?? '—'}</td>
+                      <td className="notes">{a.medication_note ?? '—'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </section>
 
         <section className="surface" id="export">
