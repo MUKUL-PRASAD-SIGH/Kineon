@@ -12,7 +12,6 @@ struct AccountView: View {
     @State private var doctorCode = ""
     @State private var recordToShare: AppModel.DoctorApproval?
     @State private var confirmLogout = false
-    @AppStorage("appearance") private var appearance: Appearance = .system
     @State private var editingContact: ContactEdit?
 
     struct ContactEdit: Identifiable { let contact: EmergencyContact; let isNew: Bool; var id: UUID { contact.id } }
@@ -190,14 +189,6 @@ struct AccountView: View {
                     }
                 }
 
-                Section {
-                    Picker(selection: $appearance) {
-                        ForEach(Appearance.allCases) { Text($0.title).tag($0) }
-                    } label: { tile("Appearance", "circle.lefthalf.filled", .indigo) }
-                } header: { Text("Display") } footer: {
-                    Text("System follows your iPhone's light or dark setting.")
-                }
-
                 Section("Apple Watch") {
                     row("Watch paired", "applewatch", model.watch.paired)
                     row("Kineon on watch", "app.badge.checkmark", model.watch.watchAppInstalled)
@@ -230,6 +221,7 @@ struct AccountView: View {
                 }
             }
             .navigationTitle("Account")
+            .toolbar { ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() } }
             .navigationDestination(isPresented: $showMedical) { MedicalDetailsView() }
             .sheet(item: $editingContact) { e in
                 EmergencyContactEditor(contact: e.contact, isNew: e.isNew,

@@ -3,7 +3,6 @@ import SwiftUI
 @main
 struct TremorTrackApp: App {
     @State private var model = AppModel()
-    @AppStorage("appearance") private var appearance: Appearance = .system
 
     init() { Alerts.shared.install() }
 
@@ -12,7 +11,7 @@ struct TremorTrackApp: App {
             RootView()
                 .environment(model)
                 .tint(.teal)
-                .preferredColorScheme(appearance.colorScheme)
+                .preferredColorScheme(model.colorScheme)
         }
     }
 }
@@ -69,12 +68,4 @@ extension RootView {
         0
         #endif
     }
-}
-
-/// The app's look, chosen in Account. System follows the iPhone's setting.
-enum Appearance: String, CaseIterable, Identifiable {
-    case system, light, dark
-    var id: Self { self }
-    var title: String { switch self { case .system: "System"; case .light: "Light"; case .dark: "Dark" } }
-    var colorScheme: ColorScheme? { switch self { case .system: nil; case .light: .light; case .dark: .dark } }
 }

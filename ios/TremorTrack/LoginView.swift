@@ -32,6 +32,7 @@ struct LoginView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .headerWash()
+        .appearanceOverlay()
         .sheet(item: $provider) { p in ProviderSheet(method: p) { model.signIn($0) } }
     }
 
