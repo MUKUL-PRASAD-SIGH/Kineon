@@ -315,6 +315,8 @@ class Episode(BaseModel):
 class MonitorStatus(BaseModel):
     patient_id: str
     sustained: bool  # an episode is in progress right now
+    concern: bool = False  # about a minute of tremor-like windows: show it, but nobody is called yet
+    concern_since: datetime | None = None  # first tremor-like window of that minute
     episode: Episode | None = None
     threshold: float
     baseline_score: float | None = None
