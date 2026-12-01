@@ -22,6 +22,7 @@ struct LiveView: View {
                         caption
                         trackButton
                         allDayToggle
+                        sessionToggle
                         footer
                     }
                 }
@@ -103,6 +104,19 @@ struct LiveView: View {
             .glassEffect(.regular, in: .rect(cornerRadius: 18))
             .disabled(!AllDayRecorder.isAvailable)
         }
+    }
+
+    /// For recording training data with the labeller: no time limit on live tracking, all-day recording off.
+    private var sessionToggle: some View {
+        Toggle(isOn: Binding(get: { tracker.recordingSession }, set: { tracker.setRecordingSession($0) })) {
+            VStack(alignment: .leading, spacing: 0) {
+                Text("Recording session").font(.footnote.bold())
+                Text(tracker.recordingSession ? "No time limit · All day off" : "For labelled recording")
+                    .font(.caption2).foregroundStyle(.secondary)
+            }
+        }
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .glassEffect(.regular, in: .rect(cornerRadius: 18))
     }
 
     private var allDayStatus: String {

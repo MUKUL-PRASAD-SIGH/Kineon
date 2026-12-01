@@ -24,6 +24,10 @@ final class WatchTracker {
     /// Live tracking runs a workout session, which costs as much battery as an indoor workout.
     /// shortcut: 30 minutes chosen to cover a symptom episode; all-day recording covers the rest.
     static let liveLimit: TimeInterval = 30 * 60
+
+    /// Recording session for collecting training data (docs/laptop-a-data-and-backend.md): no 30-minute limit,
+    /// and all-day recording off, because its late-arriving windows would mix with the labeller's labels.
+    private(set) var recordingSession = UserDefaults.standard.bool(forKey: "recordingSession")
     private let capture = MotionCapture()
     private let session = TrackingSession()
 
@@ -52,6 +56,24 @@ final class WatchTracker {
         state = .tracking
         liveSince = .now
         WKInterfaceDevice.current().play(.start)
+        scheduleAutoStop()
+    }
+
+    func setRecordingSession(_ on: Bool) {
+        recordingSession = on
+        UserDefaults.standard.set(on, forKey: "recordingSession")
+        if on {
+            if allDayOn { setAllDay(false) }
+            autoStop?.cancel()
+            autoStop = nil
+        } else if state == .tracking {
+            scheduleAutoStop()
+        }
+    }
+
+    private func scheduleAutoStop() {
+        autoStop?.cancel()
+        guard !recordingSession else { autoStop = nil; return }
         autoStop = Task { [weak self] in
             try? await Task.sleep(for: .seconds(Self.liveLimit))
             guard !Task.isCancelled, let self, self.state == .tracking else { return }
@@ -70,6 +92,7 @@ final class WatchTracker {
     // MARK: All-day recording
 
     func setAllDay(_ on: Bool) {
+        if on, recordingSession { setRecordingSession(false) }
         allDay.enabled = on
         allDayOn = on
         if on { allDay.arm(); AllDayRecorder.scheduleRefresh() }
