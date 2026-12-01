@@ -160,7 +160,7 @@ The ssl-wearables settings follow the Oxford fine-tuning script ([`downstream_ta
 
 ## Detection is history-aware
 
-The model decides each window; alerts don't. An alert needs a sustained episode: 3 tremor windows within 120 seconds, above the person's own usual score. A tremor-like window that matches the person's own recorded everyday movement is withheld first. So the model's job is to be right per window; the history layer turns that into few, meaningful alerts, and guardian answers on those alerts become new labels. Design: [`docs/clinical-methods-and-pivot.md`](docs/clinical-methods-and-pivot.md).
+The model decides each window; alerts don't. It works in two stages: about a minute of tremor-like windows (tremor, or the model's "not sure") shows a concern, and an alert needs a long, steady run (5-minute look-back, 70% tremor-like, steady frequency), above the person's own usual score. A tremor-like window that matches the person's own recorded everyday movement is withheld first. So the model's job is to be right per window; the history layer turns that into few, meaningful alerts, and guardian answers on those alerts become new labels. Design: [`docs/clinical-methods-and-pivot.md`](docs/clinical-methods-and-pivot.md).
 
 ## 4. Bring the model into the backend
 
