@@ -324,6 +324,31 @@ class MonitorStatus(BaseModel):
     open_alerts: int
 
 
+class DaySummary(BaseModel):
+    """One local day of watch readings (app/sense/daily.py). Minutes are window counts times ~10 s."""
+    date: date
+    worn_minutes: float          # every watch window that arrived
+    judged_minutes: float        # passed the quality gate
+    tremor_minutes: float        # confirmed tremor
+    possible_tremor_minutes: float  # the model was not sure; shown apart, never added to tremor
+    tremor_share: float | None = None  # tremor / judged
+    median_hz: float | None = None
+    median_score: float | None = None
+    high_score: float | None = None  # 90th percentile of tremor scores
+    worst_hour: int | None = None    # local hour (0-23) with the most tremor
+    hourly_tremor_minutes: list[float]  # 24 values, local hours
+    tremor_bouts: int
+    longest_bout_minutes: float
+    alerts: int
+
+
+class DailySummary(BaseModel):
+    patient_id: str
+    tz_offset_minutes: int
+    illustrative: bool = False
+    days: list[DaySummary]  # newest first
+
+
 AlertState = Literal["open", "tremor_confirmed", "false_positive", "unsure"]
 
 

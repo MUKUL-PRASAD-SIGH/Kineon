@@ -18,7 +18,7 @@ from app.report.render import chart_png, csv_bytes, pdf_bytes
 from app.report.summary import DISCLAIMER, compute, summary_text
 from app.trust.signing import Signer
 from app.voice.calm import VoiceFailed, VoiceUnavailable, synthesize
-from app.sense import exam, history, personal
+from app.sense import daily, exam, history, personal
 from app.sense.features import FEATURE_NAMES, extract
 from app.sense.model_gate import load_gate
 from app.sense.score import QUALITY_REASONS, score_window
@@ -26,7 +26,7 @@ from app.store.db import Store
 from app.twin.baseline import compute_baseline
 from app.schemas import (
     Account, Alert, AlertVerdict, AuthSession, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision,
-    CalmEvaluateRequest, GuardianInfo, GuardianInvite, GuardianLinkRequest, LoginRequest, PushTokenRequest,
+    CalmEvaluateRequest, DailySummary, GuardianInfo, GuardianInvite, GuardianLinkRequest, LoginRequest, PushTokenRequest,
     RegisterRequest,
     CalmOutcome, CaptureLabel, CaptureState, DoseEvent, ExamProfile, ExamRequest, MonitorStatus,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
@@ -291,6 +291,18 @@ def monitor_status(pid: str, _: dict = Depends(patient_or_guardian)):
                          concern_since=concern.since if concern else (episode.started_at if episode else None),
                          baseline_score=base, calibrated_activities=_calibration_status(pid).ready,
                          open_alerts=sum(a.status == "open" for a in store.alerts(pid)))
+
+
+def _daily(pid: str, days: int, tz_offset_minutes: int) -> DailySummary:
+    return DailySummary(patient_id=pid, tz_offset_minutes=tz_offset_minutes, illustrative=store.illustrative(pid),
+                        days=daily.summarise(store.history(pid), store.alerts(pid), days, tz_offset_minutes))
+
+
+@app.get("/v2/patients/{pid}/daily", response_model=DailySummary)
+def patient_daily(pid: str, days: int = Query(14, ge=1, le=90), tz_offset_minutes: int = Query(0, ge=-840, le=840),
+                  _: dict = Depends(patient_or_guardian)):
+    """Per day: time worn, minutes of tremor, its rhythm, worst hour and bouts. Watch readings only."""
+    return _daily(pid, days, tz_offset_minutes)
 
 
 @app.get("/v2/patients/{pid}/alerts", response_model=list[Alert])
@@ -700,6 +712,14 @@ def doctor_review_queue(pid: str, _: None = Depends(patient_file_access)):
 def doctor_verdict(pid: str, item_id: str, v: ReviewVerdict, _: None = Depends(patient_file_access)):
     if not (item_id.isdigit() and store.add_review(int(item_id), v, pid=pid)):
         raise HTTPException(status_code=404, detail="unknown review item")
+
+
+@app.get("/v2/doctor/patients/{pid}/daily", response_model=DailySummary)
+def doctor_daily(pid: str, days: int = Query(14, ge=1, le=90), tz_offset_minutes: int = Query(0, ge=-840, le=840),
+                 _: None = Depends(patient_file_access)):
+    """The same daily summary for the doctor's dashboard (clinic key)."""
+    _known(pid)
+    return _daily(pid, days, tz_offset_minutes)
 
 
 @app.get("/v2/doctor/patients/{pid}/alerts", response_model=list[Alert])
