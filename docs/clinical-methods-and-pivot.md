@@ -219,7 +219,7 @@ Not in this design yet: naming the activity (brushing, walking) as its own layer
 | Item | Why it matters | Needs |
 | --- | --- | --- |
 | Guardian alert screen in the iPhone and Android apps | The guardian page is a web stand-in | Swift and Kotlin work; Swift needs a Mac |
-| Push notifications to the guardian | Today the guardian page polls every 10 s | APNs needs the paid Apple Developer Program; Android uses FCM |
+| Push notifications to the guardian | Not planned: the team decided not to set up APNs or Firebase. The backend code exists but stays off | The `/guardian` page and the app's Guardian home check for alerts while open, and the apps show a local notification |
 | Calibration screen in the app | Today calibration goes through capture mode and a script | App work |
 | Guided exam screen with a metronome for the tapping task | Today the exam API needs windows sent to it | App work |
 | Turning answered alerts into training labels automatically | The guardian data flywheel | Backend + notebook (section 8, step 4) |
