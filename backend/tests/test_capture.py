@@ -97,3 +97,16 @@ def test_look_alike_detail_is_saved_with_windows_and_label_changes(capture_on):
     (row,) = _lines(capture_on)
     (change,) = _lines(capture_on, "labels.ndjson")
     assert row["label"] == "other" and row["detail"] == "auto_rickshaw" and change["detail"] == "auto_rickshaw"
+
+
+def test_tremor_variant_only_on_tremor_and_conditions_are_saved(capture_on):
+    base = {"patient_id": "cap-p", "participant": "p01", "session": "s1"}
+    assert client.post("/v2/capture/label", json=base | {"label": "brushing", "variant": "fast_fine"}).status_code == 422
+    ok = base | {"label": "tremor_mimic", "variant": "during_movement", "wrist": "left", "dominant_hand": False,
+                 "strap": "loose"}
+    assert client.post("/v2/capture/label", json=ok).status_code == 200
+    client.post("/v1/windows", json=_window(tremor=True))
+    (row,) = _lines(capture_on)
+    (change,) = _lines(capture_on, "labels.ndjson")
+    for d in (row, change):
+        assert (d["variant"], d["wrist"], d["dominant_hand"], d["strap"]) == ("during_movement", "left", False, "loose")

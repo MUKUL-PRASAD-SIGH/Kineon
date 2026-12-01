@@ -100,6 +100,8 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                     counts["relabelled_by_record_time"] += 1
                 label, detail = by_time["label"], by_time.get("detail")
                 w["participant"], w["session"] = by_time["participant"], by_time["session"]
+                for k in ("variant", "wrist", "dominant_hand", "strap"):
+                    w[k] = by_time.get(k)
             if label in DROPPED_LABELS:
                 dropped[f"label_{label}"] += 1
                 continue
@@ -120,6 +122,9 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                 "window_id": window_id, "participant": w.get("participant", "unassigned"),
                 "session": w.get("session", "unassigned"), "label": label, "detail": detail or "",
                 "y": int(label in TREMOR_LABELS),
+                "variant": w.get("variant") or "", "wrist": w.get("wrist") or "",
+                "dominant_hand": "" if w.get("dominant_hand") is None else str(bool(w["dominant_hand"])).lower(),
+                "strap": w.get("strap") or "",
                 "source": w.get("source"), "started_at": w.get("started_at"), "sample_rate_hz": fs,
                 "seconds": round(len(accel) / fs, 2), "synthetic": bool(w.get("synthetic", False)),
                 "rules_status": rules.status, "rules_reason": rules.reason or "",
