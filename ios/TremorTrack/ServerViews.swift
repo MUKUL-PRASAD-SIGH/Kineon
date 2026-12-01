@@ -146,8 +146,11 @@ struct GuardianAlertsCard: View {
     @ViewBuilder private func alertList(_ session: ServerSession) -> some View {
         let open = session.alerts.filter { $0.status == .open }
         Text(session.status == nil ? "Checking…"
-             : session.status!.sustained ? "Tremor-like movement is going on right now." : "Nothing sustained right now.")
-            .font(.headline).foregroundStyle(session.status?.sustained == true ? .red : .primary)
+             : session.status!.sustained ? "Tremor has kept a steady rhythm for several minutes. An alert is open."
+             : session.status!.concern ? "Watching: tremor-like movement for about a minute. Not confirmed yet, so no alert."
+             : "Nothing sustained right now.")
+            .font(.headline)
+            .foregroundStyle(session.status?.sustained == true ? .red : session.status?.concern == true ? .orange : .primary)
         if open.isEmpty { Text("No alerts waiting for an answer.").foregroundStyle(.secondary) }
         ForEach(open) { a in
             Divider()

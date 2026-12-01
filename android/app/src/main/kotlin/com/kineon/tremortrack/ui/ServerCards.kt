@@ -245,9 +245,14 @@ fun GuardianAlertsCard(model: AppModel) {
                 val status = session.status
                 Text(when {
                     status == null -> "Checking…"
-                    status.sustained -> "Tremor-like movement is going on right now."
+                    status.sustained -> "Tremor has kept a steady rhythm for several minutes. An alert is open."
+                    status.concern -> "Watching: tremor-like movement for about a minute. Not confirmed yet, so no alert."
                     else -> "Nothing sustained right now."
-                }, fontWeight = FontWeight.SemiBold, color = if (status?.sustained == true) Kc.Red else MaterialTheme.colorScheme.onSurface)
+                }, fontWeight = FontWeight.SemiBold, color = when {
+                    status?.sustained == true -> Kc.Red
+                    status?.concern == true -> Kc.Orange
+                    else -> MaterialTheme.colorScheme.onSurface
+                })
                 val open = session.alerts.filter { it.status == AlertState.OPEN }
                 if (open.isEmpty()) Text("No alerts waiting for an answer.", color = secondaryText)
                 open.forEach { a ->

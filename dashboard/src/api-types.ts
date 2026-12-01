@@ -218,7 +218,8 @@ export interface paths {
         };
         /**
          * Monitor Status
-         * @description Is a sustained episode in progress? Judged on the recent history, against the person's own baseline.
+         * @description Concern (about a minute of tremor-like windows) and sustained episode (a long, steady run, which opens an
+         *     alert), judged on the recent history against the person's own baseline.
          */
         get: operations["monitor_status_v2_patients__pid__status_get"];
         put?: never;
@@ -1558,6 +1559,13 @@ export interface components {
             patient_id: string;
             /** Sustained */
             sustained: boolean;
+            /**
+             * Concern
+             * @default false
+             */
+            concern: boolean;
+            /** Concern Since */
+            concern_since?: string | null;
             episode?: components["schemas"]["Episode"] | null;
             /** Threshold */
             threshold: number;

@@ -29,15 +29,20 @@ Say "detects and tracks tremor-like movement", never "detects Parkinson's" or "d
 **Now** ([`app/sense/history.py`](../backend/app/sense/history.py)):
 
 - **A window is a measurement; an episode is a finding.** Each window is still scored and shown, with its confidence band.
-- **An episode needs at least 3 tremor windows within 120 seconds.** One or two stray windows (a brush stroke, a bump in an auto-rickshaw) never alert.
-- **Each window must be above the person's own level:** at least the larger of a score of 20 and their usual score + 15.
-- **The usual score comes from before the look-back period**, so an episode can't raise its own bar. It needs at least 20 earlier readings; before that, only the floor of 20 applies.
+- **Two stages: concern first, an alert only when it keeps going.** A window is *tremor-like* when it is scored as tremor above the person's own level, or when the model was "not sure" (it leaned towards tremor, below its strict cutoff).
+  - **Concern:** 3 tremor-like windows within about a minute (60 s). The app and the guardian page show "Watching: tremor-like movement for about a minute. Not confirmed yet, so no alert." Nobody is called.
+  - **Alert:** a long, steady run over the last 5 minutes. At least 18 windows arrived (a silent watch proves nothing), 70% of them are tremor-like, with no gap longer than 60 s, at least 6 are confirmed tremor, and their frequency stays within 1.5 Hz of its median. Tremor keeps its rhythm; brushing, walking and hand exercises come and go and wander in frequency. In practice an alert takes about 3–4 minutes of continuous tremor.
+  - **Or it keeps coming back:** at least 3 separate bouts (each at least 3 tremor-like windows) within 15 minutes, with one rhythm across them (at least 6 confirmed windows, frequency within 1.5 Hz). Rest tremor returns every time the hand rests; brushing or a forced shake happens once and does not come back.
+  - **Checked on real recordings, 1 Dec 2026** (replayed in order with the model at tremor 0.8 / not sure 0.5): the team's brushing, waving, typing, stirring, writing and walking gave no alert (one brushing session showed concern). Monipar: concern in 15 of 28 patient recordings with real tremor, 1 of 86 patient recordings without tremor, 0 of 56 healthy. It gave an alert in 2 of 28 tremor recordings and in none of the others. Monipar has only about 6 minutes of rest per recording, in at most 3 bouts, so it cannot show how often longer wear alerts.
+- **Why two stages:** the deployed model is strict per window (tremor only at p ≥ 0.995), so it misses most single windows of slight tremor. Its "not sure" windows still carry the signal. Concern uses them early, and the long, steady run is what makes it sure.
+- **Each window must be above the person's own level:** at least the larger of a score of 10 and their usual score + 15. The floor was 20; slight Parkinson's tremor on a smartwatch scores about 8 (Monipar, `public-datasets.md`), so 20 blocked it.
+- **The usual score comes from before the look-back period**, so an episode can't raise its own bar. It needs at least 20 earlier readings; before that, only the floor of 10 applies.
 - **For someone who already has tremor,** an alert therefore means "worse than usual", not "tremor again".
 - **Only watch windows count.** Phone tests are on-demand checks, not continuous wear.
 - **Episodes merge:** a new episode within 10 minutes of an open alert extends it instead of alerting again.
-- **`GET /v2/patients/{pid}/status`** says whether an episode is in progress, with the threshold and baseline used.
+- **`GET /v2/patients/{pid}/status`** says whether there is concern (`concern`, `concern_since`) and whether an episode is in progress (`sustained`), with the threshold and baseline used.
 
-These numbers (3 windows, 120 s, 20, +15, 10 minutes) are first guesses, marked `shortcut:` in the code. The guardian verdicts are the data to tune them with (section 8).
+These numbers (3 in 60 s; 5 minutes, 18 windows, 70%, 60 s gap, 6 confirmed, 1.5 Hz; 3 bouts in 15 minutes; 10, +15, 10 minutes) are first guesses, marked `shortcut:` in the code. The guardian verdicts are the data to tune them with (section 8).
 
 ## 3. Personal movement baselines
 
@@ -63,9 +68,11 @@ On synthetic data, brushing windows that the rules wrongly score as tremor match
 flowchart LR
   W["Watch windows<br/>every 10 s"] --> S["Score each window<br/>quality, rules or model"]
   S --> P["Personal movement filter<br/>matches own brushing? withhold"]
-  P --> H["History<br/>3 tremor windows in 120 s,<br/>above own baseline"]
-  H -- "no episode" --> N["Shown on charts only"]
-  H -- "episode" --> A["Alert"]
+  P --> H["History<br/>above own baseline"]
+  H -- "3 tremor-like in 60 s" --> C["Concern: shown,<br/>nobody called"]
+  H -- "nothing" --> N["Shown on charts only"]
+  C -- "steady run over 5 min" --> A
+  A["Alert"]
   A --> G["Guardian calls the patient"]
   G --> V{"Answer"}
   V -- "It was tremor" --> L["Alert log"]
@@ -210,7 +217,7 @@ Not in this design yet: naming the activity (brushing, walking) as its own layer
    Send what you find to Laptop C as a recording request ("more fast-fine tremor", "more loose-strap brushing").
 3. **Don't tune on the test.** The cutoffs are chosen on training participants only; keep it that way. Don't change `MAX_FALSE_TREMOR` after seeing results.
 4. **After alerts are in use,** export the windows inside each answered alert (the backend now keeps raw windows). Add them as training data: false positives as not tremor, with the guardian's cause as the look-alike tag. Confirmed tremor stays out of training until a clinician confirms it. A notebook section for this is planned.
-5. **Tune the history thresholds** (3 windows, 120 s, +15) on answered alerts. Count how many alerts were false positives at each setting, and pick the setting that keeps confirmed episodes while removing most false positives.
+5. **Tune the history thresholds** (concern 3 in 60 s; alert 5 minutes, 70%, 1.5 Hz; +15) on answered alerts. Count how many alerts were false positives at each setting, and pick the setting that keeps confirmed episodes while removing most false positives.
 6. **Test the personal filter properly,** once enough people have calibration recordings. For each held-out person, build their profile from one session and test on another, and report how many look-alikes it removes and whether any tremor window is lost.
 7. **Leave `features.py` alone** unless you bump `FEATURE_VERSION` and rebuild the training set.
 

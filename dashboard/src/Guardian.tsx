@@ -184,8 +184,12 @@ export default function Guardian() {
               </select>
             </label>
             {status && (
-              <p className={status.sustained ? 'error' : 'muted'}>
-                {status.sustained ? 'Tremor-like movement is going on right now.' : 'Nothing sustained right now.'}
+              <p className={status.sustained ? 'error' : status.concern ? 'concern' : 'muted'}>
+                {status.sustained
+                  ? 'Tremor has kept a steady rhythm for several minutes. An alert is open.'
+                  : status.concern
+                    ? 'Watching: tremor-like movement for about a minute. Not confirmed yet, so no alert.'
+                    : 'Nothing sustained right now.'}
                 {' '}Alert level: score {status.threshold}
                 {status.baseline_score != null ? ` (their usual is ${status.baseline_score})` : ' (no personal baseline yet)'}.
                 {status.calibrated_activities.length > 0 && ` Personal movements on file: ${status.calibrated_activities.join(', ')}.`}

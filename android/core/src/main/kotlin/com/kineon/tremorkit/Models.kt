@@ -312,6 +312,9 @@ data class Episode(
 data class MonitorStatus(
     @SerialName("patient_id") val patientId: String,
     @SerialName("sustained") val sustained: Boolean,
+    // About a minute of tremor-like windows: shown, but nobody is called until a long, steady run makes it sustained.
+    @SerialName("concern") val concern: Boolean = false,
+    @SerialName("concern_since") @Serializable(with = InstantSerializer::class) val concernSince: Instant? = null,
     @SerialName("episode") val episode: Episode? = null,
     @SerialName("threshold") val threshold: Double,
     @SerialName("baseline_score") val baselineScore: Double? = null,

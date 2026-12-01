@@ -161,6 +161,9 @@ public struct Episode: ContractModel, Equatable, Sendable {
 public struct MonitorStatus: ContractModel, Equatable, Sendable {
     public var patientId: String
     public var sustained: Bool
+    /// About a minute of tremor-like windows: shown, but nobody is called until a long, steady run makes it sustained.
+    public var concern: Bool
+    public var concernSince: Date?
     public var episode: Episode?
     public var threshold: Double
     public var baselineScore: Double?
@@ -168,7 +171,8 @@ public struct MonitorStatus: ContractModel, Equatable, Sendable {
     public var openAlerts: Int
 
     enum CodingKeys: String, CodingKey, CaseIterable {
-        case patientId = "patient_id", sustained, episode, threshold, baselineScore = "baseline_score"
+        case patientId = "patient_id", sustained, concern, concernSince = "concern_since", episode, threshold
+        case baselineScore = "baseline_score"
         case calibratedActivities = "calibrated_activities", openAlerts = "open_alerts"
     }
     public static let schemaName = "MonitorStatus"

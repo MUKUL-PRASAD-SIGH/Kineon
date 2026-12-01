@@ -281,9 +281,14 @@ def clear_calibration(pid: str, _: dict = Depends(patient_or_guardian)):
 
 @app.get("/v2/patients/{pid}/status", response_model=MonitorStatus)
 def monitor_status(pid: str, _: dict = Depends(patient_or_guardian)):
-    """Is a sustained episode in progress? Judged on the recent history, against the person's own baseline."""
-    episode, bar, base = history.find_episode(store.history(pid))
+    """Concern (about a minute of tremor-like windows) and sustained episode (a long, steady run, which opens an
+    alert), judged on the recent history against the person's own baseline."""
+    points = store.history(pid)
+    episode, bar, base = history.find_episode(points)
+    concern = history.find_concern(points)
     return MonitorStatus(patient_id=pid, sustained=episode is not None, episode=episode, threshold=round(bar, 1),
+                         concern=concern is not None or episode is not None,
+                         concern_since=concern.since if concern else (episode.started_at if episode else None),
                          baseline_score=base, calibrated_activities=_calibration_status(pid).ready,
                          open_alerts=sum(a.status == "open" for a in store.alerts(pid)))
 

@@ -749,7 +749,7 @@
     "/v2/patients/{pid}/status": {
       "get": {
         "summary": "Monitor Status",
-        "description": "Is a sustained episode in progress? Judged on the recent history, against the person's own baseline.",
+        "description": "Concern (about a minute of tremor-like windows) and sustained episode (a long, steady run, which opens an\nalert), judged on the recent history against the person's own baseline.",
         "operationId": "monitor_status_v2_patients__pid__status_get",
         "parameters": [
           {
@@ -4862,6 +4862,23 @@
           "sustained": {
             "type": "boolean",
             "title": "Sustained"
+          },
+          "concern": {
+            "type": "boolean",
+            "title": "Concern",
+            "default": false
+          },
+          "concern_since": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Concern Since"
           },
           "episode": {
             "anyOf": [
