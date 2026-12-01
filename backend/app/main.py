@@ -11,6 +11,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import Response
 
 from app import auth as authz
+from app import clinical
 from app.calm import decide
 from app.capture import Capture
 from app.notify import Notifier
@@ -28,7 +29,8 @@ from app.schemas import (
     Account, Alert, AlertVerdict, AuthSession, Baseline, CalibrationStatus, CalibrationWindow, CalmDecision,
     CalmEvaluateRequest, DailySummary, GuardianInfo, GuardianInvite, GuardianLinkRequest, LoginRequest, PushTokenRequest,
     RegisterRequest,
-    CalmOutcome, CaptureLabel, CaptureState, DoseEvent, ExamProfile, ExamRequest, MonitorStatus,
+    CalmOutcome, CaptureLabel, CaptureState, ClinicalCase, ClinicalReplay, ClinicalReplayRequest, DoseEvent,
+    ExamProfile, ExamRequest, MonitorStatus,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
     LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, LivePhoneDay, LivePhoneReading,
     MedicalRecord, ModelDecision, ModelInfo,
@@ -291,6 +293,61 @@ def monitor_status(pid: str, _: dict = Depends(patient_or_guardian)):
                          concern_since=concern.since if concern else (episode.started_at if episode else None),
                          baseline_score=base, calibrated_activities=_calibration_status(pid).ready,
                          open_alerts=sum(a.status == "open" for a in store.alerts(pid)))
+
+
+# --- Clinical replay (app/clinical.py): a real patient's recording played through the watch path. Off unless
+# KINEON_CLINICAL_REPLAY=1; for a demo patient on a demo server.
+
+def _replay_window(w: MotionWindow) -> None:
+    """The /v1/windows path for a watch window, without capture: replayed data must never become training data."""
+    store.add_score(w.patient_id, w.started_at, _score(w), raw=w)
+    _monitor(w.patient_id)
+
+
+def _replay_on() -> None:
+    if not clinical.enabled():
+        raise HTTPException(status_code=403, detail="Clinical replay is off. Start the backend with "
+                                                    "KINEON_CLINICAL_REPLAY=1 to use it.")
+
+
+@app.get("/v2/clinical-cases", response_model=list[ClinicalCase])
+def clinical_cases(_: dict = Depends(signed_in)):
+    """Real patients' recordings available for replay (empty when replay is off or no cases are installed)."""
+    return clinical.cases() if clinical.enabled() else []
+
+
+@app.post("/v2/patients/{pid}/clinical-replay", response_model=ClinicalReplay, status_code=201)
+def start_clinical_replay(pid: str, r: ClinicalReplayRequest, _: dict = Depends(patient_or_guardian)):
+    """Play a case into this patient's history, one window every seconds_between, as if the watch sent it."""
+    _replay_on()
+    if store.illustrative(pid):
+        raise HTTPException(status_code=403, detail="the illustrative patient cannot receive readings")
+    case = clinical.load(r.case_id)
+    if case is None:
+        raise HTTPException(status_code=404, detail="unknown clinical case")
+    replay = clinical.start(pid, case, r.seconds_between, _replay_window)
+    if replay is None:
+        raise HTTPException(status_code=409, detail="a replay is already running for this patient")
+    store.add_audit(pid, f"clinical_replay:{case['id']}")
+    return replay.status()
+
+
+@app.get("/v2/patients/{pid}/clinical-replay", response_model=ClinicalReplay)
+def clinical_replay_status(pid: str, _: dict = Depends(patient_or_guardian)):
+    replay = clinical.get(pid)
+    if replay is None:
+        raise HTTPException(status_code=404, detail="no clinical replay for this patient")
+    return replay.status()
+
+
+@app.delete("/v2/patients/{pid}/clinical-replay", response_model=ClinicalReplay)
+def stop_clinical_replay(pid: str, _: dict = Depends(patient_or_guardian)):
+    replay = clinical.get(pid)
+    if replay is None:
+        raise HTTPException(status_code=404, detail="no clinical replay for this patient")
+    replay.stop()
+    replay.join(2)
+    return replay.status()
 
 
 def _daily(pid: str, days: int, tz_offset_minutes: int) -> DailySummary:

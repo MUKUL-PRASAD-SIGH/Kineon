@@ -468,3 +468,42 @@ class GuardianInfo(BaseModel):
 class PushTokenRequest(BaseModel):
     platform: Literal["apns", "fcm"]
     token: str = Field(min_length=10, max_length=4096)
+
+
+class ClinicalCaseSource(BaseModel):
+    dataset: str
+    citation: str
+    licence: str
+    url: str
+
+
+class ClinicalCase(BaseModel):
+    """A real patient's recorded watch data from a public clinical dataset (app/clinical.py)."""
+    id: str
+    title: str
+    person: str  # who was recorded, as the dataset describes them (no names)
+    description: str
+    source: ClinicalCaseSource
+    windows: int
+    duration_s: float
+    clinician_tremor_windows: int  # windows a clinician graded as tremor
+
+
+class ClinicalReplayRequest(BaseModel):
+    case_id: str = Field(min_length=1, max_length=80)
+    seconds_between: float = Field(10.0, ge=0.0, le=10.0)  # 10 = real time, as the watch sends windows
+
+
+class ClinicalReplay(BaseModel):
+    patient_id: str
+    case: ClinicalCase
+    label: str  # show this on screen while the replay's readings are visible
+    running: bool
+    played: int
+    total: int
+    seconds_between: float
+    started_at: datetime
+    clinician_tremor_played: int  # of the windows played, how many the clinician graded tremor
+    current_exercise: str | None = None
+    current_clinician_grade: int | None = None  # 0 none, 1 slight, 2 mild; None where not graded
+    error: str | None = None
