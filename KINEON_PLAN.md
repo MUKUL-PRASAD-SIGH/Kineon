@@ -14,6 +14,17 @@ Last updated: 29 Nov 2026. The Android work was done on the feature branch `andr
 | Android (E1–E5) | E1, E1b, E3, E4 code written. E2 code written, not run on a device. E5 (Wear OS) not started. See "Android status and handover". |
 | Phase 8 (stretch) | Not started. |
 
+**What is left, in order** (each item links to its task below; tick the task, not this list):
+
+1. Gate: P0.1 rules answer, P0.2 iPhone/Watch on hardware, P0.3 keys and PADS, P0.4 CI. Android: run the emulator checklist (E1/E2).
+2. Critical path, brushing vs tremor: B1 capture → D2 team recordings → B2 features v2 → B3 train and evaluate → B4 integrate.
+3. Live path: C1 WebSocket `/v2` → A2 watch 1 s frames → C2 stage view → C3 quality light and naive panel → A3 live screens. UI0 tokens first.
+4. Doctor view, Calm and trust: B5 baseline v1, C4 doctor view, D1 + A4 Calm Mode, D3 report QR, C5 verify page and tamper demo, B6 PADS replay.
+5. Deploy and security: C6 Docker/AWS with laptop fallback, C7 minimum auth.
+6. Android remaining: real-phone runs (E2), quality light, WorkManager retry, instrumented sensor test, unit-conversion test, CI job; Wear OS (E5) is stretch.
+7. Polish: A5 phone test polish, UI/UX checklist, native-speaker review of hi/kn (Tamil optional), D4 slides.
+8. Phase 6 freeze and 3 clean runs, Phase 7 rehearsals, then Phase 8 stretch only after Phase 7 passes.
+
 > **⚠ Handover note for the next person:** the Android app has **never been run on an emulator or a phone**. Its code compiles, `./gradlew test assembleDebug lintDebug` passes (51 JVM tests, 0 lint errors), and the API client passed 6 live tests against the real backend. The screens themselves have not been seen. **Before building any further Android feature, run the manual emulator checklist in "Android status and handover" and fix what breaks.** It was skipped on 29 Nov because the build machine had no disk space for an emulator.
 
 ## Executive summary
@@ -297,6 +308,10 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
 ### Phase 1 — H0–H2 Foundation (all four streams in parallel)
 
 - [ ] **A1 Install and smoke test \[P, A\]** — install fresh build to iPhone and Watch; start a workout session; confirm samples arrive at the phone. Test: phone counter `windowsReceived` increases every 10 s. Acceptance: 3 consecutive windows scored by the backend.
+  - [ ] Install a fresh build on the iPhone and Watch.
+  - [ ] Start a workout session and confirm samples arrive at the phone.
+  - [ ] Test: phone counter `windowsReceived` increases every 10 s.
+  - [ ] Acceptance: 3 consecutive windows scored by the backend.
 
 - [ ] **B1 Capture mode for training data \[P, B\]**
   - [ ] 1. Add `KINEON_CAPTURE_DIR`. When set, `POST /v2/capture` stores raw accel + gyro, sample rate, timestamps, `participant_id`, `session_id` and `label` as NDJSON.
@@ -317,8 +332,16 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] 1. Generate Calm Mode scripts and the weekly summary in Kannada, Hindi and English with ElevenLabs.
   - [ ] 2. Save to `KINEON_VOICE_CACHE` (hand-made `kn.mp3` is served first) and to the phone bundle.
   - [ ] 3. Ask a native speaker to check both scripts; record who checked.
+  - [ ] Optional: Tamil strings and audio (listed as missing in the audit; not needed for the demo).
   - [ ] Test: `GET /v1/calm/script?lang=kn` returns audio with no API key set.
   - [ ] Acceptance: audio plays offline on laptop and phone.
+
+- [ ] **UI0 Design tokens \[P, D with A, H0–H2\]** (see "Professional UI/UX system")
+  - [ ] 1. Write `design/tokens.json` with the colours, type sizes, radius and spacing from that section.
+  - [ ] 2. Export it to CSS variables (dashboard), Swift (iOS) and Compose. Android's `ui/Theme.kt` already uses the same colour values, typed by hand.
+  - [ ] 3. Mock up the Live stage view and Watch screen before coding, so A and C build to the same picture.
+  - [ ] Test: a script checks the exported files match `tokens.json`.
+  - [ ] Acceptance: dashboard, iPhone and Android all take their colours from the tokens.
 
 ### Phase 2 — H2–H6 Live path end to end
 
@@ -378,6 +401,10 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Acceptance: loosening the strap turns the light red within 3 s.
 
 - [ ] **A3 Live screens on phone and watch \[P, A\]** — Watch: big score, light, "Not enough data" text for refusals (never 0). Phone Today card shows the same verdict. Test: snapshot tests for the three light states. Acceptance: no screen ever shows a numeric zero for a refused window.
+  - [ ] Watch: big score, light, "Not enough data" text for refusals (never 0).
+  - [ ] Phone Today card shows the same verdict (iPhone now; Android once C3 exists).
+  - [ ] Test: snapshot tests for the three light states.
+  - [ ] Acceptance: no screen ever shows a numeric zero for a refused window.
 
 - [ ] 🟡 **E1 Android: project skeleton \[P, D — see Android plan\]** — Kotlin + Compose app, OpenAPI-generated client, connects to `/v1/phone-test`. Acceptance: an emulator posts a synthetic window and shows the result.
   - [x] Kotlin + Compose app with `:core` and `:app` modules (`android/`, builds with `./gradlew assembleDebug`).
@@ -395,6 +422,13 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Acceptance: seeded patient shows a band; a fresh patient shows "Still learning".
 
 - [ ] **C4 Doctor view polish \[S after C2, C\]** — baseline band on the history chart, dose markers, "2 h after dose" observational insight line, review queue with verdict buttons, "Illustrative data" banner on the demo patient. Test: Playwright opens `demo-patient`, checks the banner and 3 sections render. Acceptance: one screen answers "is the medicine working?" without scrolling on a 1080p projector.
+  - [ ] Baseline band on the history chart.
+  - [ ] Dose markers.
+  - [ ] "2 h after dose" observational insight line.
+  - [ ] Review queue with verdict buttons.
+  - [ ] "Illustrative data" banner on the demo patient.
+  - [ ] Test: Playwright opens `demo-patient`, checks the banner and 3 sections render.
+  - [ ] Acceptance: one screen answers "is the medicine working?" without scrolling on a 1080p projector.
 
 - [ ] **A4 Calm Mode end to end \[S after D1, A\]**
   - [ ] 1. When `/v1/patients/{id}/calm/evaluate` returns `trigger`, the Watch plays the breathing haptic (one tap in, two out).
@@ -404,6 +438,11 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Acceptance: on stage, Calm starts within 3 s of the trigger.
 
 - [ ] **D3 Report v2 \[P, D\]** — one-page PDF: header, baseline band chart, dose timeline, abstention summary ("132 windows not scored: 80 movement, 52 loose watch"), disclaimer, and a QR code to `/verify/<digest>`. Test: `test_report_export.py` extended to decode the QR and match the digest. Acceptance: a printed copy scans on a phone.
+  - [ ] One-page PDF: header, baseline band chart, dose timeline.
+  - [ ] Abstention summary ("132 windows not scored: 80 movement, 52 loose watch") and disclaimer.
+  - [ ] QR code to `/verify/<digest>`.
+  - [ ] Test: `test_report_export.py` extended to decode the QR and match the digest.
+  - [ ] Acceptance: a printed copy scans on a phone.
 
 - [ ] 🟡 **E2 Android phone test \[S after E1, D\]** — 30 s accelerometer capture, `/v1/phone-test`, result screen with light and refusal text. Test: instrumented test with a fake sensor feed. Acceptance: real Android phone, three runs: still → low score; shaking at 5 Hz → scored; phone on table → "Not enough data".
   - [x] 30 s accelerometer capture (`PhoneMotionSource.kt`, `SensorManager` at 20 000 µs, m/s² ÷ 9.80665 → g; rate measured from timestamps; recordings under 45 Hz refused).
@@ -422,6 +461,10 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Acceptance: the replay works with the Wi-Fi off.
 
 - [ ] **C5 Verify page and tamper demo \[P, C\]** — public `/verify` page: drop a file, it is hashed in the browser, then `GET /v1/verify/{digest}`. Ship a `tampered.pdf` (one number changed) for the stage. Test: Playwright uploads both files: original "Issued by Kineon", edited "Not issued". Acceptance: works on a judge's phone via the QR.
+  - [ ] Public `/verify` page: drop a file, hash it in the browser, then `GET /v1/verify/{digest}`.
+  - [ ] Ship a `tampered.pdf` (one number changed) for the stage.
+  - [ ] Test: Playwright uploads both files: original "Issued by Kineon", edited "Not issued".
+  - [ ] Acceptance: works on a judge's phone via the QR.
 
 - [ ] **C6 Deploy with a fallback \[P, C\]**
   - [ ] 1. `backend/Dockerfile` and `docker-compose.yml` (backend + built dashboard behind Caddy with HTTPS).
@@ -431,10 +474,25 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Acceptance: both paths rehearsed twice.
 
 - [ ] **C7 Minimum auth hardening \[P, C\]** — require `X-Patient-Device-Key` on all `/v1/patients/{id}/*` writes for non-illustrative patients; rate-limit link-code attempts (5 per link, 20 per IP per hour); log the doctor name with each export. Test: new tests for 401 and 429. Acceptance: README "Known limits" updated honestly.
+  - [ ] Require `X-Patient-Device-Key` on all `/v1/patients/{id}/*` writes for non-illustrative patients.
+  - [ ] Rate-limit link-code attempts (5 per link, 20 per IP per hour).
+  - [ ] Log the doctor name with each export.
+  - [ ] Test: new tests for 401 and 429.
+  - [ ] Acceptance: README "Known limits" updated honestly.
 
 - [ ] **A5 Phone-only 30 s test polish \[P, A\]** — guided countdown, hold-steady instructions in en/hi/kn, result with the light. Acceptance: a non-team person completes it unaided.
+  - [ ] Guided countdown.
+  - [ ] Hold-steady instructions in en/hi/kn.
+  - [ ] Result with the quality light.
+  - [ ] Same polish on the Android phone test (`PhoneTestScreen.kt`).
+  - [ ] Test: screenshot check of each phase (ready, recording, result, refusal).
+  - [ ] Acceptance: a non-team person completes it unaided.
 
 - [ ] **D4 Slides and storyboard \[P, D\]** — update the deck with real screenshots, the real evaluation numbers from B3, and the architecture diagram from this doc.
+  - [ ] Update the deck with real screenshots.
+  - [ ] Add the real evaluation numbers from B3, with N.
+  - [ ] Add the architecture diagram from this doc.
+  - [ ] Acceptance: every number on a slide traces to a report file or test output.
 
 ### Phase 6 — H18–H21 Integration freeze (sequential, everyone)
 
@@ -578,25 +636,34 @@ One design language across Watch, iPhone, Android and the dashboard: calm clinic
 
 **Rules**
 
-- A refused window always shows the reason in words, never 0 and never an empty chart.
-- Every status has colour + icon + text (colour-blind safe). Check contrast ≥ 4.5:1.
-- Every illustrative or replayed screen carries a ribbon: "Illustrative data" or "Real patient data · PADS".
-- Every report and insight ends with "Tracking report, not a diagnosis."
-- Large touch targets (≥ 48 px) and Dynamic Type / font scaling for older users with tremor.
-- Language switch (EN / हिन्दी / ಕನ್ನಡ) visible on the first screen, not buried in settings.
+- [ ] A refused window always shows the reason in words, never 0 and never an empty chart.
+- [ ] Every status has colour + icon + text (colour-blind safe). Check contrast ≥ 4.5:1.
+- [ ] Every illustrative or replayed screen carries a ribbon: "Illustrative data" or "Real patient data · PADS".
+- [ ] Every report and insight ends with "Tracking report, not a diagnosis."
+- [ ] Large touch targets (≥ 48 px) and Dynamic Type / font scaling for older users with tremor.
+- [ ] Language switch (EN / हिन्दी / ಕನ್ನಡ) visible on the first screen, not buried in settings.
 
 **Screens to polish, in order of judge visibility**
 
-1. Dashboard Live stage view (projector, dark mode).
-2. Doctor 14-day view and the PDF report.
-3. Watch live screen and Calm screen.
-4. Phone Today screen and the 30 s phone test.
-5. Verify page (seen on a judge's phone).
-6. Android phone test.
+- [ ] 1. Dashboard Live stage view (projector, dark mode).
+- [ ] 2. Doctor 14-day view and the PDF report.
+- [ ] 3. Watch live screen and Calm screen.
+- [ ] 4. Phone Today screen and the 30 s phone test.
+- [ ] 5. Verify page (seen on a judge's phone).
+- [ ] 6. Android phone test.
 
 **Dashboard implementation:** keep React + Vite. Add Tailwind CSS and shadcn/ui-style components for cards, tabs and buttons; keep the canvas live charts hand-drawn for 30 fps. Add loading skeletons, an offline banner and an error card with a retry button.
 
+- [ ] Tailwind CSS and shadcn/ui-style cards, tabs and buttons.
+- [ ] Loading skeletons, offline banner, and an error card with a retry button.
+- [ ] Dark stage mode for the projector.
+
 **UI tests:** Playwright screenshots of the 5 web screens at 1920×1080 and 390×844; Xcode snapshot tests for the 3 light states; one usability check with a non-team person over 50 on the phone test.
+
+- [ ] Playwright screenshots of the 5 web screens at 1920×1080 and 390×844.
+- [ ] Xcode snapshot tests for the 3 light states.
+- [ ] Android screenshot or Compose UI tests for the same 3 light states (needs an emulator).
+- [ ] Usability check with a non-team person over 50 on the phone test (iPhone and Android).
 
 First move: lay out the Live stage view and Watch screen as mock-ups before coding (H0–H2), so A and C build to the same picture.
 
