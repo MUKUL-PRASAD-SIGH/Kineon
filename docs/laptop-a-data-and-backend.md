@@ -76,7 +76,7 @@ uv sync
 uv run pytest -q
 ```
 
-`uv sync` takes a minute the first time. The tests should end with `130 passed` (or more).
+`uv sync` takes a minute the first time. The tests should end with `135 passed` (or more).
 
 ### A5. Install the dashboard
 
