@@ -341,6 +341,16 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
 .look-alike-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
 .label-button.look-alike { min-height: 52px; align-content: center; }
 
+.model-panel h2 { margin: 0; }
+.model-panel > p { margin: 4px 0 10px; font-size: .9rem; }
+.model-panel { overflow-x: auto; }
+.model-table { width: 100%; border-collapse: collapse; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.model-table th, .model-table td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.decision { display: inline-block; padding: 2px 8px; border-radius: 999px; font-weight: 600; font-size: .8rem; background: #eef0f3; color: #3d4550; }
+.decision-tremor { background: #ffe6e1; color: #9c2b14; }
+.decision-not_tremor { background: #e3f5ea; color: #1d6b3c; }
+.decision-not_sure { background: #fff4d6; color: #7a5600; }
+
 /* Alerts (doctor log and guardian page) */
 .alert-open { background: #fff1e6; color: #8a4316; }
 .alert-tremor_confirmed { background: #fde8ec; color: #93263f; }

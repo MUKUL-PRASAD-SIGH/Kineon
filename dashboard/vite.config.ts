@@ -5,7 +5,7 @@ import { defineConfig } from 'vite'
 // The phone uses the backend directly.
 const proxy = {
   '^/v1/(doctor|links|verify)(/|$)': 'http://localhost:8000',
-  '^/v2/(capture|patients|alerts|doctor|auth|guardian)(/|$)': 'http://localhost:8000',
+  '^/v2/(capture|model|patients|alerts|doctor|auth|guardian)(/|$)': 'http://localhost:8000',
 }
 
 export default defineConfig({

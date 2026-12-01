@@ -332,6 +332,8 @@ Post in the team chat: the number of windows and participants from A21, and the 
 
 ### A26. Receive the model
 
+✅ **Done 1 Dec 2026:** `xgb-fv2-20261201-1421` (XGBoost) is in `backend/data/models/laptop-b/`. The notebook picked ssl-wearables, but on held-out team people it called brushing tremor 69%, stirring and writing 100%, waving 60%; XGBoost had 0% false tremor on every look-alike, so XGBoost is deployed. Its training set's `windows.csv` SHA-256 starts `0d81e481`, the fixed PADS conversion.
+
 Person B gives you two files for the winning model, for example:
 
 - `xgb-fv2-<time>.onnx` and `xgb-fv2-<time>.meta.json` if XGBoost won, or
@@ -362,14 +364,23 @@ You should see `"active":true`, the model name, two cutoffs, and `"synthetic_dat
 
 ### A29. Test it on the wrist
 
-With the iPhone pointed at the laptop (A10) and **Start live** on the watch:
+With the iPhone pointed at the laptop (A10) and **Start live** on the watch, keep the backend in capture mode as well (add `KINEON_CAPTURE_DIR=data/capture KINEON_DB=data/capture.db` to the A27 command) and label with a **new participant code**, so the test is on a person the model never saw.
 
-- Brush teeth for 30 s: the watch and iPhone should show **Not enough data**, not a score.
-- Imitate a steady tremor for 30 s: a score should appear.
+- Watch each window's decision live: the labeller page shows a **Model decisions** table (model answer, tremor probability, the rules, what the app showed), and the iPhone's Summary shows a **Model check** card. Both update every few seconds.
+- Brush teeth for 60 s: the watch and iPhone should show **Not enough data**, not a score. 1 Dec 2026, p03: 5 of 5 windows not tremor (the rules would have shown 94 and 86).
+- Imitated tremor will usually **not** score: the model needs probability ≥ 0.995, and imitations peaked at 0.13. That is expected; use the replay in A30 to show tremor.
 
 ### A30. Rehearse for the demo
 
 Do the brushing moment at least 10 times. If it fails more than once, demo with the rules (start the backend without `KINEON_MODEL`) and use the backup video.
+
+**Show real tremor by replaying a PADS patient.** Set the iPhone's **Account → Patient ID** to `pads-replay` (never `capture-rig` or a real person's id), then:
+
+```bash
+PYTHONPATH=. uv run python ../scripts/replay_pads.py data/pads --patient pads-replay --with-healthy
+```
+
+It sends one window every 10 s, as the watch would: a healthy person at rest (refused), then Parkinson's patients 060 and 223 at rest (score 94–100 at 4–4.5 Hz). Watch the Model check card; pull down on Summary for the Tremor card and History. The 8 patient windows also open an episode alert, which a linked guardian sees (A31). Say on stage that it is a replayed recording of a real patient from PADS.
 
 ### A31. Build and test the guardian alerts on the iPhone (with the teammate's Mac)
 
@@ -403,7 +414,7 @@ The iPhone app has new screens: a **Tremor alerts** card on the Guardian home an
 
 7. **Patient creates a code:** sign in to the app as the Patient. Go to **Account → Guardian alerts → Create account**. The patient ID is filled in from Setup. Tap **Create invite code** and write the 8-character code down.
 8. **Guardian links:** on the same iPhone, tap **Switch to Guardian**, or use a second phone. On the Guardian home, find **Tremor alerts** and create a guardian account. Enter the code and tap **Link patient**. Allow notifications when asked. The card should say **Nothing sustained right now**.
-9. **Alert appears:** keep the Guardian home open. Wear the watch, start live recording, and imitate a steady tremor for about 2 minutes. An alert needs 3 tremor readings within 2 minutes, above the person's own level. Within about 30 s, the card should show an open alert and the phone should show a **Kineon alert** notification.
+9. **Alert appears:** keep the Guardian home open. Run the PADS replay (A30) with `--patient` set to this patient's ID; an imitated tremor will not pass the model. An alert needs 3 tremor readings within 2 minutes, above the person's own level; the replay sends 8 (tested 1 Dec 2026: the alert opened with 8 windows, mean score 98.8). Within about 30 s, the card should show an open alert and the phone should show a **Kineon alert** notification.
 10. **Guardian answers:** tap **I called them. Answer**. Pick **False positive**, choose a cause and add a note, then send. The alert moves to **Recently answered**. Check that the doctor sees it: open the dashboard's Alert log for that patient.
 
 There is no server push. The team decided not to set up an Apple push key or Firebase, so alerts only appear while the guardian's app is open on the Guardian home. Keep it open during the demo.
@@ -418,5 +429,7 @@ Write the result in the team chat: which steps passed, and any that failed with 
 | Labeller | `cd ../dashboard && npm run dev`, then <http://localhost:5173/capture> |
 | Build training set | `PYTHONPATH=. uv run python ../scripts/build_training_set.py data/capture --out data/training` |
 | Backend with model | `KINEON_MODEL=data/models/<file>.onnx uv run uvicorn app.main:app --host 0.0.0.0 --port 8000` |
+| Latest model decisions | `curl 'localhost:8000/v2/model/recent?patient_id=capture-rig'` |
+| Replay a real patient | `PYTHONPATH=. uv run python ../scripts/replay_pads.py data/pads --patient pads-replay --with-healthy` |
 | Which model is live | `curl localhost:8000/v2/model` |
 | Laptop IP | `ipconfig` → Wireless LAN adapter Wi-Fi → IPv4 Address |

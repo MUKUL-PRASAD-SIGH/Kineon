@@ -110,3 +110,15 @@ def test_tremor_variant_only_on_tremor_and_conditions_are_saved(capture_on):
     (change,) = _lines(capture_on, "labels.ndjson")
     for d in (row, change):
         assert (d["variant"], d["wrist"], d["dominant_hand"], d["strap"]) == ("during_movement", "left", False, "loose")
+
+
+def test_a_restarted_backend_keeps_the_last_label(tmp_path):
+    from app.capture import Capture
+    from app.schemas import CaptureLabel
+    before = Capture(str(tmp_path))
+    before.set_label(CaptureLabel(patient_id="rig", participant="p03", session="s1", label="rest"))
+    before.set_label(CaptureLabel(patient_id="rig", participant="p03", session="s1", label="brushing", wrist="left"))
+    after = Capture(str(tmp_path))  # a new process reading the same folder
+    s = after.state("rig")
+    assert s is not None and (s.participant, s.session, s.label, s.wrist) == ("p03", "s1", "brushing", "left")
+    assert after.state("someone-else") is None
