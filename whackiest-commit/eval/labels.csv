@@ -1,0 +1,69 @@
+commit,label,subject
+242be503f3e30923ca89c6b36de317a4b3e2b591,scribble,"Moat doc: explain the PADS preprocessing (gravity rebuilt from the gyroscope, start trim, 50 Hz) and update status"
+5d6598698404f0601b4549cdc1de7603e752fb2d,brainwave,"PADS to watch format: trim start vibration, rebuild gravity from the gyroscope; notebook fixes; docs"
+a50109b8a9300fec83cd6d1232036094e5a116a2,brainwave,ssl-wearables input: add gravity for gravity-free (PADS) windows; regenerate the PADS hand-over
+e18117cd796852ead3a663a0bd66e178051496a8,brainwave,Hand-over for Laptop B: PADS part of the training set (public data only)
+5081d2fc73f535317e40914b6c127ad7e1d879e0,scribble,"Record p02 alignment, the real-data model results and the Laptop B hand-over"
+29fe851a6b0f3e35ce96193a3659aa67f249cb4b,brainwave,"PADS import: all 11 v1.0.0 tasks, 50 Hz, gravity-free flag, optional weak patient tremor"
+3c94bbeab7868dba4df33d6cd61a3c35dd433efb,brainwave,Check how PADS lines up with our watch recordings; record findings
+7067c2b712819f342e658b68c84882a03793a70e,scribble,docs(laptop-b): progress after the dry-run clean-up
+775f4197d9eed87c95a9432a0412269f4a9bd7fb,scribble,"docs(laptop-a): A31, build and test the guardian alerts on the iPhone"
+525d5c61b528dd9651d197d8ebbd3d4174885add,scribble,docs: no server push; guardians see alerts while the app is open
+b2e577cfaecd87d852d126306e30bb49e4023e0d,blueprint,Regenerate Xcode project after merging main
+d63f01a0010e0e613cc640d2252d66da126e0232,scribble,"docs: public datasets, sign-in, push and app alert screens"
+08bda57748157b2bf054c2ad2d305055da2e0637,whack,feat(ios): guardian alerts and patient invite screens
+348cf1ffc17c8d0a32d922cc75863725a9dc2107,whack,"feat(tremorkit): server sign-in, guardian links and alert models"
+ffb4b7c4b86bbf83115203320c37a2b3d41f0e87,whack,feat(android): guardian alerts and patient invite screens
+61ea518f72d0f2824e846b71e3e6a38df8a08e4a,whack,"feat(android-core): server sign-in, guardian links and alert models"
+d778e2a4d5d254c3fecaf488d3e1575f240f9a8d,whack,feat(dashboard): patient account page and signed-in guardian alerts
+d553c40da7948d9fa8c0f79fef989d8d575a67c0,brainwave,feat(data): answered alerts become training windows automatically
+188ae6f1b4c9d4101ac68cf4b48ded4504a6f301,whack,feat(push): notify linked guardians when a new alert opens
+dba7e3fc7c3f8c763e541e6f4a648d8aeb2b5b9c,whack,feat(auth): sign-in for patients and guardians; protect the monitoring routes
+bf0147e5f706ac6679e590fee86ce898e4b6ff59,brainwave,feat(notebook): public datasets alongside the team's recordings
+b4b37b147b5508d57df5d592fbabf4cea0649b02,brainwave,feat(data): import PADS healthy controls as real Apple Watch not-tremor windows
+a96a7e6f9544e274afc9a4f2790ada768c49beaf,brainwave,Test the rules and a trained model on real patients from PADS; record results
+fb81bda7a92cd8ed9e5a46c1aa41a1805d26c5a7,scribble,"docs: narrowed claim, new moats and pitch lines, plan task H1"
+e00a955dbf8bdde53b0b2b3a76a02ebc0649a040,scribble,docs: clinical methods research and the pivot to history-aware monitoring
+96f4de36aa209dc4a515ad7e6ae9269e7e6fe2ce,whack,feat(scripts): file a person's recorded movements as their personal baseline
+9b9120b7b6b07fefc352b4acde9bb053f36c5c40,brainwave,feat(notebook): results by recording condition
+4993bf4fdf13f1d49b2ee293b8988f08f4e359a2,whack,"feat(dashboard): wrist, dominant hand, strap and tremor style in the labeller"
+6828242a03e90c48d591a39e92dec83925851251,whack,feat(dashboard): guardian alert page and the doctor's alert log
+d95d75eb83ca1e41a453a82c390b757f6a13fcc6,whack,feat(capture): save recording conditions and tremor variants
+eb688f379fb60de460cb6ea1701b5c18a8d0a2e5,whack,"feat(monitoring): history-aware episodes, personal baselines, alerts, guided exam"
+e88859365e13bb3da75ac71b435eaa6c7a6dc4e0,scribble,docs(plan): tasks for look-alikes and the high-rate sensor probe
+0201d735afb6fc9d8bbdabe84dac3799d9edee2f,scribble,docs(claude): restore training-pipeline notes lost in an upstream merge
+d3346f2be994dea7f803db7b18221ec4c79b83d3,scribble,docs: false-positive research for tremor on an Apple Watch
+c89b7024bcabde97fec329813f781e81079271fb,brainwave,feat(notebook): look-alike report per candidate
+3713223bcc1c5010459e8e603f5d9c68fb7c4711,whack,feat(dashboard): look-alike buttons in the capture labeller
+b300849478241214430bf7e8d13c1f5fb5e37727,whack,feat(capture): look-alike tags that can never count as tremor
+a1f1ae81b1a9ac2b58e616684afca8b83310341f,unbreak,fix(notebook): export ssl-wearables as one .onnx file
+1074f4829e12c76dbf2ba76137b6decb1d595ab8,blueprint,onnx install added
+238f6ca9d839daea8480b45a9de2b91908fccda2,whack,"Watch: Recording session toggle for labelled capture (no 30-minute live limit, All day off)"
+77e0782e32813bcbd5210bdbb0f8fe4870372665,whack,iOS: local sign-in with email or phone and password; log out keeps everything
+dda4f390cc11d17b723eeafd084d95ec6ef83035,scribble,"docs: compare rules, XGBoost and ssl-wearables every time"
+40000af95b8413f94567484a9c0d88d7adf64188,brainwave,feat(notebook): ssl-wearables is a required part of the comparison
+8e06aae765facd203c83009f986bd7fd3b1e815e,whack,"Add Patient and Guardian roles, log in / sign up, and adding a patient by code"
+77d9175012fb97cc3206c740298d048f8b8fc165,unbreak,"fix(capture): label windows by when they were recorded, not when they arrived"
+2ced44c36c2c378f8f2e8467a696b03120631b8b,unbreak,fix(training): warn when a model's cutoffs mean it can never answer tremor
+9ccf92784834b2a9171fc321968ed8185c84039c,polish,"feat(apps): plain wording for the model's ""not sure"" reason"
+31ca26384c86c2e12a0a583817faa1f4c6cc0a82,brainwave,feat(backend): model gate that loads the trained tremor model (B4)
+691e0723d9a6ec59a88654f154122f0e14ca1aab,unbreak,fix(notebook): skip torch.hub's GitHub API check when loading ssl-wearables
+494fd77984f9641b929649f6d0b2b9ae0952e6b9,whack,iOS: detailed doctor reports with zoomable charts
+103b8b292aafda6a34726ed01977dc8f5a400daa,whack,feat(dashboard): capture labeller page at /capture
+d869370fa95fdecbdb39102f75698e3f5e192542,brainwave,"feat(training): capture mode, shared features and Colab comparison notebook"
+6f7a52bbf69264c38d4c9f78738dd153ad4ce478,whack,"All-day recording for analysis, watch complication, score updates on the watch, appearance setting"
+47924e13404d8efa2f972d62030a07e7e436d58e,polish,iOS: appearance picker (Match iPhone / Light / Dark)
+f1b48df34109f7f385642d5c0cef004958f69ec7,polish,"Android: match iPhone UI, readable sign-up, appearance picker"
+728f95742111f56737cb612339784da2c38ef185,scribble,docs: record the first iPhone and Watch hardware run and the iOS SOS features
+36174c924a14d1300b74ca0e79d2c64301f09f8a,blueprint,chore: ignore IDE bin output in Android modules
+30bd9ff55862550f847b6d428ef99a4724225df8,whack,"iOS: SOS calling, emergency contacts, required health details at sign-up"
+3ce483159281f0e657095719516a1b2f6383694b,whack,feat(android): add Jetpack Compose phone app
+f8bc7c2120207b265a6cdcca248c829026be70b1,whack,feat(android): add Gradle project and shared Kotlin core module
+49e7484f1c4e8fd0b3928c633a0307c7b847e6ad,whack,feat: add Rust NeuroSense backend foundation
+55a11bfb6aa4d1e09ad745f45d250b770e007f2a,whack,feat: checkpoint v1 clinician dashboard and live sharing
+a5d77940fda18acb0f00ac60487811d663486e1e,scribble,docs: add XGBoost model training guide
+13c84948ee057ff092e8666dc7e61d726d5ab80e,scribble,Update README for the iOS app
+18fbd1aad4513f837143efaa4806104e2200d229,scribble,Update CLAUDE.md for the iOS app and ignore .serena
+bddf90052785e390139cfa7f3842d59fe35d7c08,whack,"iOS: full phone and watch app with login, live tremor, medical details and export"
+7dc888a5e93a52cfa1ee7327e3734ead2bd72f19,whack,"Add iOS app scaffold: TremorKit package, phone app with setup check and phone test, watch signing check"
+8b3efe86cf5fb07c09a40cc0c39f11ff882876af,whack,"Add TremorTrack+ backend, doctor dashboard and API contract"

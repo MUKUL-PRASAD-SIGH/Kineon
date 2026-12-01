@@ -1,0 +1,24 @@
+# wHACKiest Commit settings. Everything is optional; the values shown are the defaults.
+# Docs: whackiest-commit/README.md. A typo in a setting name is reported, never ignored.
+
+# Terminal review: terminal (prompt before committing) or off (never prompt)
+# review: terminal
+
+# Gemini (the API key lives in ~/.config/whackiest/env or $GEMINI_API_KEY, never here)
+# llm_model: gemini-flash-latest   # confirm the model name in Google AI Studio; "" = rules only
+# llm_min_confidence: 0.5
+
+# Splitting mixed changes
+# remote: origin
+# protected_branches: [main, master]
+# after_split: stay                # stay | return
+# push_from_protected: false
+
+# Decision thresholds (shares of the commit by weight, see docs/design.md)
+# share_dominant: 0.70
+# share_mixed: 0.15
+# noise_max_lines: 5
+# min_group_lines: 0
+
+# New frontend components (.tsx, .vue, ...): whack (a feature) | polish
+# frontend_new_files_as: whack

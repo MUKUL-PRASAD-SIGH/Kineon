@@ -1,5 +1,6 @@
 # Hook definitions consumed by the `pre-commit` framework.
-# Phase 0 declares them; Phases 5 and 6 give them real behaviour.
+# For teams using the framework's remote-repo mode. `setup.sh` installs the same hooks as
+# `repo: local` entries pointing at the installed interpreter (see templates/).
 - id: whackiest-classify
   name: wHACKiest classify staged changes
   entry: whackiest-pre-commit
@@ -7,6 +8,7 @@
   stages: [pre-commit]
   pass_filenames: false
   always_run: true
+  verbose: true
 
 - id: whackiest-prepare-msg
   name: wHACKiest suggest commit message

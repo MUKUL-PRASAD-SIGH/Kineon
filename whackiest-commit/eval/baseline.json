@@ -1,0 +1,7 @@
+{
+  "labelled_set": "eval/labels.csv (68 commits of this repository, labelled by the assistant from subjects and diffs; not yet reviewed by a person)",
+  "before_tuning": {"accuracy": 0.6176, "correct": 42, "labelled": 68, "config": "roadmap defaults"},
+  "rules_only": {"accuracy": 0.6618, "correct": 45, "labelled": 68, "config": "frontend_new_files_as: whack"},
+  "hybrid_gemini": {"accuracy": null, "note": "not measured yet: needs a Gemini key. Run: whack replay .. --labels eval/labels.csv --llm"},
+  "recorded": "2026-12-01"
+}
