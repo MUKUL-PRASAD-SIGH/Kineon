@@ -279,3 +279,35 @@ def test_exam_api_and_quiet_hands():
     r = client.post("/v2/patients/exam-api/exam", json={"windows": quiet}, headers=h).json()
     assert r["activation"] == "none_detected"
     assert client.post("/v2/patients/exam-api/exam", json={"windows": {}}, headers=h).status_code == 422
+
+
+def _week(tremor_per_hour, hours=48):
+    """`hours` worn hours (one window every 10 s); the first `tremor_per_hour` windows of each hour are tremor."""
+    pts = []
+    for h in range(hours):
+        for i in range(360):
+            pts.append(_run(1, score=60 if i < tremor_per_hour else 3, start=h * 3600 + i * 10)[0])
+    return pts
+
+
+def test_usual_tremor_from_a_week_of_wear():
+    week = _week(180)  # 30 minutes of tremor every hour for two days
+    u = history.usual_tremor(week, week[-1].at + timedelta(seconds=10))
+    assert u is not None and u.chronic and u.hourly_minutes == 30.0 and u.worn_hours == 48
+
+
+def test_chronic_tremor_alerts_only_when_worse_than_usual():
+    run = _run(36)  # a 6-minute steady run: an episode for anyone without chronic tremor
+    assert history.find_episode(run, usual=None)[0] is not None
+    busy = history.Usual(chronic=True, hourly_minutes=30.0, worn_hours=48)
+    assert history.find_episode(run, usual=busy)[0] is None  # 6 tremor minutes: an ordinary hour for them
+    quiet_usual = history.Usual(chronic=True, hourly_minutes=3.0, worn_hours=48)
+    assert history.find_episode(run, usual=quiet_usual)[0] is not None  # more than their usual hour: alert
+    not_chronic = history.Usual(chronic=False, hourly_minutes=30.0, worn_hours=48)
+    assert history.find_episode(run, usual=not_chronic)[0] is not None
+
+
+def test_occasional_tremor_is_not_chronic():
+    u = history.usual_tremor(_week(6), _week(6)[-1].at + timedelta(seconds=10))  # one minute an hour
+    assert u is not None and not u.chronic
+    assert history.usual_tremor(_week(120, hours=10), datetime(2030, 1, 1, tzinfo=UTC)) is None  # too little wear
