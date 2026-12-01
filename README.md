@@ -6,7 +6,7 @@ What sets it apart is that it says how sure it is and refuses to guess. A loose 
 
 ## Status
 
-The backend and doctor dashboard are built and tested. The Swift iPhone and Apple Watch app is in `ios/`, written against `contracts/openapi.json`. It needs a Mac with Xcode, so it was not built or run on the machine that holds the backend. Nothing in it has been tested on a real iPhone or watch yet.
+The backend and doctor dashboard are built and tested. The Swift iPhone and Apple Watch app is in `ios/`, written against `contracts/openapi.json`. It needs a Mac with Xcode. On 1 Dec 2026 it was installed on an iPhone 17 and an Apple Watch SE 3, and watch windows reached the backend and were scored. Other features have not yet been checked one by one on a device.
 
 | Area | State |
 |---|---|
@@ -19,11 +19,11 @@ The backend and doctor dashboard are built and tested. The Swift iPhone and Appl
 | PDF, CSV and PNG export with consent, audit log and signed digest | Built. |
 | Calm voice (ElevenLabs) | Built, never called against the real API. Needs a key. |
 | Doctor dashboard (React) | Saved patient files, two-sided live sharing, historical charts, and signed exports. |
-| iPhone app (SwiftUI) | Written, not device-tested. Phone tremor test, watch upload queue, offline reading history, dose log, medical details, and doctor access controls. |
-| Apple Watch app | Written, not device-tested. Live motion at 50 Hz under a workout session, all-day recording, dose log, Calm screen. Relays through the phone. |
+| iPhone app (SwiftUI) | Runs on an iPhone 17; the watch-to-backend path works. Phone tremor test, watch upload queue, offline reading history, dose log, medical details, doctor access controls, SOS calling to emergency contacts and the regional emergency number, and required health details at sign-up. Patient/Guardian role screens and local patient-code linking have been added; those flows have not been individually device-tested. |
+| Apple Watch app | Runs on an Apple Watch SE 3; its windows are scored by the backend. Sample rate, battery use and all-day recording not yet measured. Live motion at 50 Hz under a workout session, all-day recording, dose log, Calm screen. Relays through the phone. |
 | Android app (Kotlin, Jetpack Compose) | Builds, passes its JVM tests and lint, and its API client passes live tests against the backend. Not yet run on a phone or emulator. Phone tremor test, live recording, offline history, upload queue, dose log, medical details, doctor live sharing, PDF/PNG export. No watch yet (Wear OS is planned). |
-| Roles and landing page (iOS, Android) | Built, not device-tested (the iOS build was never compiled: no full Xcode on the authoring machine). The app opens on "Log in as" Patient or Guardian, with "No account? Sign up" to switch. Each role has its own demo accounts, remembered on the phone so Log in can find them (no password). Both roles stay signed in on one phone and switch from the Account tab or the guardian home. A guardian adds a patient by the six-digit Patient code shown in the patient's Account tab, then sees that patient's latest reading while the patient is signed in on the same phone. |
-| SOS, emergency contacts, appearance (iOS, Android) | Built, not device-tested. An SOS sheet on Summary calls each emergency contact or the local emergency number (112, 911, 999 or 000) through the dialer only. Sign-up has a required "About your health" step. A top-right button switches between matching the phone, light and dark. |
+| Patient and Guardian roles (iOS, Android) | Built. Separate local demo accounts and role-specific sign-in/sign-up; accounts have no password. Both roles can stay signed in on one phone and switch roles. A guardian can add a patient with the six-digit code shown in the patient account and view that patient on the same phone. Role flows have not been individually device-tested. |
+| SOS, emergency details and appearance (iOS, Android) | Built. SOS calls go through the system dialer; no alert or data is sent to emergency contacts. Health details and appearance controls are included. |
 | Authentication | Clinic key for saved files and a patient code for live sharing. Use synthetic data on a trusted network. |
 
 ## Run it
@@ -124,9 +124,8 @@ Exports are hashed with SHA-256 and signed with Ed25519. The digest comes back i
 - **Calm Mode thresholds are guesses.** The outcome log is the data to tune them with.
 - **The Hindi and Kannada text needs a native speaker** before it reaches a doctor.
 - **The PDF is English only.** Its fonts cannot draw Indian scripts.
-- **The iOS app is untested on hardware.** It has not been built on a device, and HealthKit under a free Apple ID is unconfirmed. The Swift package tests and the contract check need a Mac to run.
-- **The guardian role works on one phone only.** The patient code is checked against patients made on the same phone, is not a secret and is not sent to the server. Guardians on another phone, or the dashboard's server-side link flow (`/v1/links`, which needs the clinic key), would need backend support for guardian links, consent and an audit trail.
-- **The app's sign-in is a demo.** The phone keeps the original medical details. Live approval files a copy in the database. The record contains information entered in the app. Hospital records require an external integration. Signed reports come from the dashboard.
+- **The iOS app is only partly checked on hardware.** It runs on one iPhone 17 and Apple Watch SE 3, and watch windows are scored end to end. The sample rate, battery use, all-day recording, offline queue and the SOS screen and patient/guardian role flows have not been checked on a device, and HealthKit under a free Apple ID is unconfirmed. SOS calls go through the dialer; it does not send alerts or share data with emergency contacts. The Swift package tests and the contract check need a Mac to run.
+- **The app's sign-in is a demo.** Accounts are stored locally and have no password. Guardian patient-code links are checked only against patients on the same phone; the code is not a server-verified identity, and there is no backend guardian consent or audit flow. The phone keeps the original medical details. Live approval files a copy in the database. Hospital records require an external integration. Signed reports come from the dashboard.
 - **The watch cannot run live all day.** All-day data comes from the watch's sensor recorder: no heart rate or gyroscope, and it arrives minutes late.
 - **The doctor access flow is for demos.** Saved doctor endpoints use a shared clinic key. The original patient endpoints still allow legacy data access without identity verification. Use synthetic data until the service verifies patient and clinician identities and protects the patient API.
 - **The Android app has not run on a device.** Budget phones may not deliver a steady 50 Hz; the phone test refuses recordings measured below 45 Hz (a provisional threshold). Queued readings retry only while the app is open (no background job yet), and there is no Wear OS app.
