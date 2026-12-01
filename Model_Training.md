@@ -10,7 +10,7 @@ Why this matters: today a steady 4 Hz brushing motion scores 69.2 and is called 
 
 | Step | Where | Command or file | Status |
 | --- | --- | --- | --- |
-| 1. Record labelled windows from the watch | Laptop backend in capture mode | `KINEON_CAPTURE_DIR=data/capture` + `POST /v2/capture/label` | Built |
+| 1. Record labelled windows from the watch | Laptop backend in capture mode | `KINEON_CAPTURE_DIR=data/capture` + the labeller page at `/capture` | Built |
 | 2. Build the training set | Laptop | `scripts/build_training_set.py` | Built |
 | 3. Train and compare the three candidates | Google Colab | `notebooks/kineon_training_colab.ipynb` | Built; tested locally on synthetic data without the ssl-wearables part |
 | 4. Bring the winning model into the backend | Laptop backend | model gate between quality checks and score (plan task B4) | Not built |
@@ -31,7 +31,7 @@ KINEON_CAPTURE_DIR=data/capture KINEON_DB=data/capture.db \
 
 `--host 0.0.0.0` lets the phone reach the laptop. Use it only on a trusted network such as your own hotspot.
 
-**Set the label before each activity.** `patient_id` is the id the app uses; `participant` and `session` are pseudonymous codes (lower-case letters, digits, `-` and `_`, never a name):
+**Set the label before each activity.** The easiest way is the labeller page: run the dashboard (`cd dashboard && npm run dev`) and open <http://localhost:5173/capture>. Enter the app's patient id, the participant code and the session, then press one big button per activity; it shows a 60 s timer and how many windows were saved. Without the dashboard, use `curl`. `patient_id` is the id the app uses; `participant` and `session` are pseudonymous codes (lower-case letters, digits, `-` and `_`, never a name):
 
 ```bash
 curl -X POST localhost:8000/v2/capture/label -H 'Content-Type: application/json' \

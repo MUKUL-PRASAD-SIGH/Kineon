@@ -313,10 +313,10 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Test: phone counter `windowsReceived` increases every 10 s.
   - [ ] Acceptance: 3 consecutive windows scored by the backend.
 
-- [ ] 🟡 **B1 Capture mode for training data \[P, B\]** (1 Dec, branch `training-pipeline`: steps 1, 2 and the test done; labeller page and first recordings left)
+- [ ] 🟡 **B1 Capture mode for training data \[P, B\]** (1 Dec, branch `training-pipeline`: steps 1–3 and the test done; first recordings left)
   - [x] 1. Add `KINEON_CAPTURE_DIR`. Built differently: no new upload route; `/v1/windows` and `/v1/phone-test` also append the raw window to `<dir>/<date>.ndjson` when it is set (`app/capture.py`), so the apps need no change. When set, `POST /v2/capture` stores raw accel + gyro, sample rate, timestamps, `participant_id`, `session_id` and `label` as NDJSON.
   - [x] 2. Add `POST /v2/capture/label` (and `GET`) to set the current label per patient id, plus `unsure` and `none` (`rest`, `tremor_mimic`, `postural_bottle`, `brushing`, `writing`, `stirring`, `walking`, `waving`, `typing`, `other`).
-  - [ ] 3. A tiny labeller page in the dashboard: big buttons per label, a timer, current participant.
+  - [x] 3. A tiny labeller page in the dashboard: big buttons per label, a timer, current participant. `dashboard/src/Labeller.tsx` at `/capture`; checked 1 Dec in a headless browser against a live backend (label set, window saved, count shown, no console errors).
   - [x] Test: pytest posts 3 windows under 2 labels and reads back 3 rows with the right labels. `tests/test_capture.py`, passing 1 Dec.
   - [ ] Acceptance: one 60 s session per label recorded by one team member.
 
