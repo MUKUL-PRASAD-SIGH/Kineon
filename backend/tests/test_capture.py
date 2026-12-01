@@ -82,3 +82,31 @@ def test_failed_write_does_not_fail_the_upload(tmp_path, monkeypatch):
     blocker.write_text("not a directory")
     monkeypatch.setattr(main, "capture", Capture(str(blocker / "capture")))
     assert client.post("/v1/windows", json=_window()).status_code == 200
+
+
+@pytest.mark.parametrize("label", ["tremor_mimic", "postural_bottle", "none", "unsure"])
+def test_look_alike_detail_is_refused_on_tremor_and_dropped_labels(capture_on, label):
+    body = {"patient_id": "cap-p", "participant": "p01", "session": "s1", "label": label, "detail": "auto_rickshaw"}
+    assert client.post("/v2/capture/label", json=body).status_code == 422
+
+
+def test_look_alike_detail_is_saved_with_windows_and_label_changes(capture_on):
+    body = {"patient_id": "cap-p", "participant": "p01", "session": "s1", "label": "other", "detail": "auto_rickshaw"}
+    assert client.post("/v2/capture/label", json=body).json()["detail"] == "auto_rickshaw"
+    client.post("/v1/windows", json=_window())
+    (row,) = _lines(capture_on)
+    (change,) = _lines(capture_on, "labels.ndjson")
+    assert row["label"] == "other" and row["detail"] == "auto_rickshaw" and change["detail"] == "auto_rickshaw"
+
+
+def test_tremor_variant_only_on_tremor_and_conditions_are_saved(capture_on):
+    base = {"patient_id": "cap-p", "participant": "p01", "session": "s1"}
+    assert client.post("/v2/capture/label", json=base | {"label": "brushing", "variant": "fast_fine"}).status_code == 422
+    ok = base | {"label": "tremor_mimic", "variant": "during_movement", "wrist": "left", "dominant_hand": False,
+                 "strap": "loose"}
+    assert client.post("/v2/capture/label", json=ok).status_code == 200
+    client.post("/v1/windows", json=_window(tremor=True))
+    (row,) = _lines(capture_on)
+    (change,) = _lines(capture_on, "labels.ndjson")
+    for d in (row, change):
+        assert (d["variant"], d["wrist"], d["dominant_hand"], d["strap"]) == ("during_movement", "left", False, "loose")

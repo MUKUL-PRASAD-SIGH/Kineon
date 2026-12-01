@@ -1,6 +1,6 @@
 # Kineon: Model Choice, Moats and Competitive Position
 
-1 Dec 2026 · Mukund Gaur
+1 Dec 2026 · Mukul Prasad
 
 ## Summary
 
@@ -101,6 +101,7 @@ No single feature below is unique; the combination is, and no product in the com
 | Calm Mode: breathing haptics on the watch and a voice script | Something to do in the moment, not just a chart | Not stated for any product we checked | Partial | Rules and haptics built; the ElevenLabs voice was never called against the real API |
 | Live spectrum on the projector, next to a naive tracker that gets brushing wrong | Shows the refusal working, live | — | Planned | Plan tasks C1–C3 |
 | Model chosen by a published head-to-head test | A model claim backed by numbers on our own watch | Not stated for the products we checked | Planned | Model plan above |
+| Tested against a named list of 28 everyday look-alikes, including Indian ones (auto-rickshaw rides, rolling rotis, eating with the hand) | Published systems still mistake brushing, washing, stirring and typing for tremor; we report each look-alike's false-tremor rate per model | Not stated for the products we checked | Partial | Labeller buttons, look-alike tags and the notebook's look-alike report are built; recordings not made yet. [`false-positives.md`](false-positives.md) |
 
 ## Moats: what is hard to copy
 
@@ -123,6 +124,9 @@ Use creates labelled data that a copier cannot download; each turn of the loop a
 2. **Validation evidence on our own device.** A head-to-head test on our watch recordings, and later a clinical study, takes months to repeat.
 3. **Doctor and clinic relationships in India.** Workflows, report formats and trust in signed reports are slow to build and do not show up in code.
 4. **Regulatory clearance (CDSCO), later.** Expensive and slow for a follower; it does not exist yet.
+5. **A look-alike library measured on the Apple Watch.** Every everyday movement that fooled a model, recorded, tagged and re-tested after each retrain: Indian rides, kitchen work, electric toothbrushes. The published studies list a handful of look-alikes; none we found measures Indian daily life. It grows with every recording session, and a competitor has to rebuild it from scratch. See [`false-positives.md`](false-positives.md).
+6. **Guardian-verified alerts.** Every alert a guardian answers ("false positive, she was brushing", "it was tremor, dose was late") is a real-life label of exactly the moments a model is unsure about, with context a sensor can't see. That data only exists for a product with families using it.
+7. **Personal movement profiles.** Each person's own brushing, writing and cooking, recorded under normal conditions, make their false-positive rate lower than any shared model can. They're built per person and can't be downloaded.
 
 **Not a moat, so do not pitch it as one**
 
@@ -206,6 +210,8 @@ The DPDP rows are from a law firm's summary of the Rules ([ILF, Nov 2025](https:
 
 ## Presentation
 
+**The claim:** "Kineon detects tremor-like wrist movement, tells it apart from everyday movement, and tracks it over time for the doctor." Not diagnosis: that stays with the clinician (see [`clinical-methods-and-pivot.md`](clinical-methods-and-pivot.md)).
+
 Lead with the refusal: "Every wrist tracker scores something. Kineon is the one that says when it doesn't know." Then prove it live, and back every claim with the status in the table above.
 
 **Say this**
@@ -217,13 +223,18 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 5. The model: "We tested three approaches head to head on our own watch recordings and shipped the one with the fewest false alarms." Show the real numbers.
 6. Reach: works on any Apple Watch without Apple's approval, and on Android phones, with reports in Hindi and Kannada.
 7. The moat: today, a working system with refusal and trust built into every layer; next, consented, labelled data from Indian daily life that grows with every doctor review.
+8. False positives: "Even published tremor trackers mistake brushing teeth for tremor. We built a list of 28 everyday look-alikes, from auto-rickshaw rides to rolling rotis, record each one on the Apple Watch, and report for every model how often each look-alike fools it." Show the look-alike table once it has real numbers.
+9. History, not a snapshot: "One 10-second reading never sets off an alarm. Kineon alerts only when tremor lasts, above that person's own usual level, after checking it against their own everyday movements. Then a guardian calls, and their answer goes to the doctor." Show the alert story from Laptop C step C6.
+10. The exam: "The watch runs the neurologist's bedside tasks (rest, arms out, finger to nose, holding a weight, tapping with the other hand) and gives the doctor frequency, size and how they change." Say these are measurements for the doctor, not a diagnosis.
 
 **Do not say**
 
 - "Diagnoses Parkinson's" or "detects Parkinson's". It tracks tremor; the doctor decides.
+- That the exam tells Parkinson's from essential tremor, or spots functional tremor. It measures what neurologists use to judge that; they judge it.
 - "State of the art" or "clinically validated", unless a published test backs it. Say "best of three on our test set" instead.
 - "Better than Apple". Apple's system was validated on 343 patients; ours was not.
 - "First in India", unless checked further. Our search found no Indian smartwatch tremor tracker, which is not proof.
+- "No false positives" or "never mistakes brushing". Say the measured rate for each look-alike instead.
 - That Hindi or Kannada text is reviewed, or that the Android app runs on phones, until both are done.
 
 **Likely questions**
@@ -241,6 +252,10 @@ Lead with the refusal: "Every wrist tracker scores something. Kineon is the one 
 | Is this a medical device? | Not yet. It is a tracking tool for doctors; clearance (CDSCO in India) is a later step. |
 | What stops a big company copying you? | The features can be copied. The labelled Indian daily-life data, the validation and the clinic relationships cannot, and they grow with use. |
 | What if the watch is loose or the patient is walking? | The quality checks refuse the window and say why. |
+| Won't it raise lots of false alarms? | "An alert needs tremor in at least 3 readings within two minutes, above the person's own usual level, and not matching their own recorded everyday movements. Then a person checks it, and that answer trains the next model." Give the measured false-alert rate once alerts have run |
+| How is this like what a neurologist does? | "The doctor's history and bedside tasks are what we copy: notes and doses from the guardian, and a guided exam with the same tasks: rest, posture, movement, a 500 g weight and tapping. Wearables are good at frequency and amplitude; the interpretation stays with the doctor." |
+| What about brushing teeth, or an auto-rickshaw ride? | "Those are exactly what fools wrist trackers; a 2025 study still found brushing, washing, stirring and typing in its false positives. We record 28 look-alikes on the Apple Watch, tag them so they can never count as tremor, and report each one's false-tremor rate for every model." Give the numbers from the look-alike table |
+| Could fast vibration, like an electric toothbrush, fool the watch? | "The watch samples at 50 Hz, so vibration above 25 Hz could fold into the tremor band if it isn't filtered. We test it directly with an electric toothbrush and a vibrating phone." Only claim a result once the aliasing check is done |
 | Who pays? | Open question for the team: clinic subscription, per report, or hospital licence. Do not improvise a number on stage. |
 
 ## Risks, licences and open questions

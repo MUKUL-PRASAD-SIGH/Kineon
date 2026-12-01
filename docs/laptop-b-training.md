@@ -186,6 +186,10 @@ This proves the hand-over at the end will work.
 
 The team compares all three every time: the rules, XGBoost and ssl-wearables. The licence only matters for what happens **if ssl-wearables wins**. It is under Oxford's [Academic Use Licence](https://github.com/OxWearables/ssl-wearables/blob/main/LICENSE.md): academic, non-commercial research only; commercial use needs a licence from Oxford University Innovation. Read it, agree with Person A whether deploying it for the hackathon demo qualifies, or ask the organisers. Write the answer in the team chat. If it isn't cleared and ssl-wearables wins, you hand over the runner-up (B20) and report ssl-wearables' numbers as the research comparison.
 
+### B11b. Use the newest notebook
+
+The notebook gained a look-alike report and results by recording condition. Before the real run, upload the current `notebooks/kineon_training_colab.ipynb` from `main`, not a copy from the dry run. A quick check: section 7 should be followed by "Look-alike report" and "Results by recording condition".
+
 ### B12. Keep the feature code frozen
 
 Person A's training set is built with the current `backend/app/sense/features.py`, and the backend computes the same features at run time. If you want to change a feature:
@@ -224,6 +228,8 @@ Open `manifest.json` in a text editor and check:
 - [ ] `synthetic_windows` is `0`.
 - [ ] `participants` lists at least 3 codes (`p01`, …), and no test code such as `p00`.
 - [ ] `tremor_windows` is well above zero.
+- [ ] `look_alikes` lists the tagged look-alikes Person A recorded (they are all not tremor).
+- [ ] `sample_rate_hz` has a median near 50 Hz.
 
 If anything is off, ask Person A before training.
 
@@ -241,7 +247,9 @@ Same as B8, with these files:
 1. **Screenshot the comparison table.** It's the evidence for the pitch.
 2. Note the line `Decision rule picks: …`.
 3. Look for `WARNING ... will never answer Tremor`. If the winner has it, don't hand it over: it needs more or cleaner data. Tell Person A to record more people.
-4. Keep `report-<time>.md` from the zip.
+4. Read the **Look-alike report** table after section 7. It shows, for each look-alike and each model, the share of windows answered Tremor. Screenshot it too: it's the evidence that look-alikes were tested. Any value above 0.05 is a look-alike that still fools that model. List those in the team chat, and add them to the open questions in [`false-positives.md`](false-positives.md).
+5. Read **Results by recording condition**. For each tremor style, the share of tremor windows each model caught; for strap, wrist and hand, the false-tremor rate. Look for a style the winner misses (often "during movement"), or a condition where false tremor jumps (often a loose strap). Report both in the team chat: they tell Laptop C what to record more of.
+6. Keep `report-<time>.md` from the zip; the look-alike and condition tables are in it.
 
 ### B18. Download and delete the Colab copy
 

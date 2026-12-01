@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import Connect from './Connect'
+import Guardian from './Guardian'
 import Labeller from './Labeller'
 import PatientView from './PatientView'
 import type { Session } from './api'
@@ -22,8 +23,10 @@ function resetViewPosition() {
 }
 
 export default function App() {
-  // /capture is the labeller for training recordings; everything else is the doctor dashboard.
-  if (window.location.pathname.replace(/\/$/, '') === '/capture') return <Labeller />
+  // /capture is the labeller for training recordings, /guardian answers alerts; the rest is the doctor dashboard.
+  const path = window.location.pathname.replace(/\/$/, '')
+  if (path === '/capture') return <Labeller />
+  if (path === '/guardian') return <Guardian />
   return <Doctor />
 }
 

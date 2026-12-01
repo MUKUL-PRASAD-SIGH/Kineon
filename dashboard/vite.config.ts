@@ -1,11 +1,11 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
-// Forward only the API the dashboard uses: doctor routes, and the capture labeller at /capture.
+// Forward only the API the dashboard uses: doctor routes, the capture labeller at /capture and the guardian page.
 // The phone uses the backend directly.
 const proxy = {
   '^/v1/(doctor|links|verify)(/|$)': 'http://localhost:8000',
-  '^/v2/capture(/|$)': 'http://localhost:8000',
+  '^/v2/(capture|patients|alerts|doctor)(/|$)': 'http://localhost:8000',
 }
 
 export default defineConfig({

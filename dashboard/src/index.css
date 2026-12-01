@@ -336,3 +336,20 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
 .label-button:hover:not(:disabled) { background: #f5f1fd; border-color: #d7c9f2; }
 .label-button.tremor { border-color: #e8d2b8; }
 .label-button[aria-pressed='true'] { background: #eae1ff; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.look-alikes h2 { margin-top: 8px; }
+.look-alikes > p { margin-top: 4px; font-size: .9rem; }
+.look-alike-grid { grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr)); }
+.label-button.look-alike { min-height: 52px; align-content: center; }
+
+/* Alerts (doctor log and guardian page) */
+.alert-open { background: #fff1e6; color: #8a4316; }
+.alert-tremor_confirmed { background: #fde8ec; color: #93263f; }
+.alert-false_positive { background: #e1f5e9; color: #186044; }
+.alert-unsure { background: #f1eef8; color: #5c4d77; }
+.guardian { display: grid; gap: var(--gap); max-width: 900px; }
+.alert-card { display: grid; gap: 10px; }
+.alert-card textarea, .alert-card select, .alert-card input { font: inherit; padding: 9px 11px; border: 1px solid #ddd8e8; border-radius: 8px; background: #fcfbfe; color: var(--ink); }
+.alert-card textarea { min-height: 70px; resize: vertical; }
+.labeller-conditions { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+.labeller-conditions label { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; font-weight: 600; }
+.labeller-conditions select { font: inherit; padding: 6px 8px; border: 1px solid #ddd8e8; border-radius: 7px; background: #fcfbfe; }

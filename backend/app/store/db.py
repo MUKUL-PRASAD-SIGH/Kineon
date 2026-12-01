@@ -6,7 +6,10 @@ import uuid
 import zlib
 from datetime import UTC, datetime, timedelta
 
-from app.schemas import CalmOutcome, DoseEvent, MotionWindow, ReviewItem, ReviewVerdict, ScoreResult, TimelinePoint
+from app.schemas import (
+    Alert, AlertVerdict, CalmOutcome, DoseEvent, Episode, MotionWindow, ReviewItem, ReviewVerdict, ScoreResult,
+    TimelinePoint,
+)
 
 _SCHEMA = """
 CREATE TABLE IF NOT EXISTS patients (id TEXT PRIMARY KEY, illustrative INTEGER NOT NULL DEFAULT 0);
@@ -49,6 +52,15 @@ CREATE TABLE IF NOT EXISTS phone_scores (
     score_id INTEGER PRIMARY KEY REFERENCES scores(id), device_hash TEXT NOT NULL, link_id TEXT REFERENCES links(id));
 CREATE TABLE IF NOT EXISTS reviews (
     score_id INTEGER PRIMARY KEY REFERENCES scores(id), label TEXT NOT NULL, note TEXT, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS calibrations (
+    id INTEGER PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), activity TEXT NOT NULL,
+    features TEXT NOT NULL, at TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS alerts (
+    id TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), started_at TEXT NOT NULL,
+    ended_at TEXT NOT NULL, tremor_windows INTEGER NOT NULL, mean_score REAL NOT NULL, threshold REAL NOT NULL,
+    status TEXT NOT NULL DEFAULT 'open', cause TEXT, note TEXT, medication_note TEXT, reported_by TEXT,
+    resolved_at TEXT, created_at TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS alerts_by_patient ON alerts(patient_id, started_at);
 """
 
 LIVE_SECONDS = 120
@@ -168,6 +180,77 @@ class Store:
             out.append(d)
         return out
 
+    # Personal movement baseline (app/sense/personal.py)
+    def add_calibration(self, pid: str, activity: str, features: list[float]) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT OR IGNORE INTO patients(id) VALUES (?)", (pid,))
+            self._db.execute("INSERT INTO calibrations(patient_id, activity, features, at) VALUES (?,?,?,?)",
+                             (pid, activity, json.dumps([None if f != f else f for f in features]),
+                              _iso(datetime.now(UTC))))
+
+    def calibrations(self, pid: str) -> dict[str, list[list[float]]]:
+        with self._lock:
+            rows = self._db.execute("SELECT activity, features FROM calibrations WHERE patient_id = ? ORDER BY id",
+                                    (pid,)).fetchall()
+        out: dict[str, list[list[float]]] = {}
+        for r in rows:
+            out.setdefault(r["activity"], []).append([float("nan") if f is None else f for f in json.loads(r["features"])])
+        return out
+
+    def clear_calibrations(self, pid: str) -> None:
+        with self._lock, self._db:
+            self._db.execute("DELETE FROM calibrations WHERE patient_id = ?", (pid,))
+
+    # Alerts from sustained episodes (app/sense/history.py), resolved by a guardian or the patient
+    def record_episode(self, pid: str, e: Episode, merge_seconds: float) -> Alert:
+        """Extends the open alert if this episode is close to it, otherwise opens a new one."""
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT * FROM alerts WHERE patient_id = ? AND status = 'open' ORDER BY ended_at DESC LIMIT 1", (pid,)
+            ).fetchone()
+            if row and e.started_at - datetime.fromisoformat(row["ended_at"]) <= timedelta(seconds=merge_seconds):
+                ended = max(datetime.fromisoformat(row["ended_at"]), e.ended_at)
+                windows = max(row["tremor_windows"], e.tremor_windows) if e.started_at <= datetime.fromisoformat(
+                    row["ended_at"]) else row["tremor_windows"] + e.tremor_windows
+                self._db.execute("UPDATE alerts SET ended_at = ?, tremor_windows = ?, mean_score = ? WHERE id = ?",
+                                 (_iso(ended), windows, max(row["mean_score"], e.mean_score), row["id"]))
+                aid = row["id"]
+            else:
+                aid = uuid.uuid4().hex[:12]
+                self._db.execute(
+                    "INSERT INTO alerts(id, patient_id, started_at, ended_at, tremor_windows, mean_score, threshold, "
+                    "created_at) VALUES (?,?,?,?,?,?,?,?)",
+                    (aid, pid, _iso(e.started_at), _iso(e.ended_at), e.tremor_windows, e.mean_score, e.threshold,
+                     _iso(datetime.now(UTC))),
+                )
+            return self._alert(self._db.execute("SELECT * FROM alerts WHERE id = ?", (aid,)).fetchone())
+
+    def alerts(self, pid: str) -> list[Alert]:
+        with self._lock:
+            rows = self._db.execute("SELECT * FROM alerts WHERE patient_id = ? ORDER BY started_at DESC", (pid,)).fetchall()
+        return [self._alert(r) for r in rows]
+
+    def alert(self, aid: str) -> Alert | None:
+        with self._lock:
+            row = self._db.execute("SELECT * FROM alerts WHERE id = ?", (aid,)).fetchone()
+        return self._alert(row) if row else None
+
+    def resolve_alert(self, aid: str, v: AlertVerdict) -> Alert | None:
+        with self._lock, self._db:
+            if not self._db.execute(
+                "UPDATE alerts SET status = ?, cause = ?, note = ?, medication_note = ?, reported_by = ?, "
+                "resolved_at = ? WHERE id = ?",
+                (v.verdict, v.cause, v.note, v.medication_note, v.reported_by, _iso(datetime.now(UTC)), aid),
+            ).rowcount:
+                return None
+            return self._alert(self._db.execute("SELECT * FROM alerts WHERE id = ?", (aid,)).fetchone())
+
+    @staticmethod
+    def _alert(r: sqlite3.Row) -> Alert:
+        d = dict(r)
+        d.pop("created_at", None)
+        return Alert(**d)
+
     def add_dose(self, pid: str, d: DoseEvent) -> None:
         with self._lock, self._db:
             self._db.execute("INSERT OR IGNORE INTO patients(id) VALUES (?)", (pid,))
@@ -183,6 +266,19 @@ class Store:
             rows = self._db.execute(
                 f"SELECT s.* FROM scores s LEFT JOIN phone_scores p ON p.score_id = s.id "
                 f"WHERE s.patient_id = ? AND {visibility} ORDER BY s.at, s.id", (pid, *params),
+            ).fetchall()
+        return [self._point(r) for r in rows]
+
+    def history(self, pid: str, since: datetime | None = None) -> list[TimelinePoint]:
+        """Every scored watch window of a patient, whichever phone relayed it, oldest first. For monitoring.
+
+        Phone tests are left out: they are on-demand checks, not continuous wear.
+        """
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT s.* FROM scores s LEFT JOIN raw_windows w ON w.score_id = s.id "
+                "WHERE s.patient_id = ? AND s.at >= ? AND (w.source IS NULL OR w.source = 'watch') ORDER BY s.at, s.id",
+                (pid, _iso(since) if since else ""),
             ).fetchall()
         return [self._point(r) for r in rows]
 

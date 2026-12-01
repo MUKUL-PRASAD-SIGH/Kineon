@@ -81,6 +81,314 @@
         }
       }
     },
+    "/v2/patients/{pid}/calibration": {
+      "post": {
+        "summary": "Add Calibration",
+        "description": "Record one window of the patient's own everyday movement, done under normal conditions while observed.",
+        "operationId": "add_calibration_v2_patients__pid__calibration_post",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CalibrationWindow"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "summary": "Get Calibration",
+        "operationId": "get_calibration_v2_patients__pid__calibration_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "summary": "Clear Calibration",
+        "operationId": "clear_calibration_v2_patients__pid__calibration_delete",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CalibrationStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/status": {
+      "get": {
+        "summary": "Monitor Status",
+        "description": "Is a sustained episode in progress? Judged on the recent history, against the person's own baseline.",
+        "operationId": "monitor_status_v2_patients__pid__status_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MonitorStatus"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/alerts": {
+      "get": {
+        "summary": "Patient Alerts",
+        "description": "Alerts for the patient's guardian (or the patient) to confirm or mark as a false positive.",
+        "operationId": "patient_alerts_v2_patients__pid__alerts_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Alert"
+                  },
+                  "title": "Response Patient Alerts V2 Patients  Pid  Alerts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/alerts/{alert_id}/verdict": {
+      "post": {
+        "summary": "Alert Verdict",
+        "description": "Guardian or patient answers an alert: real tremor, false positive (with its cause), or unsure, plus notes.",
+        "operationId": "alert_verdict_v2_alerts__alert_id__verdict_post",
+        "parameters": [
+          {
+            "name": "alert_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Alert Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AlertVerdict"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Alert"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/patients/{pid}/exam": {
+      "post": {
+        "summary": "Tremor Exam",
+        "description": "Guided exam: rest, posture, kinetic, loaded and tapping tasks measured with the watch. Observations, not a diagnosis.",
+        "operationId": "tremor_exam_v2_patients__pid__exam_post",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExamRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExamProfile"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/model": {
       "get": {
         "summary": "Model Info",
@@ -1674,10 +1982,250 @@
           }
         }
       }
+    },
+    "/v2/doctor/patients/{pid}/alerts": {
+      "get": {
+        "summary": "Doctor Alerts",
+        "description": "The alert log with guardian verdicts and notes, for the doctor's dashboard.",
+        "operationId": "doctor_alerts_v2_doctor_patients__pid__alerts_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "x-clinic-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Clinic-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Alert"
+                  },
+                  "title": "Response Doctor Alerts V2 Doctor Patients  Pid  Alerts Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "schemas": {
+      "Alert": {
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "Id"
+          },
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "tremor_windows": {
+            "type": "integer",
+            "title": "Tremor Windows"
+          },
+          "mean_score": {
+            "type": "number",
+            "title": "Mean Score"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "open",
+              "tremor_confirmed",
+              "false_positive",
+              "unsure"
+            ],
+            "title": "Status"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "medication_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medication Note"
+          },
+          "reported_by": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "guardian",
+                  "patient"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reported By"
+          },
+          "resolved_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resolved At"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "started_at",
+          "ended_at",
+          "tremor_windows",
+          "mean_score",
+          "threshold",
+          "status"
+        ],
+        "title": "Alert"
+      },
+      "AlertVerdict": {
+        "properties": {
+          "verdict": {
+            "type": "string",
+            "enum": [
+              "tremor_confirmed",
+              "false_positive",
+              "unsure"
+            ],
+            "title": "Verdict"
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9_-]{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cause"
+          },
+          "note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Note"
+          },
+          "medication_note": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 300
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Medication Note"
+          },
+          "reported_by": {
+            "type": "string",
+            "enum": [
+              "guardian",
+              "patient"
+            ],
+            "title": "Reported By",
+            "default": "guardian"
+          }
+        },
+        "type": "object",
+        "required": [
+          "verdict"
+        ],
+        "title": "AlertVerdict"
+      },
       "Baseline": {
         "properties": {
           "patient_id": {
@@ -1719,6 +2267,65 @@
           "windows_seen"
         ],
         "title": "Baseline"
+      },
+      "CalibrationStatus": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "windows": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "type": "object",
+            "title": "Windows"
+          },
+          "ready": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Ready"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "windows",
+          "ready"
+        ],
+        "title": "CalibrationStatus"
+      },
+      "CalibrationWindow": {
+        "properties": {
+          "activity": {
+            "type": "string",
+            "enum": [
+              "brushing",
+              "writing",
+              "stirring",
+              "walking",
+              "eating",
+              "typing",
+              "waving",
+              "washing",
+              "cooking",
+              "other"
+            ],
+            "title": "Activity"
+          },
+          "window": {
+            "$ref": "#/components/schemas/MotionWindow"
+          }
+        },
+        "type": "object",
+        "required": [
+          "activity",
+          "window"
+        ],
+        "title": "CalibrationWindow",
+        "description": "One window of a patient's own everyday movement, recorded under normal conditions and observed by someone."
       },
       "CalmDecision": {
         "properties": {
@@ -1871,6 +2478,77 @@
               "none"
             ],
             "title": "Label"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9_-]{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "slow_fine",
+                  "slow_large",
+                  "fast_fine",
+                  "fast_large",
+                  "during_movement"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          },
+          "wrist": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wrist"
+          },
+          "dominant_hand": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dominant Hand"
+          },
+          "strap": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "snug",
+                  "loose"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strap"
           }
         },
         "type": "object",
@@ -1917,6 +2595,77 @@
               "none"
             ],
             "title": "Label"
+          },
+          "detail": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[a-z0-9_-]{1,32}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Detail"
+          },
+          "variant": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "slow_fine",
+                  "slow_large",
+                  "fast_fine",
+                  "fast_large",
+                  "during_movement"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Variant"
+          },
+          "wrist": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "left",
+                  "right"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Wrist"
+          },
+          "dominant_hand": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dominant Hand"
+          },
+          "strap": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "snug",
+                  "loose"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Strap"
           },
           "set_at": {
             "type": "string",
@@ -2031,6 +2780,271 @@
         },
         "type": "object",
         "title": "EmergencyContact"
+      },
+      "Episode": {
+        "properties": {
+          "started_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Started At"
+          },
+          "ended_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Ended At"
+          },
+          "windows": {
+            "type": "integer",
+            "title": "Windows"
+          },
+          "tremor_windows": {
+            "type": "integer",
+            "title": "Tremor Windows"
+          },
+          "mean_score": {
+            "type": "number",
+            "title": "Mean Score"
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          },
+          "baseline_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Score"
+          }
+        },
+        "type": "object",
+        "required": [
+          "started_at",
+          "ended_at",
+          "windows",
+          "tremor_windows",
+          "mean_score",
+          "threshold"
+        ],
+        "title": "Episode",
+        "description": "Sustained tremor-like movement: enough tremor windows close together, above the person's own usual level."
+      },
+      "ExamConditionResult": {
+        "properties": {
+          "condition": {
+            "type": "string",
+            "enum": [
+              "rest",
+              "posture",
+              "kinetic",
+              "loaded",
+              "tapping"
+            ],
+            "title": "Condition"
+          },
+          "windows_used": {
+            "type": "integer",
+            "title": "Windows Used"
+          },
+          "present": {
+            "type": "boolean",
+            "title": "Present"
+          },
+          "dominant_hz": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Dominant Hz"
+          },
+          "tremor_rms_g": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tremor Rms G"
+          },
+          "displacement_cm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Displacement Cm"
+          },
+          "constancy_pct": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Constancy Pct"
+          },
+          "amplitude_band_estimate": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Amplitude Band Estimate"
+          },
+          "refused": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Refused",
+            "default": []
+          }
+        },
+        "type": "object",
+        "required": [
+          "condition",
+          "windows_used",
+          "present"
+        ],
+        "title": "ExamConditionResult"
+      },
+      "ExamProfile": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "conditions": {
+            "items": {
+              "$ref": "#/components/schemas/ExamConditionResult"
+            },
+            "type": "array",
+            "title": "Conditions"
+          },
+          "activation": {
+            "type": "string",
+            "enum": [
+              "rest_predominant",
+              "action_predominant",
+              "rest_and_action",
+              "none_detected",
+              "incomplete"
+            ],
+            "title": "Activation"
+          },
+          "load_frequency_shift_hz": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Frequency Shift Hz"
+          },
+          "load_amplitude_ratio": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Load Amplitude Ratio"
+          },
+          "entrains_to_tapping": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entrains To Tapping"
+          },
+          "observations": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Observations"
+          },
+          "disclaimer": {
+            "type": "string",
+            "title": "Disclaimer"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "conditions",
+          "activation",
+          "observations",
+          "disclaimer"
+        ],
+        "title": "ExamProfile"
+      },
+      "ExamRequest": {
+        "properties": {
+          "windows": {
+            "additionalProperties": {
+              "items": {
+                "$ref": "#/components/schemas/MotionWindow"
+              },
+              "type": "array"
+            },
+            "propertyNames": {
+              "enum": [
+                "rest",
+                "posture",
+                "kinetic",
+                "loaded",
+                "tapping"
+              ]
+            },
+            "type": "object",
+            "title": "Windows"
+          },
+          "tapping_hz": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 12.0,
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tapping Hz"
+          }
+        },
+        "type": "object",
+        "required": [
+          "windows"
+        ],
+        "title": "ExamRequest"
       },
       "ExportRequest": {
         "properties": {
@@ -2601,6 +3615,63 @@
         ],
         "title": "ModelInfo",
         "description": "Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide."
+      },
+      "MonitorStatus": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "sustained": {
+            "type": "boolean",
+            "title": "Sustained"
+          },
+          "episode": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Episode"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "threshold": {
+            "type": "number",
+            "title": "Threshold"
+          },
+          "baseline_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Baseline Score"
+          },
+          "calibrated_activities": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Calibrated Activities"
+          },
+          "open_alerts": {
+            "type": "integer",
+            "title": "Open Alerts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "sustained",
+          "threshold",
+          "calibrated_activities",
+          "open_alerts"
+        ],
+        "title": "MonitorStatus"
       },
       "MotionWindow": {
         "properties": {

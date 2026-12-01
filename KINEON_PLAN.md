@@ -374,6 +374,28 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] 3. Write the label rules in `docs/labeling.md` (what counts as `writing`, what to do with transitions).
   - [ ] Acceptance: ≥ 4 participants × 8 labels × 3 sessions in `capture/`.
 
+- [ ] **H1 History-aware detection and the guardian loop \[added 1 Dec\]** (see `docs/clinical-methods-and-pivot.md`)
+  - [x] 1. Episodes: 3 tremor windows in 120 s above max(20, own baseline + 15); alerts opened and merged; `/v2/patients/{pid}/status`. `tests/test_monitoring.py`, passing 1 Dec.
+  - [x] 2. Personal movement baseline: `/v2/patients/{pid}/calibration`, filter on watch windows, `scripts/calibrate_from_capture.py`. Tests passing 1 Dec.
+  - [x] 3. Guardian verdicts with cause and notes; doctor Alert log; `/guardian` page. Checked in a headless browser 1 Dec.
+  - [x] 4. Guided exam API (rest, posture, kinetic, loaded, tapping). Tests on synthetic signals passing 1 Dec.
+  - [ ] 5. Guardian alert, calibration and exam screens in the iPhone and Android apps; push notifications.
+  - [ ] 6. Turn answered alerts into training labels (raw windows in the alert's time range).
+  - [ ] 7. Tune episode thresholds on answered alerts; test the personal filter with held-out sessions.
+  - [ ] Acceptance: in the Laptop C alert rehearsal (C6), 20 s of brushing never alerts and 40 s of imitated tremor alerts within a minute, 5 runs out of 5.
+
+- [ ] **D2b Record look-alikes and check aliasing \[S after D2, D + B\]** (added 1 Dec; see `docs/false-positives.md`)
+  - [x] 1. Look-alike tags: optional `detail` on `/v2/capture/label`, refused on tremor labels; 28 one-tap buttons in the labeller; per-look-alike report in the notebook. Tests in `test_capture.py` and `test_training_set.py`, passing 1 Dec.
+  - [ ] 2. Each person records the ten priority look-alikes (60 s each), rides as a passenger only.
+  - [ ] 3. Aliasing check on one watch: electric toothbrush held still and a vibrating phone, 60 s each; inspect `dominant_hz` and `tremor_rms_g`.
+  - [ ] Test: the notebook's look-alike table lists every recorded look-alike for every candidate.
+  - [ ] Acceptance: the winning model answers Tremor on at most 5% of each priority look-alike's windows, or the look-alikes above 5% are listed as known limits.
+
+- [ ] **A2b High-rate accelerometer probe \[P, A\]** (added 1 Dec)
+  - [ ] 1. On the Apple Watch SE 3, check `CMBatchedSensorManager.isAccelerometerSupported` (800 Hz, Series 8 and Ultra per WWDC23; needs an active workout session).
+  - [ ] 2. If supported and the aliasing check shows vibration folding into 3–12 Hz: send a 25–400 Hz energy figure with each window and refuse strong-vibration windows as `motion_artefact_or_noise`.
+  - [ ] Acceptance: an electric toothbrush held still is refused or answered "Not tremor" 5 runs out of 5.
+
 ### Phase 3 — H6–H10 Intelligence
 
 - [ ] **B3 Train and evaluate the activity gate \[S after B2 + D2, B\]** — **changed 1 Dec:** the model is binary (tremor / not tremor) with a "Not sure" band, and activity labels are used only to report false-tremor rates per activity. Three candidates (rules, XGBoost, ssl-wearables) are compared in `notebooks/kineon_training_colab.ipynb`; see `Model_Training.md`. The notebook is built and ran on synthetic data; it waits for real recordings (D2).
