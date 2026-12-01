@@ -102,4 +102,6 @@ def load_gate(model_path: str | None) -> tuple[ModelGate | None, str | None]:
         return None, str(e)
     log.warning("model gate active: %s (%s)%s", gate.version, gate.kind,
                 " - trained on SYNTHETIC data" if gate.synthetic else "")
+    if gate.tremor_at_or_above >= 1.0:
+        log.warning("model %s has tremor cutoff 1.0: it will never answer tremor", gate.version)
     return gate, None
