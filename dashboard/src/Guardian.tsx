@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, guardian, type Alert, type MonitorStatus } from './api'
+import { ApiError, auth, guardian, type Account, type Alert, type MonitorStatus } from './api'
+import SignIn from './SignIn'
 import Workspace from './Workspace'
 
 // The guardian's alert page (/guardian). Kineon raises an alert only after tremor-like movement has lasted
 // several windows above the person's usual level. The guardian calls, finds out what happened, and answers here:
 // real tremor, a false positive (and what it really was), or not sure, with optional notes for the doctor.
-// Demo-grade: no sign-in yet, so use it only with test patients on a trusted network.
+// The guardian signs in, links to a patient with the patient's one-time invite code, then sees their alerts.
 
 const CAUSES: { value: string; name: string }[] = [
   { value: 'brushing', name: 'Brushing teeth' },
@@ -25,14 +26,14 @@ const STATUS: Record<Alert['status'], string> = {
   open: 'Waiting for your answer', tremor_confirmed: 'Tremor confirmed', false_positive: 'False positive',
   unsure: 'Not sure',
 }
-const SAVED = 'kineon.guardian-patient'
+const KEY = 'kineon.guardian-token'
 const when = (iso: string) => new Date(iso).toLocaleString()
 
-function loadPatient(): string {
-  try { return localStorage.getItem(SAVED) ?? '' } catch { return '' }
+function loadToken(): string | null {
+  try { return sessionStorage.getItem(KEY) } catch { return null }
 }
 
-function AlertCard({ alert, onDone }: { alert: Alert; onDone: () => void }) {
+function AlertCard({ token, alert, onDone }: { token: string; alert: Alert; onDone: () => void }) {
   const [cause, setCause] = useState('brushing')
   const [note, setNote] = useState('')
   const [medication, setMedication] = useState('')
@@ -43,7 +44,7 @@ function AlertCard({ alert, onDone }: { alert: Alert; onDone: () => void }) {
     setBusy(true)
     setError(null)
     try {
-      await guardian.verdict(alert.id, {
+      await guardian.verdict(token, alert.id, {
         verdict, cause: verdict === 'false_positive' ? cause : null, reported_by: 'guardian',
         note: note.trim() || null, medication_note: medication.trim() || null,
       })
@@ -98,25 +99,56 @@ function AlertCard({ alert, onDone }: { alert: Alert; onDone: () => void }) {
   )
 }
 
+function LinkPatient({ token, onLinked }: { token: string; onLinked: (a: Account) => void }) {
+  const [code, setCode] = useState('')
+  const [error, setError] = useState<string | null>(null)
+  async function link(e: React.FormEvent) {
+    e.preventDefault()
+    setError(null)
+    try { onLinked(await auth.link(token, code)) } catch (err) { setError(err instanceof Error ? err.message : String(err)) }
+  }
+  return (
+    <form className="surface stack" onSubmit={(e) => void link(e)} aria-label="Link a patient">
+      <label>Patient's invite code <span className="muted">(they create it on their account page or in the app)</span>
+        <input value={code} onChange={(e) => setCode(e.target.value)} placeholder="ABCD-EFGH" autoComplete="off" required />
+      </label>
+      {error && <p role="alert" className="error">{error}</p>}
+      <button type="submit">Link patient</button>
+    </form>
+  )
+}
+
 export default function Guardian() {
-  const [patientId, setPatientId] = useState(loadPatient)
+  const [token, setToken] = useState<string | null>(loadToken)
+  const [account, setAccount] = useState<Account | null>(null)
+  const [patientId, setPatientId] = useState('')
   const [alerts, setAlerts] = useState<Alert[] | null>(null)
   const [status, setStatus] = useState<MonitorStatus | null>(null)
   const [error, setError] = useState<string | null>(null)
 
+  const signOut = useCallback(() => {
+    if (token) void auth.logout(token).catch(() => undefined)
+    try { sessionStorage.removeItem(KEY) } catch { /* private window */ }
+    setToken(null); setAccount(null); setAlerts(null); setStatus(null); setPatientId('')
+  }, [token])
+
   const refresh = useCallback(async () => {
-    const id = patientId.trim()
-    if (!id) return
+    if (!token) return
     try {
-      const [a, s] = await Promise.all([guardian.alerts(id), guardian.status(id)])
-      setAlerts(a)
+      const a = await auth.me(token)
+      setAccount(a)
+      const id = patientId || a.patients[0] || ''
+      if (id !== patientId) setPatientId(id)
+      if (!id) return
+      const [al, s] = await Promise.all([guardian.alerts(token, id), guardian.status(token, id)])
+      setAlerts(al)
       setStatus(s)
       setError(null)
-      try { localStorage.setItem(SAVED, id) } catch { /* private window */ }
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : 'Cannot reach the Kineon server.')
+      if (e instanceof ApiError && e.status === 401) signOut()
+      else setError(e instanceof ApiError ? e.message : 'Cannot reach the Kineon server.')
     }
-  }, [patientId])
+  }, [token, patientId, signOut])
 
   useEffect(() => {
     const first = window.setTimeout(() => void refresh(), 0)
@@ -135,28 +167,41 @@ export default function Guardian() {
             <p className="muted">Kineon alerts you only when tremor-like movement lasts, above the person's usual level.
               Call them, then tell Kineon what it was. Your answer goes to their doctor.</p>
           </div>
+          {account && <button className="quiet" onClick={signOut}>Sign out</button>}
         </header>
-        <section className="surface stack" aria-label="Patient">
-          <label>Patient ID
-            <input value={patientId} onChange={(e) => setPatientId(e.target.value)} placeholder="the patient's ID"
-              autoComplete="off" />
-          </label>
-          {status && (
-            <p className={status.sustained ? 'error' : 'muted'}>
-              {status.sustained ? 'Tremor-like movement is going on right now.' : 'Nothing sustained right now.'}
-              {' '}Alert level: score {status.threshold}
-              {status.baseline_score != null ? ` (their usual is ${status.baseline_score})` : ' (no personal baseline yet)'}.
-              {status.calibrated_activities.length > 0 && ` Personal movements on file: ${status.calibrated_activities.join(', ')}.`}
-            </p>
-          )}
-        </section>
+        {!token && <SignIn role="guardian" onSignedIn={(s) => {
+          try { sessionStorage.setItem(KEY, s.token) } catch { /* private window */ }
+          setToken(s.token); setAccount(s.account)
+        }} />}
+        {token && account && account.patients.length === 0 && (
+          <LinkPatient token={token} onLinked={(a) => { setAccount(a); setPatientId(a.patients[0] ?? '') }} />
+        )}
+        {token && account && account.patients.length > 0 && (
+          <section className="surface stack" aria-label="Patient">
+            <label>Patient
+              <select value={patientId} onChange={(e) => { setPatientId(e.target.value); setAlerts(null); setStatus(null) }}>
+                {account.patients.map((p) => <option key={p} value={p}>{p}</option>)}
+              </select>
+            </label>
+            {status && (
+              <p className={status.sustained ? 'error' : 'muted'}>
+                {status.sustained ? 'Tremor-like movement is going on right now.' : 'Nothing sustained right now.'}
+                {' '}Alert level: score {status.threshold}
+                {status.baseline_score != null ? ` (their usual is ${status.baseline_score})` : ' (no personal baseline yet)'}.
+                {status.calibrated_activities.length > 0 && ` Personal movements on file: ${status.calibrated_activities.join(', ')}.`}
+              </p>
+            )}
+            <details><summary>Link another patient</summary>
+              <LinkPatient token={token} onLinked={(a) => setAccount(a)} />
+            </details>
+          </section>
+        )}
         {error && <p role="alert" className="banner error">{error}</p>}
-        {alerts && open.length === 0 && <p className="muted">No alerts waiting for an answer.</p>}
-        {open.map((a) => <AlertCard key={a.id} alert={a} onDone={() => void refresh()} />)}
-        {done.length > 0 && <h2>Answered</h2>}
-        {done.map((a) => <AlertCard key={a.id} alert={a} onDone={() => void refresh()} />)}
-        <p className="footnote muted">Demo: there is no sign-in yet, so use this page only with test patients on a
-          trusted network. Kineon does not diagnose; the doctor decides.</p>
+        {token && alerts && open.length === 0 && <p className="muted">No alerts waiting for an answer.</p>}
+        {token && open.map((a) => <AlertCard key={a.id} token={token} alert={a} onDone={() => void refresh()} />)}
+        {token && done.length > 0 && <h2>Answered</h2>}
+        {token && done.map((a) => <AlertCard key={a.id} token={token} alert={a} onDone={() => void refresh()} />)}
+        <p className="footnote muted">Kineon does not diagnose; the doctor decides.</p>
       </main>
     </Workspace>
   )
