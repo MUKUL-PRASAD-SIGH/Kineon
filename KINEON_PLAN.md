@@ -10,7 +10,7 @@ Last updated: 1 Dec 2026 (iOS hardware row). The Android work was done on the fe
 
 | Area | Progress |
 | --- | --- |
-| Phase 0–7 (hack-day tasks A, B, C, D) | Not started. No CI, no `/v2` routes, no `features.py`, no Dockerfile, no `design/tokens.json` in the repo yet. |
+| Phase 0–7 (hack-day tasks A, B, C, D) | 1 Dec: B1, B2 and B4 partly done (capture mode and labeller page, `features.py`, training-set builder, Colab notebook, model gate). Waiting on team recordings (D2) and a trained model (B3). No CI, no Dockerfile, no `design/tokens.json` yet. |
 | iOS on hardware | 🟡 1 Dec: installed on iPhone 17 + Watch SE 3; watch windows scored by the backend (commit `30bd9ff`, 1 Dec 2026). The same commit added SOS calling, emergency contacts and required health details at sign-up. Sample rate, battery use and the device test log are not recorded yet. |
 | Android (E1–E5) | E1, E1b, E3, E4 code written. E2 code written, not run on a device. E5 (Wear OS) not started. See "Android status and handover". |
 | Phase 8 (stretch) | Not started. |
@@ -123,7 +123,7 @@ Of 19 modules, 4 are DONE, 10 PARTIAL, 2 UNTESTED and 3 MISSING. (1 Dec: modules
 | 7 | Auth & security | Shared clinic key (constant-time compare), patient device key, hashed link codes | PARTIAL | `main.py` `clinic_access`, `_same` | `test_links.py` | Patient routes open; no rate limit; no HTTPS; no per-user identity |
 | 8 | Consent & care team | Consent create/revoke gating exports; 6-digit two-sided live link, 24 h expiry | DONE (demo) | `main.py` `/v1/links`, `/consent` | `test_links.py`, `test_report_export.py` | Purpose-based consent UI in hi/kn; emergency-contact role designed only |
 | 9 | Clinician dashboard | Connect, saved record, history chart, dose overlay, review queue, live sharing, signed export, in-browser verify | PARTIAL | `dashboard/src/PatientView.tsx`, `Chart.tsx`, `LiveSharing.tsx` | Build + lint only, no unit/E2E tests | Live waveform + spectrum, naive panel, quality light, replay button, QR, polish |
-| 10 | iPhone app | 18 SwiftUI files: login (local), onboarding, Today, live phone tremor, history, doses, medical, account, report export, alerts | ~~UNTESTED~~ PARTIAL (runs on iPhone 17, 1 Dec) | `ios/TremorTrack/*.swift` | TremorKit tests exist, never run here | Device test log, run on stage network, check SOS and sign-up on device, port SOS to Android |
+| 10 | iPhone app | 18 SwiftUI files: login (local), onboarding, Today, live phone tremor, history, doses, medical, account, report export, alerts | ~~UNTESTED~~ PARTIAL (runs on iPhone 17, 1 Dec) | `ios/TremorTrack/*.swift` | TremorKit tests exist, never run here | Device test log, run on stage network, check SOS and sign-up on device |
 | 11 | Apple Watch app | 50 Hz CoreMotion under `HKWorkoutSession`, `CMSensorRecorder` all-day, dose, Calm haptics, WatchConnectivity | ~~UNTESTED~~ PARTIAL (runs on Watch SE 3, 1 Dec; windows scored) | `ios/TremorTrackWatch/*.swift` | `WatchWireTests.swift` | Verify sample rate, battery, latency |
 | 12 | Android app | ~~Nothing~~ 29 Nov: Kotlin `:core` + Compose `:app`, all iPhone screens except the watch | ~~MISSING~~ UNTESTED on device | `android/` | 51 JVM tests incl. contract check and MockWebServer API tests; 6 live-backend tests pass | Emulator + real-phone runs, quality light, instrumented sensor test, background retry, CI, Wear OS |
 | 13 | Offline & sync | `Outbox` on-disk retry queue; `transferUserInfo` watch queue; dedupe by `watch_upload_id` | PARTIAL | `TremorKit/Outbox.swift`, `db.py add_score` | Swift tests (not run) | Airplane-mode test on device |
@@ -314,11 +314,11 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Test: phone counter `windowsReceived` increases every 10 s.
   - [ ] Acceptance: 3 consecutive windows scored by the backend.
 
-- [ ] **B1 Capture mode for training data \[P, B\]**
-  - [ ] 1. Add `KINEON_CAPTURE_DIR`. When set, `POST /v2/capture` stores raw accel + gyro, sample rate, timestamps, `participant_id`, `session_id` and `label` as NDJSON.
-  - [ ] 2. Add `POST /v2/capture/label` to set the current label (`rest`, `tremor_mimic`, `postural_bottle`, `brushing`, `writing`, `stirring`, `walking`, `waving`, `typing`, `other`).
-  - [ ] 3. A tiny labeller page in the dashboard: big buttons per label, a timer, current participant.
-  - [ ] Test: pytest posts 3 windows under 2 labels and reads back 3 rows with the right labels.
+- [ ] 🟡 **B1 Capture mode for training data \[P, B\]** (1 Dec, branch `training-pipeline`: steps 1–3 and the test done; first recordings left)
+  - [x] 1. Add `KINEON_CAPTURE_DIR`. Built differently: no new upload route; `/v1/windows` and `/v1/phone-test` also append the raw window to `<dir>/<date>.ndjson` when it is set (`app/capture.py`), so the apps need no change. When set, `POST /v2/capture` stores raw accel + gyro, sample rate, timestamps, `participant_id`, `session_id` and `label` as NDJSON.
+  - [x] 2. Add `POST /v2/capture/label` (and `GET`) to set the current label per patient id, plus `unsure` and `none` (`rest`, `tremor_mimic`, `postural_bottle`, `brushing`, `writing`, `stirring`, `walking`, `waving`, `typing`, `other`).
+  - [x] 3. A tiny labeller page in the dashboard: big buttons per label, a timer, current participant. `dashboard/src/Labeller.tsx` at `/capture`; checked 1 Dec in a headless browser against a live backend (label set, window saved, count shown, no console errors).
+  - [x] Test: pytest posts 3 windows under 2 labels and reads back 3 rows with the right labels. `tests/test_capture.py`, passing 1 Dec.
   - [ ] Acceptance: one 60 s session per label recorded by one team member.
 
 - [ ] **C1 v2 live channel \[P, C\]**
@@ -353,11 +353,11 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Test: log timestamps on watch, phone and server for 60 s; compute latency and drop rate.
   - [ ] Acceptance: ≥ 95% frames delivered, median latency under 1 s.
 
-- [ ] **B2 Shared feature extractor \[P, B\]**
-  - [ ] 1. New `app/sense/features.py` used by both training and inference. Keep the six features from `Model_Training.md`.
-  - [ ] 2. Add: gyro tremor-band RMS and gyro/accel ratio; spectral entropy (3–12 Hz); harmonic ratio (power at 2× the peak); amplitude-envelope coefficient of variation; gravity-vector angle drift over the window (wrist rotation in brushing and stirring); low/tremor band ratio; per-axis dominance; zero-crossing interval CV.
-  - [ ] 3. Version it: `FEATURE_VERSION = 2`, ordered list, mirrored in Rust `FEATURE_ORDER` later.
-  - [ ] Test: unit tests on `synth.py` signals: brushing has higher envelope CV and angle drift than `action_tremor`; NaN-free on flat and short input.
+- [ ] 🟡 **B2 Shared feature extractor \[P, B\]** (1 Dec, branch `training-pipeline`: steps 1–3 done; angle-drift test and timing left)
+  - [x] 1. New `app/sense/features.py` used by both training and inference (`scripts/build_training_set.py` uses it; live inference waits for B4). Keep the six features from `Model_Training.md`.
+  - [x] 2. Add: gyro tremor-band RMS and gyro/accel ratio; spectral entropy (3–12 Hz); harmonic ratio (power at 2× the peak); amplitude-envelope coefficient of variation; gravity-vector angle drift over the window (wrist rotation in brushing and stirring); low/tremor band ratio; per-axis dominance; zero-crossing interval CV.
+  - [ ] 🟡 3. Version it: `FEATURE_VERSION = 2` (done; Rust mirror not), ordered list, mirrored in Rust `FEATURE_ORDER` later.
+  - [ ] 🟡 Test: `tests/test_features.py` passes for envelope CV, spectral entropy and NaN-free flat/short input; angle drift is not asserted (on synthetic data it is close: brushing 1.4–3.2°, action tremor 2.8°). Original: unit tests on `synth.py` signals: brushing has higher envelope CV and angle drift than `action_tremor`; NaN-free on flat and short input.
   - [ ] Acceptance: feature table builds from all captured NDJSON in under 10 s.
 
 - [ ] **C2 Stage dashboard: Live view \[S after C1, C\]**
@@ -376,7 +376,7 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
 
 ### Phase 3 — H6–H10 Intelligence
 
-- [ ] **B3 Train and evaluate the activity gate \[S after B2 + D2, B\]**
+- [ ] **B3 Train and evaluate the activity gate \[S after B2 + D2, B\]** — **changed 1 Dec:** the model is binary (tremor / not tremor) with a "Not sure" band, and activity labels are used only to report false-tremor rates per activity. Three candidates (rules, XGBoost, ssl-wearables) are compared in `notebooks/kineon_training_colab.ipynb`; see `Model_Training.md`. The notebook is built and ran on synthetic data; it waits for real recordings (D2).
   - [ ] 1. Classes: `rest`, `tremor` (mimic + bottle), `voluntary` subclasses (`brushing`, `writing`, `stirring`, `walking`, `other`).
   - [ ] 2. XGBoost (`max_depth` 3–4), class weights balanced.
   - [ ] 3. Leave-one-participant-out CV (4–6 folds). Never split a person's windows across train and test.
@@ -386,12 +386,12 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Test: script asserts no participant ID appears in two folds; reloads the saved model in a fresh process and gets identical predictions on 20 fixed rows.
   - [ ] Acceptance (demo gate): on held-out people, brushing/writing/stirring wrongly called tremor in ≤ 5% of windows, and tremor mimic still scored in ≥ 85%. If not met, narrow the demo to the motions that pass.
 
-- [ ] **B4 Integrate behind the rules \[S after B3, B\]**
-  - [ ] 1. `app/sense/model.py` loads `tremor_gate.ubj` + `metadata.json` at start-up; checks `FEATURE_VERSION`.
-  - [ ] 2. In `score_window`, after the quality gate: run the model. Voluntary class → `insufficient_data`, reason `voluntary_movement`, plus the class name in the v2 `LiveFrame.activity_name`.
-  - [ ] 3. Model missing or version mismatch → fall back to today's rules, log once.
+- [ ] 🟡 **B4 Integrate behind the rules \[S after B3, B\]** (1 Dec, branch `training-pipeline`: steps 1–3 and the test done with fixture models; waits for a real trained model)
+  - [x] 1. Built as `app/sense/model_gate.py`: loads the notebook's `.onnx` + `.meta.json` from `KINEON_MODEL` at start-up (XGBoost or ssl-wearables); checks `FEATURE_VERSION` and the feature list. Original: `app/sense/model.py` loads `tremor_gate.ubj` + `metadata.json` at start-up; checks `FEATURE_VERSION`.
+  - [ ] 🟡 2. Done in `/v1/windows` for watch windows (not inside `score_window`, which stays the pure rules); not tremor → `voluntary_movement`, not sure → new reason `uncertain_activity`. `LiveFrame.activity_name` waits for C1. Original: In `score_window`, after the quality gate: run the model. Voluntary class → `insufficient_data`, reason `voluntary_movement`, plus the class name in the v2 `LiveFrame.activity_name`.
+  - [x] 3. Model missing or version mismatch → fall back to today's rules, log once. Also reported by `GET /v2/model`.
   - [ ] 4. Keep `test_activity.py` passing; flip `test_known_limit_…` only when the model really fixes it, and update the `shortcut:` comment.
-  - [ ] Test: new `test_model_gate.py` with a tiny fixture model; fallback test with the file absent.
+  - [x] Test: new `test_model_gate.py` with a tiny fixture model; fallback test with the file absent. 10 tests passing 1 Dec.
   - [ ] Acceptance: live brushing on stage shows "Brushing — not counted" 5 runs out of 5.
 
 - [ ] **C3 Quality-light and naive logic \[P, C\]**

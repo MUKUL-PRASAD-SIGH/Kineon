@@ -320,3 +320,19 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
   .chart-panel figure > svg { min-height: 140px; }
   .demo-panel .demo-emblem { min-height: 95px; }
 }
+
+/* Capture labeller (/capture) */
+.labeller { display: grid; gap: var(--gap); }
+.labeller-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr)); gap: 12px; }
+.labeller-form input[aria-invalid='true'] { border-color: #c4456a; }
+.labeller-now { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; }
+.labeller-now.recording { border-color: #b9a6ee; background: #faf7ff; }
+.labeller-current { font-size: 1.6rem; font-weight: 680; letter-spacing: -.03em; }
+.labeller-timer { display: grid; justify-items: end; font-size: 2.6rem; font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.labeller-timer span { font-size: .85rem; font-weight: 600; }
+.label-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 10px; }
+.label-button { display: grid; justify-items: start; justify-content: stretch; gap: 2px; min-height: 76px; padding: 12px 14px; text-align: left; background: #fff; color: var(--ink); border-color: var(--line); }
+.label-button span { font-size: .8rem; font-weight: 450; color: var(--muted); }
+.label-button:hover:not(:disabled) { background: #f5f1fd; border-color: #d7c9f2; }
+.label-button.tremor { border-color: #e8d2b8; }
+.label-button[aria-pressed='true'] { background: #eae1ff; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
