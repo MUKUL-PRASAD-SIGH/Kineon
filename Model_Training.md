@@ -117,7 +117,7 @@ Every accelerometer feature is finite for any input, including flat or very shor
 3. Run all cells. When asked, upload `windows.csv`, `windows_ssl.npz` and `manifest.json` from `backend/data/training/`.
 4. At the end the notebook downloads a zip with the models, their metadata and a comparison report.
 
-Settings at the top: `RUN_SSL` (skip the GPU part), `FREEZE_SSL_BACKBONE`, the cutoff targets `MAX_FALSE_TREMOR` (5%) and `MAX_MISSED_TREMOR` (10%), and the decision-rule limits.
+All three candidates always run; `RUN_SSL` stays `True` (turn it off only to debug the other two, and the notebook then warns that the comparison is incomplete). Other settings at the top: `FREEZE_SSL_BACKBONE`, the cutoff targets `MAX_FALSE_TREMOR` (5%) and `MAX_MISSED_TREMOR` (10%), and the decision-rule limits.
 
 **How testing works.** Each participant is held out in turn: the candidate trains on everyone else, its two cutoffs are chosen on everyone else, and then it answers for the held-out participant. Nobody is ever in both training and test. The notebook needs tremor and not-tremor windows from at least 3 participants each.
 
@@ -150,7 +150,7 @@ The ssl-wearables settings follow the Oxford fine-tuning script ([`downstream_ta
 | `xgb-fv2-<time>.json` | XGBoost model, loadable with `xgboost` |
 | `xgb-fv2-<time>.onnx` | Same model for `onnxruntime`; checked to match on 200 rows |
 | `xgb-fv2-<time>.meta.json` | Version, feature names and version, cutoffs, cross-validation results, data hash, package versions |
-| `ssl-harnet10-<time>.onnx` + `.meta.json` | The fine-tuned ssl-wearables model, when `RUN_SSL` is on; checked against PyTorch |
+| `ssl-harnet10-<time>.onnx` + `.meta.json` | The fine-tuned ssl-wearables model; checked against PyTorch |
 | `report-<time>.md` | The comparison table and the decision |
 
 **If loading ssl-wearables fails** with a `weights_only` error: PyTorch 2.6 and later load checkpoints in a safer mode that Oxford's loader predates. The notebook has a commented line that turns this off for their checkpoint only; enable it only if you trust the OxWearables repository.
