@@ -59,7 +59,24 @@ What it means:
 - **Healthy hand exercises cause false tremor at the rules' cutoff,** just like brushing in the team's own recordings. That is the case the trained model is for.
 - **Limits:** 12 patients, and 134 of the 295 tremor windows come from one of them. That is why the table reports the median per patient too. Grades 3–4 (large tremor) don't appear. There is no gyroscope, so the gyroscope features are empty, as in the watch's all-day data.
 
-Run it again with `--model` on the model from Colab, and report the same table.
+**The trained models, 1 Dec 2026** (from `kineon-models-20261201-1421`, same windows):
+
+| | Rules (score ≥ 45) | XGBoost `xgb-fv2-20261201-1421` (deployed, tremor at p ≥ 0.995) | ssl-wearables `ssl-harnet10-20261201-1421` |
+| --- | --- | --- | --- |
+| Tremor found, grade 1 (217 windows) | 0% | 0.5% | 0% |
+| Tremor found, grade 2 (78 windows) | 7.7% | **20.5%** | 0% |
+| Tremor found, median per patient (12) | 0% | 0% | 0% |
+| False tremor, rest (patients graded 0, healthy) | 0% | 0% | 0% |
+| False tremor, healthy hand exercises | 9–20% | **0–7%** (open-close hand 7%, turning the hand 1.3%) | 0% |
+| AUC, tremor vs all non-tremor | **0.965** | 0.904 | 0.514 (chance) |
+
+What it means:
+- **XGBoost sees the tremor, but its cutoff is too strict for small tremor.** Its median probability is 0.90 for grade 2 and 0.59 for grade 1, against 0.002 for patients graded no tremor. But it only says "tremor" at 0.995 or above. That cutoff was chosen for zero false alarms on look-alikes, and it does that: false tremor on healthy exercises drops from the rules' 9–20% to 0–7%.
+- **XGBoost ranks tremor a little worse than the rules' score** (AUC 0.90 vs 0.965). Training only gave it PADS weak tremor and the team's look-alikes, so it learned to be careful rather than sensitive.
+- **ssl-wearables does not carry over to this watch.** It gives about 0 for almost every window (AUC 0.51, chance). Its input is the raw signal per axis, so a different watch's axis directions and filtering throw it off. XGBoost's features do not depend on axis direction in the same way. This agrees with the choice to deploy XGBoost.
+- **For the pitch:** "On 12 real Parkinson's patients wearing a smartwatch the model never saw, it raises no false alarms at rest, and in healthy exercises far fewer than the rules. At its current cutoff it catches about a fifth of clearly visible (grade 2) tremor and almost none of slight tremor." Don't quote the AUC without the cutoff numbers.
+- **Next:** choose the cutoff on training data with a tremor-recall target as well as the false-alarm limit, then test here again. Don't tune it on Monipar.
+
 
 ## Rules for public data
 
