@@ -21,6 +21,8 @@ final class AppModel {
             if oldValue != patientIdText { loadReadingHistory(); pushToWatch() }
         }
     }
+    /// "system" (follow the iPhone, the default), "light" or "dark".
+    var themeMode: String { didSet { defaults.set(themeMode, forKey: "themeMode") } }
     private(set) var isSetUp: Bool { didSet { defaults.set(isSetUp, forKey: "setupDone") } }
     /// The signed-in person. Demo sign-in: kept on this iPhone only, nothing is verified.
     private(set) var account: Account? {
@@ -73,6 +75,7 @@ final class AppModel {
         serverText = defaults.string(forKey: "serverURL") ?? "http://192.168.1.10:8000"
         patientIdText = defaults.string(forKey: "patientId") ?? ""
         isSetUp = defaults.bool(forKey: "setupDone")
+        themeMode = defaults.string(forKey: "themeMode") ?? "system"
         account = defaults.data(forKey: "account").flatMap { try? JSONDecoder().decode(Account.self, from: $0) }
         try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         outbox = Outbox.load(from: outboxURL)
