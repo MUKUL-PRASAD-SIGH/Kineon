@@ -86,6 +86,68 @@ struct GuardianInviteSection: View {
     }
 }
 
+/// Patient, in the Account tab: consent to share with a doctor (a one-time code, for the days chosen), and see or stop
+/// each share. Twin of Android DoctorShareCard.
+struct DoctorShareSection: View {
+    @Environment(AppModel.self) private var model
+    @State private var days = 90
+    @State private var shareRecord = true
+    @State private var agreed = false
+    @State private var invite: DoctorInvite?
+
+    private let choices = [(7, "1 week"), (30, "1 month"), (90, "3 months"), (180, "6 months"), (365, "1 year")]
+
+    var body: some View {
+        let session = model.serverSession
+        if let account = session.account, account.role == .patient {
+            Section {
+                Picker("Share for", selection: $days) {
+                    ForEach(choices, id: \.0) { Text($0.1).tag($0.0) }
+                }
+                .onChange(of: days) { agreed = false }
+                Toggle("Include my medical record", isOn: $shareRecord)
+                    .onChange(of: shareRecord) { agreed = false }
+                Text("I let the doctor who enters this code see my tremor history, daily summaries, alerts with my guardians' "
+                     + "answers, and who my guardians are\(shareRecord ? ", and my medical record" : ""), for \(days) days. "
+                     + "Kineon does not diagnose. I can stop sharing at any time here.")
+                    .font(.footnote)
+                Toggle("I agree", isOn: $agreed)
+                if let invite {
+                    LabeledContent("Doctor code") {
+                        Text("\(invite.code.prefix(4))-\(invite.code.dropFirst(4))")
+                            .font(.system(.title2, design: .rounded, weight: .semibold)).monospaced().textSelection(.enabled)
+                    }
+                }
+                Button("Create doctor code", systemImage: "stethoscope") {
+                    Task { invite = await session.inviteDoctor(accessDays: days, shareRecord: shareRecord, api: model.api); agreed = false }
+                }
+                .disabled(!agreed)
+                if let e = session.error { Text(e).font(.footnote).foregroundStyle(.red) }
+                ForEach(session.doctors) { d in
+                    HStack {
+                        VStack(alignment: .leading) {
+                            Text(d.displayName ?? d.email)
+                            Text("Until \(d.expiresAt.formatted(date: .abbreviated, time: .omitted))"
+                                 + (d.shareRecord ? " · with medical record" : ""))
+                                .font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button("Stop sharing", role: .destructive) {
+                            Task { await session.stopSharing(doctorId: d.doctorId, api: model.api) }
+                        }
+                        .buttonStyle(.borderless)
+                    }
+                }
+            } header: {
+                Text("Share with a doctor")
+            } footer: {
+                Text("Your doctor creates a doctor account on the Kineon dashboard. The code works once, for 24 hours.")
+            }
+            .task(id: session.token) { await session.loadDoctors(api: model.api) }
+        }
+    }
+}
+
 private let causes: [(String, String)] = [
     ("brushing", "Brushing"), ("electric_toothbrush", "Electric toothbrush"), ("eating_with_hand", "Eating"),
     ("cooking", "Cooking"), ("washing", "Washing"), ("writing", "Writing or typing"), ("walking", "Walking"),
@@ -184,6 +246,9 @@ struct GuardianAlertsCard: View {
              : "Nothing sustained right now.")
             .font(.headline)
             .foregroundStyle(session.status?.sustained == true ? .red : session.status?.concern == true ? .orange : .primary)
+        Text(session.doctors.isEmpty ? "Your answers are saved for their doctor; the patient has not shared with a doctor yet."
+             : "Your answers go to \(session.doctors.map { $0.displayName ?? $0.email }.joined(separator: ", ")) (shared by the patient).")
+            .font(.footnote).foregroundStyle(.secondary)
         if open.isEmpty { Text("No alerts waiting for an answer.").foregroundStyle(.secondary) }
         ForEach(open) { a in
             Divider()

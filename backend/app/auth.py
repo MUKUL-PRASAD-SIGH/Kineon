@@ -1,14 +1,16 @@
-"""Sign-in for patients and guardians.
+"""Sign-in for patients, guardians and doctors.
 
 Accounts have an email, a password and a role:
   patient   tied to one patient id (the id the phone uploads with)
   guardian  linked to patients through a one-time invite code the patient creates
+  doctor    sees a patient only while that patient shares: a one-time code the patient creates, for the days they
+            chose, with or without the medical record, revocable at any time (main.py doctor_file_access)
 
 Passwords are hashed with scrypt (standard library) and a random salt per account. Sessions are random bearer
 tokens, stored only as SHA-256 hashes, valid for SESSION_DAYS. Invite codes are 8 characters, single use, valid
 for INVITE_HOURS, and stored hashed.
 
-Doctors keep using the clinic key; the frozen /v1 routes and watch uploads are unchanged.
+The clinic key still opens a file as before; the frozen /v1 routes and watch uploads are unchanged.
 shortcut: no email verification, password reset or rate limiting yet; add them before real patients.
 """
 import base64
@@ -62,7 +64,7 @@ def normalise_code(code: str) -> str:
 
 
 def may_access(account: dict, pid: str, guardian_patients: list[str]) -> bool:
-    """A patient sees their own data; a guardian sees the patients they are linked to."""
+    """A patient sees their own data; a guardian sees the patients they are linked to. Doctors use their own routes."""
     if account["role"] == "patient":
         return account["patient_id"] == pid
     return pid in guardian_patients

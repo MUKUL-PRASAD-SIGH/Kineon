@@ -359,6 +359,13 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
 .alert-tremor_confirmed { background: #fde8ec; color: #93263f; }
 .alert-false_positive { background: #e1f5e9; color: #186044; }
 .alert-unsure { background: #f1eef8; color: #5c4d77; }
+.row.spread { justify-content: space-between; align-items: flex-start; }
+.row .grow { flex: 1 1 220px; }
+.doctor-account { margin-bottom: var(--gap); }
+label.check { display: flex; gap: 8px; align-items: center; font-weight: 500; }
+label.check input { width: auto; margin: 0; }
+.doctor-patients .status-chip { display: inline-block; margin: 4px 0; }
+.consent-text { background: #f6f4fa; border-radius: 10px; padding: 10px 12px; font-size: .9rem; }
 .guardian { display: grid; gap: var(--gap); max-width: 900px; }
 .alert-card { display: grid; gap: 10px; }
 .alert-card textarea, .alert-card select, .alert-card input { font: inherit; padding: 9px 11px; border: 1px solid #ddd8e8; border-radius: 8px; background: #fcfbfe; color: var(--ink); }
@@ -367,4 +374,5 @@ input::file-selector-button { padding: 6px 10px; background: #f6f3fb; border: 1p
 .labeller-conditions label { display: inline-flex; gap: 6px; align-items: center; font-size: .9rem; font-weight: 600; }
 .labeller-conditions select { font: inherit; padding: 6px 8px; border: 1px solid #ddd8e8; border-radius: 7px; background: #fcfbfe; }
 .invite-code { font-size: 1.8rem; font-weight: 700; letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.invite-code .muted { display: block; font-size: .85rem; font-weight: 500; letter-spacing: 0; }
 .guardian details summary { cursor: pointer; color: var(--muted); font-size: .9rem; margin-top: 6px; }

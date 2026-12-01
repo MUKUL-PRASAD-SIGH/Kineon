@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, auth, guardian, type Account, type Alert, type ClinicalReplay, type MonitorStatus } from './api'
+import { ApiError, auth, guardian, type Account, type Alert, type ClinicalReplay, type DoctorShare, type MonitorStatus } from './api'
 import SignIn from './SignIn'
 import Workspace from './Workspace'
 
@@ -145,6 +145,7 @@ export default function Guardian() {
   const [alerts, setAlerts] = useState<Alert[] | null>(null)
   const [status, setStatus] = useState<MonitorStatus | null>(null)
   const [replay, setReplay] = useState<ClinicalReplay | null>(null)
+  const [doctors, setDoctors] = useState<DoctorShare[] | null>(null)
   const [error, setError] = useState<string | null>(null)
 
   const signOut = useCallback(() => {
@@ -166,6 +167,7 @@ export default function Guardian() {
       setAlerts(al)
       setStatus(s)
       setReplay(r)
+      auth.doctors(token, id).then(setDoctors).catch(() => setDoctors(null))
       setError(null)
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) signOut()
@@ -207,6 +209,10 @@ export default function Guardian() {
               </select>
             </label>
             {replay && <ReplayBanner replay={replay} />}
+            {doctors && (
+              <p className="muted">{doctors.length === 0 ? 'Your answers are saved for their doctor; the patient has not shared with a doctor yet.'
+                : `Your answers go to ${doctors.map((d) => d.display_name ?? d.email).join(', ')} (shared by the patient).`}</p>
+            )}
             {status && (
               <p className={status.sustained ? 'error' : status.concern ? 'concern' : 'muted'}>
                 {status.sustained

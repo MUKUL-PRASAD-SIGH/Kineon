@@ -73,6 +73,14 @@ CREATE TABLE IF NOT EXISTS guardian_invites (
 CREATE TABLE IF NOT EXISTS guardian_links (
     guardian_id TEXT NOT NULL REFERENCES accounts(id), patient_id TEXT NOT NULL REFERENCES patients(id),
     created_at TEXT NOT NULL, PRIMARY KEY (guardian_id, patient_id));
+CREATE TABLE IF NOT EXISTS doctor_invites (
+    code_hash TEXT PRIMARY KEY, patient_id TEXT NOT NULL REFERENCES patients(id), expires_at TEXT NOT NULL,
+    access_days INTEGER NOT NULL, share_record INTEGER NOT NULL, created_at TEXT NOT NULL,
+    used_by TEXT REFERENCES accounts(id));
+CREATE TABLE IF NOT EXISTS doctor_shares (
+    doctor_id TEXT NOT NULL REFERENCES accounts(id), patient_id TEXT NOT NULL REFERENCES patients(id),
+    granted_at TEXT NOT NULL, expires_at TEXT NOT NULL, share_record INTEGER NOT NULL, revoked_at TEXT,
+    PRIMARY KEY (doctor_id, patient_id));
 CREATE TABLE IF NOT EXISTS push_tokens (
     token TEXT PRIMARY KEY, account_id TEXT NOT NULL REFERENCES accounts(id), platform TEXT NOT NULL,
     created_at TEXT NOT NULL);
@@ -114,6 +122,9 @@ class Store:
         self._db.row_factory = sqlite3.Row
         self._db.executescript(_SCHEMA)
         with self._db:
+            cols = {r["name"] for r in self._db.execute("PRAGMA table_info(accounts)")}
+            if "display_name" not in cols:  # added for doctor accounts; older databases lack it
+                self._db.execute("ALTER TABLE accounts ADD COLUMN display_name TEXT")
             # Previously confirmed medical attachments become part of the durable patient file.
             self._db.execute(
                 "INSERT OR IGNORE INTO records(patient_id, body, updated_at) "
@@ -271,15 +282,17 @@ class Store:
                 "SELECT id FROM alerts WHERE patient_id = ? AND status = 'open'", (pid,)).fetchall()}
 
     # Accounts, sessions, guardian links and push tokens (app/auth.py)
-    def add_account(self, email: str, role: str, password_hash: str, patient_id: str | None) -> dict | None:
+    def add_account(self, email: str, role: str, password_hash: str, patient_id: str | None,
+                    display_name: str | None = None) -> dict | None:
         """None if the email, or the patient id, already has an account."""
         aid = uuid.uuid4().hex[:16]
         with self._lock, self._db:
             if patient_id:
                 self._db.execute("INSERT OR IGNORE INTO patients(id) VALUES (?)", (patient_id,))
             try:
-                self._db.execute("INSERT INTO accounts VALUES (?,?,?,?,?,?)",
-                                 (aid, email, role, password_hash, patient_id, _iso(datetime.now(UTC))))
+                self._db.execute("INSERT INTO accounts(id, email, role, password_hash, patient_id, created_at, "
+                                 "display_name) VALUES (?,?,?,?,?,?,?)",
+                                 (aid, email, role, password_hash, patient_id, _iso(datetime.now(UTC)), display_name))
             except sqlite3.IntegrityError:
                 return None
         return self.account(aid)
@@ -342,6 +355,59 @@ class Store:
         with self._lock, self._db:
             return bool(self._db.execute("DELETE FROM guardian_links WHERE guardian_id = ? AND patient_id = ?",
                                          (guardian_id, pid)).rowcount)
+
+    # Doctor shares: the patient's consent, given with a one-time code, for a set number of days; revocable.
+    def add_doctor_invite(self, code_hash: str, pid: str, expires_at: datetime, access_days: int,
+                          share_record: bool) -> None:
+        with self._lock, self._db:
+            self._db.execute("INSERT INTO doctor_invites(code_hash, patient_id, expires_at, access_days, share_record, "
+                             "created_at) VALUES (?,?,?,?,?,?)",
+                             (code_hash, pid, _iso(expires_at), access_days, int(share_record), _iso(datetime.now(UTC))))
+
+    def use_doctor_invite(self, code_hash: str, doctor_id: str) -> str | None:
+        """Grants the doctor access for the invite's days. The patient id, or None if the code is wrong, used or old."""
+        now = datetime.now(UTC)
+        with self._lock, self._db:
+            row = self._db.execute(
+                "SELECT patient_id, access_days, share_record FROM doctor_invites "
+                "WHERE code_hash = ? AND used_by IS NULL AND expires_at > ?", (code_hash, _iso(now))).fetchone()
+            if not row:
+                return None
+            self._db.execute("UPDATE doctor_invites SET used_by = ? WHERE code_hash = ?", (doctor_id, code_hash))
+            self._db.execute(
+                "INSERT INTO doctor_shares VALUES (?,?,?,?,?,NULL) ON CONFLICT(doctor_id, patient_id) DO UPDATE SET "
+                "granted_at = excluded.granted_at, expires_at = excluded.expires_at, "
+                "share_record = excluded.share_record, revoked_at = NULL",
+                (doctor_id, row["patient_id"], _iso(now), _iso(now + timedelta(days=row["access_days"])),
+                 row["share_record"]))
+            return row["patient_id"]
+
+    def doctor_share(self, doctor_id: str, pid: str) -> dict | None:
+        """The doctor's share for this patient if it is in force (not revoked, not expired)."""
+        with self._lock:
+            row = self._db.execute(
+                "SELECT * FROM doctor_shares WHERE doctor_id = ? AND patient_id = ? AND revoked_at IS NULL "
+                "AND expires_at > ?", (doctor_id, pid, _iso(datetime.now(UTC)))).fetchone()
+        return dict(row) if row else None
+
+    def doctor_patients(self, doctor_id: str) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._db.execute(
+                "SELECT * FROM doctor_shares WHERE doctor_id = ? AND revoked_at IS NULL AND expires_at > ? "
+                "ORDER BY granted_at DESC", (doctor_id, _iso(datetime.now(UTC))))]
+
+    def patient_doctors(self, pid: str) -> list[dict]:
+        with self._lock:
+            return [dict(r) for r in self._db.execute(
+                "SELECT s.*, a.email, a.display_name FROM doctor_shares s JOIN accounts a ON a.id = s.doctor_id "
+                "WHERE s.patient_id = ? AND s.revoked_at IS NULL AND s.expires_at > ? ORDER BY s.granted_at",
+                (pid, _iso(datetime.now(UTC))))]
+
+    def revoke_doctor_share(self, doctor_id: str, pid: str) -> bool:
+        with self._lock, self._db:
+            return bool(self._db.execute(
+                "UPDATE doctor_shares SET revoked_at = ? WHERE doctor_id = ? AND patient_id = ? AND revoked_at IS NULL",
+                (_iso(datetime.now(UTC)), doctor_id, pid)).rowcount)
 
     def add_push_token(self, aid: str, platform: str, token: str) -> None:
         with self._lock, self._db:

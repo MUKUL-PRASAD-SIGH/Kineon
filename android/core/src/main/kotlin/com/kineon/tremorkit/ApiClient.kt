@@ -132,6 +132,20 @@ class ApiClient(
         send("POST", url("v2", "guardian", "links"), GuardianLinkRequest.serializer(), GuardianLinkRequest(code),
             ServerAccount.serializer(), bearer(token))
 
+    /** The patient's consent to share with a doctor: a one-time code (24 h); access lasts the days chosen. */
+    suspend fun inviteDoctor(token: String, patientId: String, r: DoctorInviteRequest): DoctorInvite =
+        send("POST", url("v2", "patients", patientId, "doctor-invites"), DoctorInviteRequest.serializer(), r,
+            DoctorInvite.serializer(), bearer(token))
+
+    /** Doctors who can see the patient's data now (the patient and their guardians may ask). */
+    suspend fun doctors(token: String, patientId: String): List<DoctorShare> =
+        send<Unit, List<DoctorShare>>("GET", url("v2", "patients", patientId, "doctors"), null, null,
+            ListSerializer(DoctorShare.serializer()), bearer(token))
+
+    suspend fun stopSharing(token: String, patientId: String, doctorId: String) {
+        send<Unit, Unit>("DELETE", url("v2", "patients", patientId, "doctors", doctorId), null, null, null, bearer(token))
+    }
+
     suspend fun alerts(token: String, patientId: String): List<TremorAlert> =
         send<Unit, List<TremorAlert>>("GET", url("v2", "patients", patientId, "alerts"), null, null,
             ListSerializer(TremorAlert.serializer()), bearer(token))

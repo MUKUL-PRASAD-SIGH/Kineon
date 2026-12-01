@@ -414,8 +414,8 @@ class ExamProfile(BaseModel):
     disclaimer: str
 
 
-# Sign-in for patients and guardians (v2, app/auth.py)
-Role = Literal["patient", "guardian"]
+# Sign-in for patients, guardians and doctors (v2, app/auth.py)
+Role = Literal["patient", "guardian", "doctor"]
 
 
 class RegisterRequest(BaseModel):
@@ -423,11 +423,12 @@ class RegisterRequest(BaseModel):
     password: str = Field(min_length=8, max_length=200)
     role: Role
     patient_id: str | None = Field(default=None, min_length=1, max_length=80)  # required for a patient account
+    display_name: str | None = Field(default=None, min_length=1, max_length=80)  # e.g. "Dr A. Rao, City Clinic"
 
     @model_validator(mode="after")
     def _patient_id_matches_role(self):
         if (self.role == "patient") != (self.patient_id is not None):
-            raise ValueError("a patient account needs its patient_id; a guardian account has none")
+            raise ValueError("a patient account needs its patient_id; guardian and doctor accounts have none")
         return self
 
 
@@ -441,7 +442,8 @@ class Account(BaseModel):
     email: str
     role: Role
     patient_id: str | None = None  # for a patient
-    patients: list[str] = []  # for a guardian: the patients they are linked to
+    patients: list[str] = []  # for a guardian: linked patients; for a doctor: patients sharing with them now
+    display_name: str | None = None
 
 
 class AuthSession(BaseModel):
@@ -463,6 +465,47 @@ class GuardianInfo(BaseModel):
     id: str
     email: str
     linked_at: datetime
+
+
+class DoctorInviteRequest(BaseModel):
+    access_days: int = Field(90, ge=1, le=365)  # how long the doctor may see the data after linking
+    share_record: bool = True  # include the medical record (diagnosis, medicines, emergency contacts)
+
+
+class DoctorInvite(BaseModel):
+    code: str  # 8 characters, single use within 24 h; the patient gives it to their doctor
+    expires_at: datetime  # when the code stops working
+    access_days: int
+    share_record: bool
+    consent: str  # what the patient agrees to, shown before they hand over the code
+
+
+class DoctorLinkRequest(BaseModel):
+    code: str = Field(min_length=8, max_length=12)
+
+
+class DoctorShare(BaseModel):
+    """A doctor who can see this patient's data now (shown to the patient and their guardians)."""
+    doctor_id: str
+    email: str
+    display_name: str | None = None
+    granted_at: datetime
+    expires_at: datetime
+    share_record: bool
+
+
+class DoctorPatient(BaseModel):
+    """One patient on a doctor's list: the share and a quick look at today."""
+    patient_id: str
+    granted_at: datetime
+    expires_at: datetime
+    share_record: bool
+    guardians: int
+    open_alerts: int
+    concern: bool
+    sustained: bool
+    last_reading_at: datetime | None = None
+    tremor_minutes_today: float | None = None  # UTC day
 
 
 class PushTokenRequest(BaseModel):
