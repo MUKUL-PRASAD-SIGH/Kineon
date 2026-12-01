@@ -121,3 +121,21 @@ def test_weak_tremor_keeps_only_clear_patient_tremor_from_rest_and_arms_out(tmp_
     rows = list(csv.DictReader((tmp_path / "training" / "windows.csv").open()))
     assert {r["y"] for r in rows if r["participant"] == "pads002"} == {"1"}
     assert {r["y"] for r in rows if r["participant"] != "pads002"} == {"0"}
+
+
+def test_ssl_input_has_gravity_for_gravity_free_windows(tmp_path):
+    # ssl-wearables expects ~1 g; PADS (Apple user acceleration) has none, so the builder adds it for the ssl input.
+    root, out = tmp_path / "pads", tmp_path / "capture"
+    _fake_pads(root)
+    lines = []
+    pads.convert(root, out)
+    for f in out.glob("*.ndjson"):
+        for line in f.read_text().splitlines():
+            d = json.loads(line)
+            d["accel"] = (np.asarray(d["accel"]) - np.array([0, 0, 1.0])).tolist()  # remove the fake gravity in synth data
+            lines.append(json.dumps(d))
+    (out / "pads_healthy.ndjson").write_text("\n".join(lines) + "\n")
+    bts.build(out, tmp_path / "training")
+    x = np.load(tmp_path / "training" / "windows_ssl.npz")["X"]
+    magnitude = np.median(np.linalg.norm(x, axis=1))
+    assert 0.9 < magnitude < 1.1
