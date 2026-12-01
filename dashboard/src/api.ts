@@ -13,6 +13,9 @@ export type LinkStatus = S['LinkStatus']
 export type Lang = NonNullable<S['Report']['lang']>
 export type Verdict = S['ReviewVerdict']['label']
 export type ExportFormat = 'pdf' | 'csv' | 'png'
+export type CaptureLabel = S['CaptureLabel']
+export type CaptureLabelName = CaptureLabel['label']
+export type CaptureState = S['CaptureState']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
 export type Session = { patientId: string; clinicKey: string | null; live?: LiveLink }
@@ -53,6 +56,12 @@ export const link = {
   confirm: (linkId: string, claim: string) =>
     call('POST', `/v1/links/${enc(linkId)}/confirm`, { claim }).then(json<{ token: string; expires_at: string }>),
   end: (linkId: string, claim: string) => call('DELETE', `/v1/links/${enc(linkId)}`, { claim }).then(check),
+}
+
+/** Capture mode: label the training windows a patient id sends. Works only when the backend has KINEON_CAPTURE_DIR set. */
+export const capture = {
+  set: (body: CaptureLabel) => call('POST', '/v2/capture/label', { body }).then(json<CaptureState>),
+  get: (patientId: string) => call('GET', '/v2/capture/label?patient_id=' + enc(patientId)).then(json<CaptureState>),
 }
 
 export function doctorApi(patientId: string, clinicKey: string | null) {
