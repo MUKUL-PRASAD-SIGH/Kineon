@@ -8,18 +8,22 @@ when the model was not sure (reason uncertain_activity: it leans towards tremor 
 
 Stage 1, concern (shown in the app, nobody is called):
   at least CONCERN_MIN_WINDOWS tremor-like windows within the last CONCERN_LOOKBACK_S seconds.
-Stage 2, sustained episode (opens an alert for the guardian), all of:
+Stage 2, sustained episode (opens an alert for the guardian), by either of two paths.
+Path 1, one long steady run, all of:
   - over the last LOOKBACK_S seconds, at least MIN_RECEIVED windows arrived (a silent watch proves nothing),
   - at least SUSTAINED_SHARE of them are tremor-like,
   - the tremor-like windows form one run with no gap longer than MAX_GAP_S,
   - at least MIN_CONFIRMED of them are confirmed tremor (scored, not just "not sure"),
   - and their frequency is steady: at least STEADY_SHARE of the confirmed windows within STEADY_HZ of their median.
     Tremor keeps its rhythm; brushing, walking and hand exercises come and go and wander in frequency.
+Path 2, it keeps coming back: at least RECUR_MIN_BOUTS separate bouts (each at least BOUT_MIN_WINDOWS tremor-like
+  windows with no gap over BOUT_GAP_S) within RECUR_LOOKBACK_S, with the same steady-frequency check across them.
+  Rest tremor returns every time the hand rests; brushing or a forced shake happens once and does not come back.
 
 The baseline is the median score of the person's own earlier windows (twin/baseline.py), taken from before the
 look-back period so the episode cannot raise its own bar. For someone who already has tremor, this means an alert
 says "worse than usual"; for someone without, it means "sustained tremor-like movement".
-shortcut: every number below is a guess. On the training data, isolated brushing windows never formed a run, and on
+shortcut: every number below is a guess. On the training data, isolated brushing windows never formed a run or came back, and on
 Monipar slight tremor sits around score 8 (so the floor of 10 lets clear runs of it through). Tune on real
 recordings and on guardian verdicts (false positives and confirmed tremor) once alerts are in use.
 """
@@ -42,6 +46,11 @@ MAX_GAP_S = 60            # longest pause allowed inside the run
 MIN_CONFIRMED = 6         # confirmed tremor windows needed, so frequency can be checked
 STEADY_HZ = 1.5           # confirmed windows this close to their median frequency count as steady
 STEADY_SHARE = 0.8        # share of confirmed windows that must be steady
+
+RECUR_LOOKBACK_S = 900    # stage 2, second path: bouts that keep coming back within 15 minutes
+BOUT_GAP_S = 30           # windows further apart than this start a new bout
+BOUT_MIN_WINDOWS = 3      # a bout is at least a concern's worth of tremor-like windows
+RECUR_MIN_BOUTS = 3       # separate bouts needed; brushing or a forced shake happens once, tremor comes back
 
 ABS_MIN_SCORE = 10.0      # a window below this never counts, whatever the baseline (was 20: blocked slight tremor)
 ABOVE_BASELINE = 15.0     # points above the person's usual score
@@ -88,24 +97,69 @@ def find_episode(points: list[TimelinePoint], now: datetime | None = None) -> tu
     base = personal_baseline(points, start)
     bar = threshold(base)
     recent = sorted((p for p in points if start <= p.at <= now), key=lambda p: p.at)
-    like = [p for p in recent if _tremor_like(p, bar)]
-    confirmed = [p for p in like if _confirmed(p, bar)]
-    if len(recent) < MIN_RECEIVED or len(like) < SUSTAINED_SHARE * len(recent) or len(confirmed) < MIN_CONFIRMED:
-        return None, bar, base
-    if any((b.at - a.at).total_seconds() > MAX_GAP_S for a, b in zip(like, like[1:])):
-        return None, bar, base
+    episode = _continuous(recent, bar, base)
+    if episode is not None:
+        return episode, bar, base
+    # Path 2: the same tremor keeps coming back in separate bouts (each rest, each time the arm is held out),
+    # while a forced or everyday movement happens once. Judged over a longer look-back, against its own baseline.
+    rstart = now - timedelta(seconds=RECUR_LOOKBACK_S)
+    rbase = personal_baseline(points, rstart)
+    rbar = threshold(rbase)
+    episode = _recurring(sorted((p for p in points if rstart <= p.at <= now), key=lambda p: p.at), rbar, rbase)
+    if episode is not None:
+        return episode, rbar, rbase
+    return None, bar, base
+
+
+def _steady(confirmed: list[TimelinePoint]) -> bool:
+    """Enough confirmed tremor windows, and they keep one rhythm."""
     hz = [p.result.dominant_hz for p in confirmed if p.result.dominant_hz is not None]
     if len(hz) < MIN_CONFIRMED:
-        return None, bar, base
+        return False
     mid = median(hz)
-    if sum(abs(h - mid) <= STEADY_HZ for h in hz) < STEADY_SHARE * len(hz):
-        return None, bar, base
-    episode = Episode(
+    return sum(abs(h - mid) <= STEADY_HZ for h in hz) >= STEADY_SHARE * len(hz)
+
+
+def _episode(recent, like, confirmed, bar, base) -> Episode:
+    return Episode(
         started_at=like[0].at, ended_at=like[-1].at, windows=len(recent), tremor_windows=len(like),
         mean_score=round(sum(p.result.tremor_score for p in confirmed) / len(confirmed), 1),
         threshold=round(bar, 1), baseline_score=base,
     )
-    return episode, bar, base
+
+
+def _continuous(recent: list[TimelinePoint], bar: float, base: float | None) -> Episode | None:
+    """Path 1: one long, steady run."""
+    like = [p for p in recent if _tremor_like(p, bar)]
+    confirmed = [p for p in like if _confirmed(p, bar)]
+    if len(recent) < MIN_RECEIVED or len(like) < SUSTAINED_SHARE * len(recent) or len(confirmed) < MIN_CONFIRMED:
+        return None
+    if any((b.at - a.at).total_seconds() > MAX_GAP_S for a, b in zip(like, like[1:])):
+        return None
+    return _episode(recent, like, confirmed, bar, base) if _steady(confirmed) else None
+
+
+def bouts(points: list[TimelinePoint], bar: float) -> list[list[TimelinePoint]]:
+    """Tremor-like windows grouped into bouts (no gap over BOUT_GAP_S inside one); a bout needs BOUT_MIN_WINDOWS."""
+    out, cur = [], []
+    for p in (p for p in points if _tremor_like(p, bar)):
+        if cur and (p.at - cur[-1].at).total_seconds() > BOUT_GAP_S:
+            out.append(cur)
+            cur = []
+        cur.append(p)
+    if cur:
+        out.append(cur)
+    return [b for b in out if len(b) >= BOUT_MIN_WINDOWS]
+
+
+def _recurring(recent: list[TimelinePoint], bar: float, base: float | None) -> Episode | None:
+    """Path 2: at least RECUR_MIN_BOUTS separate bouts, with one rhythm across them."""
+    found = bouts(recent, bar)
+    if len(found) < RECUR_MIN_BOUTS:
+        return None
+    like = [p for b in found for p in b]
+    confirmed = [p for p in like if _confirmed(p, bar)]
+    return _episode(recent, like, confirmed, bar, base) if _steady(confirmed) else None
 
 
 def find_concern(points: list[TimelinePoint], now: datetime | None = None) -> Concern | None:
