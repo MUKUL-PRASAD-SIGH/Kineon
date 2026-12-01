@@ -17,6 +17,8 @@ final class WatchLink: NSObject {
     /// Set when a fresh reading is clearly higher than the patient's usual. The live screen offers Calm Mode.
     var higherThanUsual = false
     private var lastAlert = Date.distantPast
+    /// Diagnostics: when anything last arrived from the phone (context or message).
+    private(set) var lastFromPhone: Date?
 
     override init() {
         super.init()
@@ -53,6 +55,7 @@ final class WatchLink: NSObject {
     fileprivate func apply(_ c: PhoneContext) {
         let isNew = c.latestAt != nil && c.latestAt != context.latestAt
         context = c
+        lastFromPhone = .now
         refreshWaiting()
         // Buzz once for a fresh high reading, at most every 15 minutes.
         guard isNew, let at = c.latestAt, Date().timeIntervalSince(at) < 120,

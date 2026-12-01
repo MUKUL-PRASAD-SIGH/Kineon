@@ -1,8 +1,9 @@
 // The Tremor tab: a live accelerometer waveform at the top, whose 10-second windows are scored and added to the history
 // below it (the recording is shaded on the history chart). Then tremor after doses, by time of day, and the medication
 // log. Both can be exported as a PDF or chart image. Twin of HistoryView.swift.
-package com.kineon.tremortrack.ui
+package com.kineon.tremortrack.ui.patient
 
+import com.kineon.tremortrack.ui.*
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll

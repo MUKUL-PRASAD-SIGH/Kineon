@@ -42,6 +42,24 @@ struct AccountView: View {
                 }
 
                 Section {
+                    LabeledContent("Patient code") {
+                        Text(model.patientCode.map { "\($0.prefix(3)) \($0.dropFirst(3))" } ?? "–")
+                            .font(.system(.title, design: .rounded, weight: .semibold)).monospacedDigit()
+                            .textSelection(.enabled)
+                    }
+                    Button {
+                        model.switchRole(.guardian)
+                    } label: {
+                        Label(model.guardianAccount != nil ? "Switch to Guardian" : "Sign in as a Guardian",
+                              systemImage: "shield.lefthalf.filled")
+                    }
+                } header: {
+                    Text("Guardian access")
+                } footer: {
+                    Text("Give this code to your guardian. In their Guardian home they enter it to add you. Switching keeps you signed in here.")
+                }
+
+                Section {
                     ForEach(model.medical.emergencyContacts) { c in
                         HStack(spacing: 12) {
                             Button {
@@ -192,6 +210,15 @@ struct AccountView: View {
                 Section("Apple Watch") {
                     row("Watch paired", "applewatch", model.watch.paired)
                     row("Kineon on watch", "app.badge.checkmark", model.watch.watchAppInstalled)
+                    LabeledContent {
+                        if let e = model.watch.lastPushError {
+                            Text(e).foregroundStyle(.orange).multilineTextAlignment(.trailing)
+                        } else if let at = model.watch.lastPushAt {
+                            Text(at, format: .dateTime.hour().minute().second())
+                        } else {
+                            Text("Not yet")
+                        }
+                    } label: { tile("Last score sent", "arrow.up.forward.app", .green) }
                     row("In range now", "dot.radiowaves.left.and.right", model.watch.reachable)
                 }
 
