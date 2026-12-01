@@ -1,4 +1,3 @@
-import pytest
 
 from whackiest_commit import collector
 from whackiest_commit.collector import collect
@@ -140,7 +139,7 @@ def test_fallback_to_per_file_diffs_gives_the_same_result(repo, monkeypatch):
     repo.write("x y.txt", "x\nz\n")
     repo.stage("x y.txt")
     expected = collect(repo.path)
-    monkeypatch.setattr(collector, "_blocks_from_full_diff", lambda cwd, n: None)
+    monkeypatch.setattr(collector, "_blocks_from_full_diff", lambda *args: None)
     assert collect(repo.path) == expected
 
 
