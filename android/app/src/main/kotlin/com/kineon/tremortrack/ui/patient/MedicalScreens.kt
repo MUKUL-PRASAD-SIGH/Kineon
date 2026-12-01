@@ -298,14 +298,10 @@ fun MedicalEditorScreen(initial: MedicalInfo, onCancel: () -> Unit, onSave: (Med
             EditSection("Condition", "Stage is the Hoehn and Yahr stage your neurologist records. Leave it as Not known if you're unsure.") {
                 Picker("Diagnosis", d.diagnosis?.title, listOf<Pair<String, MedicalInfo.Diagnosis?>>("Not set" to null) +
                     MedicalInfo.Diagnosis.entries.map { it.title to it }) { d = d.copy(diagnosis = it) }
-                if (d.diagnosis == MedicalInfo.Diagnosis.OTHER) {
-                    OutlinedTextField(d.diagnosisOther, { d = d.copy(diagnosisOther = it) }, Modifier.fillMaxWidth(),
-                        label = { Text("Name of the condition") }, singleLine = true)
-                }
                 YearPicker("Symptoms started", d.symptomsSinceYear) { d = d.copy(symptomsSinceYear = it) }
                 if (d.diagnosis != MedicalInfo.Diagnosis.NOT_YET) YearPicker("Year diagnosed", d.diagnosedYear) { d = d.copy(diagnosedYear = it) }
                 Picker("Side most affected", d.affectedSide?.title, sides()) { d = d.copy(affectedSide = it) }
-                if (d.diagnosis == MedicalInfo.Diagnosis.PARKINSONS) {
+                if (d.diagnosis == MedicalInfo.Diagnosis.DIAGNOSED) {
                     Picker("Stage", d.stage?.let { MedicalInfo.stageTitle(it) },
                         listOf<Pair<String, Int?>>("Not known" to null) + (1..5).map { MedicalInfo.stageTitle(it) to it }) { d = d.copy(stage = it) }
                 }

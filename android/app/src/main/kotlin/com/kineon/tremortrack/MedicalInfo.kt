@@ -33,7 +33,6 @@ data class MedicalInfo(
 
     // Condition
     val diagnosis: Diagnosis? = null,
-    val diagnosisOther: String = "",
     val symptomsSinceYear: Int? = null,
     val diagnosedYear: Int? = null,
     val affectedSide: Side? = null,
@@ -62,7 +61,7 @@ data class MedicalInfo(
 
     val age: Int? get() = birth?.let { Period.between(it, LocalDate.now()).years }
 
-    val diagnosisText: String? get() = diagnosis?.let { if (it == Diagnosis.OTHER && diagnosisOther.isNotEmpty()) diagnosisOther else it.title }
+    val diagnosisText: String? get() = diagnosis?.let { it.title }
 
     /** The next scheduled dose today or tomorrow, from the medication schedule. */
     fun nextDose(now: Instant = Instant.now(), zone: ZoneId = ZoneId.systemDefault()): Pair<String, Instant>? {
@@ -116,12 +115,8 @@ data class MedicalInfo(
     }
 
     enum class Diagnosis(val title: String) {
-        PARKINSONS("Parkinson's disease"),
-        ESSENTIAL_TREMOR("Essential tremor"),
-        DYSTONIC_TREMOR("Dystonic tremor"),
-        DRUG_INDUCED("Drug-induced tremor"),
-        NOT_YET("Not diagnosed yet"),
-        OTHER("Other"),
+        DIAGNOSED("Diagnosed"),
+        NOT_YET("Not diagnosed"),
     }
 
     enum class Symptom(val title: String) {
