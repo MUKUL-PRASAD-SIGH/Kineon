@@ -385,12 +385,12 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Test: script asserts no participant ID appears in two folds; reloads the saved model in a fresh process and gets identical predictions on 20 fixed rows.
   - [ ] Acceptance (demo gate): on held-out people, brushing/writing/stirring wrongly called tremor in ≤ 5% of windows, and tremor mimic still scored in ≥ 85%. If not met, narrow the demo to the motions that pass.
 
-- [ ] **B4 Integrate behind the rules \[S after B3, B\]**
-  - [ ] 1. `app/sense/model.py` loads `tremor_gate.ubj` + `metadata.json` at start-up; checks `FEATURE_VERSION`.
-  - [ ] 2. In `score_window`, after the quality gate: run the model. Voluntary class → `insufficient_data`, reason `voluntary_movement`, plus the class name in the v2 `LiveFrame.activity_name`.
-  - [ ] 3. Model missing or version mismatch → fall back to today's rules, log once.
+- [ ] 🟡 **B4 Integrate behind the rules \[S after B3, B\]** (1 Dec, branch `training-pipeline`: steps 1–3 and the test done with fixture models; waits for a real trained model)
+  - [x] 1. Built as `app/sense/model_gate.py`: loads the notebook's `.onnx` + `.meta.json` from `KINEON_MODEL` at start-up (XGBoost or ssl-wearables); checks `FEATURE_VERSION` and the feature list. Original: `app/sense/model.py` loads `tremor_gate.ubj` + `metadata.json` at start-up; checks `FEATURE_VERSION`.
+  - [ ] 🟡 2. Done in `/v1/windows` for watch windows (not inside `score_window`, which stays the pure rules); not tremor → `voluntary_movement`, not sure → new reason `uncertain_activity`. `LiveFrame.activity_name` waits for C1. Original: In `score_window`, after the quality gate: run the model. Voluntary class → `insufficient_data`, reason `voluntary_movement`, plus the class name in the v2 `LiveFrame.activity_name`.
+  - [x] 3. Model missing or version mismatch → fall back to today's rules, log once. Also reported by `GET /v2/model`.
   - [ ] 4. Keep `test_activity.py` passing; flip `test_known_limit_…` only when the model really fixes it, and update the `shortcut:` comment.
-  - [ ] Test: new `test_model_gate.py` with a tiny fixture model; fallback test with the file absent.
+  - [x] Test: new `test_model_gate.py` with a tiny fixture model; fallback test with the file absent. 10 tests passing 1 Dec.
   - [ ] Acceptance: live brushing on stage shows "Brushing — not counted" 5 runs out of 5.
 
 - [ ] **C3 Quality-light and naive logic \[P, C\]**

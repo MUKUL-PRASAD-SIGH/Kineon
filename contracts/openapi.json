@@ -81,6 +81,24 @@
         }
       }
     },
+    "/v2/model": {
+      "get": {
+        "summary": "Model Info",
+        "operationId": "model_info_v2_model_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModelInfo"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/phone-test": {
       "post": {
         "summary": "Post Phone Test",
@@ -2492,6 +2510,97 @@
           "name"
         ],
         "title": "Medication"
+      },
+      "ModelInfo": {
+        "properties": {
+          "active": {
+            "type": "boolean",
+            "title": "Active"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "kind": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Kind"
+          },
+          "feature_version": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Feature Version"
+          },
+          "not_tremor_at_or_below": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Not Tremor At Or Below"
+          },
+          "tremor_at_or_above": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tremor At Or Above"
+          },
+          "synthetic_data": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Synthetic Data"
+          },
+          "error": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Error"
+          }
+        },
+        "type": "object",
+        "required": [
+          "active"
+        ],
+        "title": "ModelInfo",
+        "description": "Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide."
       },
       "MotionWindow": {
         "properties": {

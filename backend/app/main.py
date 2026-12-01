@@ -13,13 +13,14 @@ from app.report.render import chart_png, csv_bytes, pdf_bytes
 from app.report.summary import DISCLAIMER, compute, summary_text
 from app.trust.signing import Signer
 from app.voice.calm import VoiceFailed, VoiceUnavailable, synthesize
+from app.sense.model_gate import load_gate
 from app.sense.score import score_window
 from app.store.db import Store
 from app.twin.baseline import compute_baseline
 from app.schemas import (
     Baseline, CalmDecision, CalmEvaluateRequest, CalmOutcome, CaptureLabel, CaptureState, DoseEvent,
     Consent, ExportRequest, Lang, MotionWindow, Report, ReviewItem, ReviewVerdict,
-    LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, MedicalRecord,
+    LinkApprove, LinkApproved, LinkCreated, LinkRequest, LinkStatus, LinkToken, MedicalRecord, ModelInfo,
     ScoreResult, Timeline, TimelinePoint, VerifyResult,
 )
 
@@ -27,6 +28,7 @@ app = FastAPI(title="TremorTrack+ API", version="0.1.0")
 store = Store(os.environ.get("KINEON_DB", "kineon.sqlite3"))
 signer = Signer(os.environ.get("KINEON_SIGNING_KEY", "data/signing_key.pem"))
 capture = Capture(os.environ.get("KINEON_CAPTURE_DIR"))  # off unless set: raw labelled windows for training
+gate, gate_error = load_gate(os.environ.get("KINEON_MODEL"))  # off unless set: trained tremor model
 
 
 def _known(pid: str) -> None:
@@ -51,11 +53,29 @@ def post_window(
 ):
     if x_patient_device_key and store.illustrative(w.patient_id):
         raise HTTPException(status_code=403, detail="the illustrative patient cannot receive phone readings")
-    r = score_window(w.accel, w.sample_rate_hz)
+    r = _score(w)
     store.add_score(w.patient_id, w.started_at, r, watch_upload_id=x_watch_upload_id if w.source == "watch" else None,
                     device_hash=_h(x_patient_device_key) if x_patient_device_key else None)
     capture.record(w, route="windows", upload_id=x_watch_upload_id)
     return r
+
+
+def _score(w: MotionWindow):
+    # The model was trained on watch windows only, so phone readings stay with the rules.
+    r = score_window(w.accel, w.sample_rate_hz)
+    if gate is not None and w.source == "watch":
+        r = gate.apply(w.accel, w.sample_rate_hz, r, gyro=w.gyro)
+    return r
+
+
+@app.get("/v2/model", response_model=ModelInfo)
+def model_info():
+    if gate is None:
+        return ModelInfo(active=False, error=gate_error)
+    return ModelInfo(active=True, model_version=gate.version, kind=gate.kind,
+                     feature_version=gate.meta.get("feature_version"),
+                     not_tremor_at_or_below=gate.not_tremor_at_or_below,
+                     tremor_at_or_above=gate.tremor_at_or_above, synthetic_data=gate.synthetic)
 
 
 @app.post("/v1/phone-test", response_model=ScoreResult)

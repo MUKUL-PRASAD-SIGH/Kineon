@@ -52,7 +52,7 @@ def test_build_drops_duplicates_unlabelled_and_bad_quality(tmp_path):
 
 
 def test_ssl_window_resamples_ten_seconds_to_300_samples():
-    x = bts.ssl_window(np.tile(np.arange(600.0)[:, None], (1, 3)), 50.0)  # 12 s: only the first 10 s are used
+    x = bts.ssl_input(np.tile(np.arange(600.0)[:, None], (1, 3)), 50.0)  # 12 s: only the first 10 s are used
     assert x.shape == (3, 300)
     assert x[0, 0] == 0 and abs(x[0, -1] - 498.33) < 0.1
-    assert bts.ssl_window(np.zeros((400, 3)), 50.0) is None  # 8 s
+    assert bts.ssl_input(np.zeros((400, 3)), 50.0) is None  # 8 s

@@ -218,3 +218,15 @@ class CaptureLabel(BaseModel):
 class CaptureState(CaptureLabel):
     set_at: datetime
     windows_recorded: int  # windows saved under this label since it was set
+
+
+class ModelInfo(BaseModel):
+    """Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide."""
+    active: bool
+    model_version: str | None = None
+    kind: str | None = None
+    feature_version: int | None = None
+    not_tremor_at_or_below: float | None = None
+    tremor_at_or_above: float | None = None
+    synthetic_data: bool | None = None  # true means the model only proves the pipeline runs
+    error: str | None = None  # why KINEON_MODEL was set but not loaded

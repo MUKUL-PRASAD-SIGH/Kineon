@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/model": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Model Info */
+        get: operations["model_info_v2_model_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/phone-test": {
         parameters: {
             query?: never;
@@ -816,6 +833,28 @@ export interface components {
              */
             notes: string;
         };
+        /**
+         * ModelInfo
+         * @description Which tremor model decides tremor / not tremor / not sure. Without one, the rules in score.py decide.
+         */
+        ModelInfo: {
+            /** Active */
+            active: boolean;
+            /** Model Version */
+            model_version?: string | null;
+            /** Kind */
+            kind?: string | null;
+            /** Feature Version */
+            feature_version?: number | null;
+            /** Not Tremor At Or Below */
+            not_tremor_at_or_below?: number | null;
+            /** Tremor At Or Above */
+            tremor_at_or_above?: number | null;
+            /** Synthetic Data */
+            synthetic_data?: boolean | null;
+            /** Error */
+            error?: string | null;
+        };
         /** MotionWindow */
         MotionWindow: {
             /** Patient Id */
@@ -993,6 +1032,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    model_info_v2_model_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ModelInfo"];
                 };
             };
         };

@@ -23,6 +23,8 @@ FEATURE_NAMES = [
     # v2: gyroscope, when the watch sends it
     "gyro_tremor_rms", "gyro_to_accel_ratio",
 ]
+SSL_HZ, SSL_SECONDS = 30, 10  # ssl-wearables (harnet10) input: 10 s at 30 Hz, shape (3, 300)
+SSL_MIN_SECONDS = 9.5         # shorter windows cannot be given to ssl-wearables
 MIN_SAMPLES = 16       # below this nothing spectral is meaningful; all accel features are 0
 GRAVITY_LOWPASS_HZ = 0.5  # gravity direction = accel low-passed below this
 EPS = 1e-9
@@ -117,6 +119,17 @@ def _gyro(out: dict, gyro, fs: float, accel_tremor_rms: float) -> dict[str, floa
     out["gyro_tremor_rms"] = rms
     out["gyro_to_accel_ratio"] = rms / accel_tremor_rms if accel_tremor_rms > EPS else 0.0
     return out
+
+
+def ssl_input(accel, fs: float) -> np.ndarray | None:
+    """First 10 s of a window, linearly resampled to 30 Hz, as (3, 300) float32 in g with gravity; None if under 9.5 s."""
+    a = np.asarray(accel, dtype=float)
+    seconds = len(a) / fs if fs > 0 else 0.0
+    if a.ndim != 2 or a.shape[1] != 3 or seconds < SSL_MIN_SECONDS:
+        return None
+    t = np.arange(len(a)) / fs
+    target = np.arange(SSL_HZ * SSL_SECONDS) / SSL_HZ * min(seconds, SSL_SECONDS) / SSL_SECONDS
+    return np.stack([np.interp(target, t, a[:, i]) for i in range(3)]).astype("f4")
 
 
 def vector(accel, fs: float, gyro=None) -> np.ndarray:

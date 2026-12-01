@@ -13,7 +13,7 @@ Why this matters: today a steady 4 Hz brushing motion scores 69.2 and is called 
 | 1. Record labelled windows from the watch | Laptop backend in capture mode | `KINEON_CAPTURE_DIR=data/capture` + the labeller page at `/capture` | Built |
 | 2. Build the training set | Laptop | `scripts/build_training_set.py` | Built |
 | 3. Train and compare the three candidates | Google Colab | `notebooks/kineon_training_colab.ipynb` | Built; tested locally on synthetic data without the ssl-wearables part |
-| 4. Bring the winning model into the backend | Laptop backend | model gate between quality checks and score (plan task B4) | Not built |
+| 4. Bring the winning model into the backend | Laptop backend | `KINEON_MODEL=<model>.onnx` (`app/sense/model_gate.py`) | Built; tested with small synthetic fixture models |
 
 To try the pipeline before any real recording exists, generate a fake capture folder with `scripts/make_synthetic_capture.py`. Its results only show the code runs.
 
@@ -152,15 +152,31 @@ The ssl-wearables settings follow the Oxford fine-tuning script ([`downstream_ta
 
 **If loading ssl-wearables fails** with a `weights_only` error: PyTorch 2.6 and later load checkpoints in a safer mode that Oxford's loader predates. The notebook has a commented line that turns this off for their checkpoint only; enable it only if you trust the OxWearables repository.
 
-## 4. Bring the model into the backend (next step, plan task B4)
+## 4. Bring the model into the backend
 
-The model gate goes between the quality checks and the existing score, so the apps need no change:
+Copy the exported `.onnx` file and its `.meta.json` into `backend/data/models/`, then start the backend with:
+
+```bash
+cd backend
+KINEON_MODEL=data/models/xgb-fv2-<time>.onnx uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+curl localhost:8000/v2/model   # which model is live, its cutoffs, and whether it was trained on synthetic data
+```
+
+The model gate ([`app/sense/model_gate.py`](backend/app/sense/model_gate.py)) sits between the quality checks and the existing score, so the apps need no change:
 
 - **Tremor:** score the window as today and show the 0–100 score with its band.
 - **Not tremor:** return `insufficient_data` with reason `voluntary_movement`, as the rules already do.
 - **Not sure:** return `insufficient_data` with the new reason `uncertain_activity`.
 
-The backend loads the exported model and its metadata, refuses a model whose `feature_version` differs from `features.py`, and falls back to the current rules if the file is missing. Store the model version on every score and print it on reports. The model is locked: it improves only by retraining, testing against the current model, and shipping the winner. It never learns from live readings on its own.
+Rules the gate follows:
+
+- It never overrides a quality refusal (flat, clipped, noisy, too short).
+- It applies only to watch windows. Phone tests stay with the rules, because the model never saw phone data.
+- When it says tremor and the voluntary-movement rule had withheld the window, the window is scored anyway.
+- It refuses a model whose `feature_version` or feature list differs from `features.py`, and a model file that is missing or broken. In each case the backend keeps running on the rules and `/v2/model` says why.
+- XGBoost and ssl-wearables exports both load. An ssl-wearables model leaves windows under 9.5 s to the rules.
+
+Not built yet: storing the model version on every score and printing it on reports, which needs a database change. The model is locked: it improves only by retraining, testing against the current model, and shipping the winner. It never learns from live readings on its own.
 
 ## Data sources and licences
 

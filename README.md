@@ -13,7 +13,7 @@ The backend and doctor dashboard are built and tested. The Swift iPhone and Appl
 | Signal-quality gate, tremor score, confidence band | Built. Checked on synthetic signals and the PADS dataset. |
 | Activity separation (voluntary movement vs tremor) | Built, with known limits (below). |
 | Personal baseline | Built. Rolling median over the last 200 good windows. |
-| Tremor model training | Capture mode, shared features, training-set builder and a Colab notebook comparing rules, XGBoost and ssl-wearables are built. No model has been trained on real recordings yet, and none is wired into scoring. See `Model_Training.md`. |
+| Tremor model training | Capture mode, shared features, training-set builder and a Colab notebook comparing rules, XGBoost and ssl-wearables are built. No model has been trained on real recordings yet. The backend can load one with `KINEON_MODEL`; without it, scoring is the rules alone. See `Model_Training.md`. |
 | Timeline, dose log, review queue | Built, on SQLite. |
 | Calm Mode decision and outcome log | Built. Thresholds are untuned guesses. |
 | Reports in English, Hindi and Kannada | Built. Hindi and Kannada text is machine-written and unreviewed. |
@@ -88,6 +88,7 @@ All optional. Set them before starting the backend.
 | `ELEVENLABS_VOICE_ID` | none | Default voice. `ELEVENLABS_VOICE_ID_KN`, `_HI` and `_EN` override it per language. |
 | `ELEVENLABS_MODEL` | `eleven_v3` | The only ElevenLabs model whose language list includes Kannada. Check the id when you add a key. |
 | `KINEON_VOICE_CACHE` | `data/voice_cache` | Generated audio. A hand-made `kn.mp3` here is served first, as a pre-recorded fallback for a demo. |
+| `KINEON_MODEL` | none (rules only) | Path to a trained tremor model (`.onnx` with its `.meta.json`) exported by the Colab notebook. It decides tremor, not tremor or not sure for watch windows; see `GET /v2/model`. A missing or mismatched file falls back to the rules. |
 | `KINEON_CAPTURE_DIR` | none (off) | Capture mode for training data. When set, every uploaded window is also saved raw to `<dir>/<date>.ndjson` with the label set through `POST /v2/capture/label`. Holds health data: keep it out of Git and use it only with consent. |
 
 ## The contract

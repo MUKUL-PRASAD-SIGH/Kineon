@@ -22,25 +22,11 @@ from pathlib import Path
 
 import numpy as np
 
-from app.sense.features import FEATURE_NAMES, FEATURE_VERSION, extract
-from app.sense.score import score_window
+from app.sense.features import FEATURE_NAMES, FEATURE_VERSION, SSL_HZ, SSL_SECONDS, extract, ssl_input
+from app.sense.score import QUALITY_REASONS, score_window
 
 TREMOR_LABELS = {"tremor_mimic", "postural_bottle"}
 DROPPED_LABELS = {"none", "unsure"}
-QUALITY_REASONS = {"malformed_data", "sample_rate_too_low", "window_too_short", "sensor_saturated",
-                   "no_motion_signal", "motion_artefact_or_noise"}
-SSL_HZ, SSL_SECONDS = 30, 10
-SSL_MIN_SECONDS = 9.5  # shorter windows are kept for XGBoost but left out of the ssl-wearables array
-
-
-def ssl_window(accel: np.ndarray, fs: float) -> np.ndarray | None:
-    """First 10 s, linearly resampled to 30 Hz, as (3, 300) float32; None if the window is under 9.5 s."""
-    seconds = len(accel) / fs
-    if seconds < SSL_MIN_SECONDS:
-        return None
-    t = np.arange(len(accel)) / fs
-    target = np.arange(SSL_HZ * SSL_SECONDS) / SSL_HZ * min(seconds, SSL_SECONDS) / SSL_SECONDS
-    return np.stack([np.interp(target, t, accel[:, i]) for i in range(3)]).astype("f4")
 
 
 def build(capture_dir: Path, out_dir: Path) -> dict:
@@ -89,7 +75,7 @@ def build(capture_dir: Path, out_dir: Path) -> dict:
                 "rules_score": rules.tremor_score if rules.tremor_score is not None else "",
                 **feats,
             })
-            x = ssl_window(accel, fs)
+            x = ssl_input(accel, fs)
             if x is None:
                 dropped["ssl_only_too_short"] += 1  # still in windows.csv
             else:
