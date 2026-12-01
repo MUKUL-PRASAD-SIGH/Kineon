@@ -2,6 +2,42 @@
 
 Short answer: public data makes the model better and the comparison more convincing, but it cannot fully replace our own Apple Watch recordings. Use both. Laptop A's recordings are enough for the hackathon. Laptop C's extra recordings add value, but the training does not need to wait for them.
 
+## Test results at a glance (and how to say them)
+
+Two public datasets of real Parkinson's patients, neither used for training (PADS is training data, so it is not a
+test). Numbers are for the demo model `xgb-fv2-20261201-1421-c080` (tremor at p ≥ 0.8) unless marked.
+
+**Monipar** (smartwatch on the wrist, 12 Parkinson's patients and 7 healthy people, clinician-graded tremor per sample;
+details below), per 10 s reading:
+
+| Question | Result |
+|---|---|
+| Visible (mild, grade 2) tremor caught | 75.6% (strict 0.995 model: 20.5%) |
+| Slight (grade 1, < 1 cm) tremor caught | 16.6% |
+| False alarms, healthy people at rest | 0 of 1,028 readings |
+| False alarms, healthy hand exercises and walking | about 4% (12 of 310; most in fast open-close hand and walking) |
+| Ranking tremor above non-tremor (AUC) | 0.90 |
+
+With the alert rules on top (whole recordings): concern in 15 of 28 tremor recordings (a perfect detector also gets
+15: many rest periods are too short), alert in 2 of 28 (at most 5 could qualify in these short exams), no false alert
+in 152 recordings.
+
+**COPS** (a wrist sensor at home for a week, hourly tremor diary; COPS-4, 8 days, 166 h): tremor minutes per hour are
+9 / 26 / 17 for diary none / weak / strong (AUC 0.82); alerts 11 in 8 days (1.4 a day, was 110), 10 of 11 in diary
+tremor hours. The alert rules were tuned on COPS-4, so it is not a fair test; COPS-22 is the held-out one.
+
+**For the pitch:** "We tested on two published datasets of real Parkinson's patients our model never saw. On
+smartwatch recordings graded by a clinician, it catches about three quarters of visible tremor and raised zero false
+alarms on healthy people at rest. Over a week at home, its tremor minutes per hour follow the patient's own diary.
+Because it only alerts when tremor keeps coming back, it raised no false alert across 152 recordings."
+
+If asked for "accuracy": quote two numbers, tremor caught and false alarms, not one; we chose to almost never cry
+wolf, which is why slight tremor is caught less often.
+
+Don't say: "detects Parkinson's" (it tracks tremor and never diagnoses); "90% accurate" (0.90 is AUC, a ranking
+score); "tested over weeks on 12 patients" (Monipar is short clinic exams; home wear is COPS); the 76% without naming
+the 0.8 cutoff model.
+
 ## Why our own recordings are still needed
 
 The model decides, for one 10.24 s Apple Watch window: is this tremor, or everyday movement that looks like it? To learn and test that, it needs:
