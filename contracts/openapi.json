@@ -803,6 +803,87 @@
         }
       }
     },
+    "/v2/patients/{pid}/daily": {
+      "get": {
+        "summary": "Patient Daily",
+        "description": "Per day: time worn, minutes of tremor, its rhythm, worst hour and bouts. Watch readings only.",
+        "operationId": "patient_daily_v2_patients__pid__daily_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 14,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "tz_offset_minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 840,
+              "minimum": -840,
+              "default": 0,
+              "title": "Tz Offset Minutes"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/patients/{pid}/alerts": {
       "get": {
         "summary": "Patient Alerts",
@@ -2847,6 +2928,87 @@
         }
       }
     },
+    "/v2/doctor/patients/{pid}/daily": {
+      "get": {
+        "summary": "Doctor Daily",
+        "description": "The same daily summary for the doctor's dashboard (clinic key).",
+        "operationId": "doctor_daily_v2_doctor_patients__pid__daily_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 1,
+              "default": 14,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "tz_offset_minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 840,
+              "minimum": -840,
+              "default": 0,
+              "title": "Tz Offset Minutes"
+            }
+          },
+          {
+            "name": "x-clinic-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Clinic-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DailySummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/doctor/patients/{pid}/alerts": {
       "get": {
         "summary": "Doctor Alerts",
@@ -3657,6 +3819,150 @@
           "consent_id"
         ],
         "title": "Consent"
+      },
+      "DailySummary": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "tz_offset_minutes": {
+            "type": "integer",
+            "title": "Tz Offset Minutes"
+          },
+          "illustrative": {
+            "type": "boolean",
+            "title": "Illustrative",
+            "default": false
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/DaySummary"
+            },
+            "type": "array",
+            "title": "Days"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "tz_offset_minutes",
+          "days"
+        ],
+        "title": "DailySummary"
+      },
+      "DaySummary": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "worn_minutes": {
+            "type": "number",
+            "title": "Worn Minutes"
+          },
+          "judged_minutes": {
+            "type": "number",
+            "title": "Judged Minutes"
+          },
+          "tremor_minutes": {
+            "type": "number",
+            "title": "Tremor Minutes"
+          },
+          "possible_tremor_minutes": {
+            "type": "number",
+            "title": "Possible Tremor Minutes"
+          },
+          "tremor_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tremor Share"
+          },
+          "median_hz": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Hz"
+          },
+          "median_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Score"
+          },
+          "high_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "High Score"
+          },
+          "worst_hour": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worst Hour"
+          },
+          "hourly_tremor_minutes": {
+            "items": {
+              "type": "number"
+            },
+            "type": "array",
+            "title": "Hourly Tremor Minutes"
+          },
+          "tremor_bouts": {
+            "type": "integer",
+            "title": "Tremor Bouts"
+          },
+          "longest_bout_minutes": {
+            "type": "number",
+            "title": "Longest Bout Minutes"
+          },
+          "alerts": {
+            "type": "integer",
+            "title": "Alerts"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "worn_minutes",
+          "judged_minutes",
+          "tremor_minutes",
+          "possible_tremor_minutes",
+          "hourly_tremor_minutes",
+          "tremor_bouts",
+          "longest_bout_minutes",
+          "alerts"
+        ],
+        "title": "DaySummary",
+        "description": "One local day of watch readings (app/sense/daily.py). Minutes are window counts times ~10 s."
       },
       "DoseEvent": {
         "properties": {

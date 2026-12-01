@@ -230,6 +230,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/patients/{pid}/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Patient Daily
+         * @description Per day: time worn, minutes of tremor, its rhythm, worst hour and bouts. Watch readings only.
+         */
+        get: operations["patient_daily_v2_patients__pid__daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/patients/{pid}/alerts": {
         parameters: {
             query?: never;
@@ -869,6 +889,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/doctor/patients/{pid}/daily": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Doctor Daily
+         * @description The same daily summary for the doctor's dashboard (clinic key).
+         */
+        get: operations["doctor_daily_v2_doctor_patients__pid__daily_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v2/doctor/patients/{pid}/alerts": {
         parameters: {
             query?: never;
@@ -1136,6 +1176,57 @@ export interface components {
         Consent: {
             /** Consent Id */
             consent_id: string;
+        };
+        /** DailySummary */
+        DailySummary: {
+            /** Patient Id */
+            patient_id: string;
+            /** Tz Offset Minutes */
+            tz_offset_minutes: number;
+            /**
+             * Illustrative
+             * @default false
+             */
+            illustrative: boolean;
+            /** Days */
+            days: components["schemas"]["DaySummary"][];
+        };
+        /**
+         * DaySummary
+         * @description One local day of watch readings (app/sense/daily.py). Minutes are window counts times ~10 s.
+         */
+        DaySummary: {
+            /**
+             * Date
+             * Format: date
+             */
+            date: string;
+            /** Worn Minutes */
+            worn_minutes: number;
+            /** Judged Minutes */
+            judged_minutes: number;
+            /** Tremor Minutes */
+            tremor_minutes: number;
+            /** Possible Tremor Minutes */
+            possible_tremor_minutes: number;
+            /** Tremor Share */
+            tremor_share?: number | null;
+            /** Median Hz */
+            median_hz?: number | null;
+            /** Median Score */
+            median_score?: number | null;
+            /** High Score */
+            high_score?: number | null;
+            /** Worst Hour */
+            worst_hour?: number | null;
+            /** Hourly Tremor Minutes */
+            hourly_tremor_minutes: number[];
+            /** Tremor Bouts */
+            tremor_bouts: number;
+            /** Longest Bout Minutes */
+            longest_bout_minutes: number;
+            /** Alerts */
+            alerts: number;
         };
         /** DoseEvent */
         DoseEvent: {
@@ -2227,6 +2318,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["MonitorStatus"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    patient_daily_v2_patients__pid__daily_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                tz_offset_minutes?: number;
+            };
+            header?: {
+                authorization?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummary"];
                 };
             };
             /** @description Validation Error */
@@ -3480,6 +3607,42 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    doctor_daily_v2_doctor_patients__pid__daily_get: {
+        parameters: {
+            query?: {
+                days?: number;
+                tz_offset_minutes?: number;
+            };
+            header?: {
+                "x-clinic-key"?: string | null;
+            };
+            path: {
+                pid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DailySummary"];
                 };
             };
             /** @description Validation Error */
