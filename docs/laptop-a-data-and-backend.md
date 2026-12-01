@@ -288,9 +288,9 @@ wrote data/training/windows.csv, windows_ssl.npz, manifest.json
 - [ ] `label_unknown_or_changed_during_window` is small. Large means the laptop clock is off (A6).
 - [ ] The test windows from `p00` are not in `participants`. If they are, they were recorded under a real label; tell Person B to ignore that participant.
 
-### A23. Decide about the Oxford model, together
+### A23. Settle the Oxford licence question, together
 
-The ssl-wearables model is under Oxford's Academic Use Licence, for academic research only. Agree with Person B whether to use it, or ask the hackathon organisers or Oxford University Innovation. If unsure, Person B sets `RUN_SSL = False`.
+The comparison always includes all three: the rules, XGBoost and Oxford's ssl-wearables model. The only open question is whether ssl-wearables may be **deployed** if it wins. It is under Oxford's Academic Use Licence, which covers academic, non-commercial research. Agree with Person B whether your use qualifies, or ask the hackathon organisers or Oxford University Innovation. If it isn't cleared and ssl-wearables wins, Person B hands over the runner-up instead.
 
 ### A24. Hand over the training set
 
@@ -300,7 +300,7 @@ The ssl-wearables model is under Oxford's Academic Use Licence, for academic res
 - `windows_ssl.npz`
 - `manifest.json`
 
-Post in the team chat: the number of windows and participants from A21, and the licence decision from A23.
+Post in the team chat: the number of windows and participants from A21, and the licence answer from A23.
 
 ---
 
@@ -322,8 +322,8 @@ Post in the team chat: the number of windows and participants from A21, and the 
 
 Person B gives you two files for the winning model, for example:
 
-- `xgb-fv2-<time>.onnx`
-- `xgb-fv2-<time>.meta.json`
+- `xgb-fv2-<time>.onnx` and `xgb-fv2-<time>.meta.json` if XGBoost won, or
+- `ssl-harnet10-<time>.onnx` and `ssl-harnet10-<time>.meta.json` if ssl-wearables won
 
 Copy both into `Kineon\backend\data\models\` (create the folder). Keep their names exactly; the backend finds the `.meta.json` next to the `.onnx`.
 
@@ -336,7 +336,7 @@ cd "/c/Users/Mukul Prasad/Desktop/PROJECTS/Kineon/backend"
 KINEON_MODEL=data/models/xgb-fv2-<time>.onnx uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
 ```
 
-Terminal 1 should print `model gate active: xgb-fv2-<time> (xgboost)`.
+Terminal 1 should print `model gate active: xgb-fv2-<time> (xgboost)` (or `(ssl)` for ssl-wearables). Use the winner's actual file name in the command.
 
 ### A28. Check it is live
 

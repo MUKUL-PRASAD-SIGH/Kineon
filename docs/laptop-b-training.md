@@ -108,10 +108,10 @@ wrote data/training_synthetic/windows.csv, windows_ssl.npz, manifest.json
 
 1. Open <https://colab.research.google.com> and sign in.
 2. In the window that opens, choose **Upload** (or *File → Upload notebook*) and pick `Kineon/notebooks/kineon_training_colab.ipynb`.
-3. *Runtime → Change runtime type → Hardware accelerator: **T4 GPU** → Save*. If T4 isn't offered (free GPU time is limited), set `RUN_SSL = False` in the second code cell; the rules and XGBoost run on CPU.
+3. *Runtime → Change runtime type → Hardware accelerator: **T4 GPU** → Save*. All three candidates always run, and ssl-wearables needs the GPU to finish in reasonable time. If T4 isn't offered (free GPU time is limited), try again later. On CPU the notebook still runs all three, but ssl-wearables takes much longer. Leave `RUN_SSL = True` in the second code cell.
 4. *Runtime → Run all*. If Colab warns the notebook wasn't written by Google, press **Run anyway**.
 5. The third code cell shows **Choose Files**. Select all three files in `Kineon/backend/data/training_synthetic/` together (Ctrl-click or Cmd-click): `windows.csv`, `windows_ssl.npz`, `manifest.json`.
-6. Watch the progress lines, such as `xgboost: held out syn03 cutoffs ...`. Rules and XGBoost take a few minutes. ssl-wearables takes longer, because it trains once per participant.
+6. Watch the progress lines, such as `xgboost: held out syn03 cutoffs ...`, then `ssl_wearables: held out ...`. Rules and XGBoost take a few minutes. ssl-wearables takes longer, because it trains once per participant. The table at the end must have **three** columns: `rules`, `xgboost`, `ssl_wearables`.
 7. Under *7. Compare and pick*, find the table and the line `Decision rule picks: …`. With fake data it adds `*** synthetic data: do not report these numbers ***`.
 8. The last cell downloads `kineon-models-<time>.zip`. Allow downloads from Colab if the browser asks.
 9. *Runtime → Disconnect and delete runtime.*
@@ -152,7 +152,8 @@ This proves the hand-over at the end will work.
 | `AssertionError: need tremor and not-tremor windows from at least 3 participants` | Wrong files uploaded. Use `training_synthetic` |
 | An error mentioning `weights_only` | In the ssl-wearables cell, remove the `#` before `os.environ["TORCH_FORCE_NO_WEIGHTS_ONLY_LOAD"] = "1"`, then *Run all* again |
 | `HTTP Error 403: rate limit exceeded` | Wait 10 minutes and run again |
-| `Cannot connect to GPU backend` | GPU time used up: set `RUN_SSL = False`, or try later |
+| `Cannot connect to GPU backend` | GPU time used up. Try again later, or run on CPU (much slower). Keep `RUN_SSL = True` |
+| `WARNING: ssl-wearables did not run` | `RUN_SSL` was set to False. Set it back to True and *Run all* again |
 | Nothing downloads | Colab's left bar → folder icon → `/content` → right-click the zip → Download |
 | `curl` shows `"active":false` | Read `error`: usually a wrong path, or the `.meta.json` not next to the `.onnx` |
 
@@ -162,7 +163,7 @@ This proves the hand-over at the end will work.
 
 ### B11. Settle the Oxford licence question
 
-The ssl-wearables model is under Oxford's [Academic Use Licence](https://github.com/OxWearables/ssl-wearables/blob/main/LICENSE.md): academic research only; commercial use needs a licence from Oxford University Innovation. Read it, agree with Person A whether your use qualifies, or ask the hackathon organisers. Write the decision in the team chat. Until it's settled, plan on `RUN_SSL = False`.
+The team compares all three every time: the rules, XGBoost and ssl-wearables. The licence only matters for what happens **if ssl-wearables wins**. It is under Oxford's [Academic Use Licence](https://github.com/OxWearables/ssl-wearables/blob/main/LICENSE.md): academic, non-commercial research only; commercial use needs a licence from Oxford University Innovation. Read it, agree with Person A whether deploying it for the hackathon demo qualifies, or ask the organisers. Write the answer in the team chat. If it isn't cleared and ssl-wearables wins, you hand over the runner-up (B20) and report ssl-wearables' numbers as the research comparison.
 
 ### B12. Keep the feature code frozen
 
@@ -177,7 +178,7 @@ Otherwise leave it alone: a mismatch makes the backend refuse the model.
 ### B13. Prepare for the real run
 
 - Decide whether to change any notebook settings (top code cell), for example `MAX_FALSE_TREMOR`. Change them before seeing real results, not after, so the choice isn't tuned to one dataset.
-- Make sure your Colab account still has GPU time, or plan on CPU with `RUN_SSL = False`.
+- Make sure your Colab account has GPU time for the real run: ssl-wearables trains once per participant. If the free GPU is used up, try again later or plan for a much slower CPU run.
 
 ⏸ **WAIT** for Person A's three files (Checkpoint 2).
 
@@ -210,9 +211,9 @@ If anything is off, ask Person A before training.
 Same as B8, with these files:
 
 1. Colab → **Upload** → `notebooks/kineon_training_colab.ipynb`.
-2. *Runtime → Change runtime type → T4 GPU* (or `RUN_SSL = False` per B11).
+2. *Runtime → Change runtime type → T4 GPU*. Leave `RUN_SSL = True`.
 3. *Runtime → Run all*, and upload the three files from `Kineon/backend/data/training/`.
-4. Wait for *7. Compare and pick*.
+4. Wait for *7. Compare and pick*. Check the table has three columns: `rules`, `xgboost`, `ssl_wearables`.
 
 ### B17. Read and record the results
 
@@ -235,6 +236,8 @@ As in B9, with the real model:
 4. Ctrl+C.
 
 If the **rules** won, there's no model file: tell Person A to keep running without one.
+
+If **ssl-wearables** won but the licence answer from B11 is no, hand over the runner-up instead, and say why in the team chat.
 
 ### B20. Hand over the model
 
