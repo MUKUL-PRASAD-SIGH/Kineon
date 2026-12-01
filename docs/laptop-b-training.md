@@ -224,6 +224,8 @@ Open `manifest.json` in a text editor and check:
 - [ ] `synthetic_windows` is `0`.
 - [ ] `participants` lists at least 3 codes (`p01`, …), and no test code such as `p00`.
 - [ ] `tremor_windows` is well above zero.
+- [ ] `look_alikes` lists the tagged look-alikes Person A recorded (they are all not tremor).
+- [ ] `sample_rate_hz` has a median near 50 Hz.
 
 If anything is off, ask Person A before training.
 
@@ -241,7 +243,8 @@ Same as B8, with these files:
 1. **Screenshot the comparison table.** It's the evidence for the pitch.
 2. Note the line `Decision rule picks: …`.
 3. Look for `WARNING ... will never answer Tremor`. If the winner has it, don't hand it over: it needs more or cleaner data. Tell Person A to record more people.
-4. Keep `report-<time>.md` from the zip.
+4. Read the **Look-alike report** table after section 7. It shows, for each look-alike and each model, the share of windows answered Tremor. Screenshot it too: it's the evidence that look-alikes were tested. Any value above 0.05 is a look-alike that still fools that model. List those in the team chat, and add them to the open questions in [`false-positives.md`](false-positives.md).
+5. Keep `report-<time>.md` from the zip; the look-alike table is in it.
 
 ### B18. Download and delete the Colab copy
 

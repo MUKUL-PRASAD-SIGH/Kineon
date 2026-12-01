@@ -53,6 +53,16 @@ Change the order of activities between sessions so tiredness does not line up wi
 
 Target for a first training set: at least 4 participants × 8 labels × 3 sessions, about 576 windows. More people beats more minutes from the same people, because the test holds out whole people.
 
+## Look-alikes
+
+Look-alikes are everyday movements that can look like tremor on a wrist: rides, electric toothbrushes, washing, chopping, clapping and more. The full list, the evidence and why each one matters are in [`false-positives.md`](false-positives.md).
+
+- Record them with the labeller's **Look-alikes** buttons, 60 seconds each, the same way as any activity.
+- Each button saves a **not-tremor** label (mostly `other`) plus a tag such as `auto_rickshaw`. The tag is not a new label: it only lets the comparison report each look-alike on its own.
+- Look-alikes are tagged, never labelled as tremor. The API refuses a look-alike tag on `tremor_mimic`, `postural_bottle`, `none` or `unsure`.
+- If a participant shows a real tremor during a look-alike (caffeine, cold, stress), press **Mark unsure**. Never let a real tremor be saved as a look-alike, or a look-alike as tremor.
+- Record rides as a passenger only. Never while driving or riding.
+
 ## Session log
 
 Keep one line per activity, in a shared sheet that stays private to the team:
