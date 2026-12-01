@@ -1,0 +1,33 @@
+name: wHACKiest README
+description: Generate and maintain a project-specific README section from the repository contents and problem statement.
+inputs:
+  statement:
+    description: Path to the hackathon problem statement (.md or .txt). Auto-detected if empty.
+    default: ""
+  gemini-api-key:
+    description: Optional. Used only to write a two-sentence summary for repos with no README yet.
+    default: ""
+  commit:
+    description: Commit and push the README if it changed.
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.12"
+    - name: Generate README
+      shell: bash
+      env:
+        GEMINI_API_KEY: ${{ inputs.gemini-api-key }}
+      run: python "${{ github.action_path }}/readme_gen.py" --root "$GITHUB_WORKSPACE" --statement "${{ inputs.statement }}"
+    - name: Commit README
+      if: inputs.commit == 'true'
+      shell: bash
+      run: |
+        if git diff --quiet -- README.md README.rst readme.md 2>/dev/null; then exit 0; fi
+        git config user.name "whackiest-readme[bot]"
+        git config user.email "actions@users.noreply.github.com"
+        git add README.md README.rst readme.md 2>/dev/null || true
+        git commit -m "scribble: refresh generated README sections"
+        git push
