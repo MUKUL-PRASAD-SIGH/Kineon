@@ -38,6 +38,16 @@
          </BuildableReference>
       </MacroExpansion>
       <Testables>
+         <TestableReference
+            skipped = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "68579F8CB7ED8736E489EC79"
+               BuildableName = "TremorTrackUITests.xctest"
+               BlueprintName = "TremorTrackUITests"
+               ReferencedContainer = "container:TremorTrack.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
    </TestAction>
    <LaunchAction

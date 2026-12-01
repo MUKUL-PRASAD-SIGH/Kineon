@@ -9,7 +9,11 @@ core="$ios_dir/../core/neurosense"
 out="$ios_dir/build"
 target_dir="$out/cargo"
 export PATH="/opt/homebrew/opt/rustup/bin:$HOME/.cargo/bin:$PATH"
-command -v cargo >/dev/null || { echo "cargo not found: install Rust (see the top of this script)" >&2; exit 1; }
+if ! command -v cargo >/dev/null; then
+    # A Mac without Rust can still build the apps from a framework someone already built here.
+    [ -d "$out/NeuroSense.xcframework" ] && { echo "warning: cargo not found, using the existing NeuroSense.xcframework"; exit 0; }
+    echo "cargo not found: install Rust (see the top of this script)" >&2; exit 1
+fi
 # Xcode's environment points the compiler at the app's SDK; cargo picks its own per target.
 unset SDKROOT IPHONEOS_DEPLOYMENT_TARGET
 export IPHONEOS_DEPLOYMENT_TARGET=26.0
