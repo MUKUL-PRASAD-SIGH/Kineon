@@ -60,6 +60,7 @@ SIMULATED_PREFIX = "simulated-"
 EMERGENCY_QUIET_END_S = 600      # an open emergency with no tremor-like window for 10 minutes ends by itself
 EMERGENCY_COOLDOWN_S = 600       # after a false alarm or an answer, no new emergency for 10 minutes
 EMERGENCY_RECENT_S = 1800        # a resolved emergency stays on the guardian's screen ("All clear") this long
+EMERGENCY_HISTORY_S = 86400     # history given to the rule, for the person's usual level
 EMERGENCY_STALE_S = 300          # windows older than this when they arrive (a backlog) never open or extend one
 LOCATION_MAX_AGE_S = 1800        # an older shared location is not shown
 SIMULATED_KEEP = 30              # simulated windows remembered per patient, in memory
@@ -104,8 +105,10 @@ def post_window(
     capture.record(w, route="windows", upload_id=x_watch_upload_id)
     if w.source == "watch":
         _monitor(w.patient_id)
-        # Judged at this window's own time: a backlog can arrive after newer windows.
-        recent = [p for p in store.history(w.patient_id, since=w.started_at - timedelta(seconds=history.LOOKBACK_S))
+        # Judged at this window's own time (a backlog can arrive after newer windows), with a day of history so the
+        # bar is the person's own (usual + 15), as for MonitorStatus.concern: chronic tremor at its usual level is
+        # not an emergency.
+        recent = [p for p in store.history(w.patient_id, since=w.started_at - timedelta(seconds=EMERGENCY_HISTORY_S))
                   if p.at <= w.started_at]
         _watch_emergency(w.patient_id, recent, simulated=False)
     return r
