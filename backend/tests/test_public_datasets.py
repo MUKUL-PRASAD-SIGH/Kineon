@@ -57,3 +57,38 @@ def test_pads_healthy_controls_become_not_tremor_and_patients_are_skipped(tmp_pa
     rows = list(csv.DictReader((tmp_path / "training" / "windows.csv").open()))
     assert m["datasets"] == {"pads": len(rows)} and all(r["y"] == "0" for r in rows)
     assert m["sample_rate_hz"]["median"] == 100.0
+
+
+def test_answered_alerts_become_training_windows(tmp_path):
+    from datetime import UTC, datetime, timedelta
+
+    from app.schemas import AlertVerdict, Episode, MotionWindow
+    from app.sense.score import score_window
+    from app.store.db import Store
+    exp = _load("export_alert_windows")
+    store = Store()
+    t0 = datetime(2026, 12, 1, 9, tzinfo=UTC)
+    alerts = []
+    for pid in ("fp-patient", "real-patient", "shiver-patient"):
+        for i in range(3):
+            x = window(tremor_hz=5, tremor_amp=0.1, seed=i)
+            w = MotionWindow(patient_id=pid, started_at=t0 + timedelta(seconds=10 * i), sample_rate_hz=50,
+                             accel=x.tolist(), source="watch")
+            store.add_score(pid, w.started_at, score_window(x, 50), raw=w)
+        e = Episode(started_at=t0, ended_at=t0 + timedelta(seconds=20), windows=3, tremor_windows=3,
+                    mean_score=44, threshold=20)
+        alerts.append(store.record_episode(pid, e, 600)[0])
+    store.resolve_alert(alerts[0].id, AlertVerdict(verdict="false_positive", cause="electric_toothbrush"))
+    store.resolve_alert(alerts[1].id, AlertVerdict(verdict="tremor_confirmed"))
+    store.resolve_alert(alerts[2].id, AlertVerdict(verdict="false_positive", cause="cold_or_shivering"))
+
+    c = exp.export(store, tmp_path / "out")
+    lines = [json.loads(x) for x in (tmp_path / "out" / "alert_windows.ndjson").read_text().splitlines()]
+    assert c["alerts_used"] == 1 and c["windows"] == 3 and c["skipped_alerts"] == 2
+    assert {(x["label"], x["detail"]) for x in lines} == {("brushing", "electric_toothbrush")}
+    assert all("fp-patient" not in json.dumps(x) for x in lines)  # hashed participant code only
+
+    c2 = exp.export(store, tmp_path / "out2", include_confirmed=True)
+    assert c2["windows"] == 6
+    m = bts.build(tmp_path / "out2", tmp_path / "training")
+    assert m["tremor_windows"] == 3 and m["datasets"] == {"alerts": 6}

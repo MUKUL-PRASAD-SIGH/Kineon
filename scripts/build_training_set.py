@@ -27,7 +27,7 @@ import numpy as np
 from app.sense.features import FEATURE_NAMES, FEATURE_VERSION, SSL_HZ, SSL_SECONDS, extract, ssl_input
 from app.sense.score import QUALITY_REASONS, score_window
 
-TREMOR_LABELS = {"tremor_mimic", "postural_bottle"}
+TREMOR_LABELS = {"tremor_mimic", "postural_bottle", "tremor_observed"}  # observed: real tremor from answered alerts
 DROPPED_LABELS = {"none", "unsure"}
 LABELS_FILE = "labels.ndjson"  # label changes with their times, written by app/capture.py
 
