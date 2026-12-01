@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import Connect from './Connect'
 import Guardian from './Guardian'
+import ClinicApp from './clinic/ClinicApp'
 import Labeller from './Labeller'
 import PatientAccount from './PatientAccount'
 import PatientView from './PatientView'
@@ -24,11 +25,13 @@ function resetViewPosition() {
 }
 
 export default function App() {
-  // /capture is the labeller for training recordings, /guardian answers alerts; the rest is the doctor dashboard.
+  // /capture is the labeller for training recordings, /guardian answers alerts, /clinic is the demo doctor dashboard;
+  // the rest is the original doctor dashboard.
   const path = window.location.pathname.replace(/\/$/, '')
   if (path === '/capture') return <Labeller />
   if (path === '/guardian') return <Guardian />
   if (path === '/account') return <PatientAccount />
+  if (path === '/clinic') return <ClinicApp />  // the demo doctor dashboard: live file, trends, raw signal
   return <Doctor />
 }
 
