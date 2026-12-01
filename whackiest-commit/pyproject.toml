@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "whackiest-commit"
+version = "0.1.0"
+description = "Intelligent commit classification hook: nine wHACKiest prefixes, split-on-ambiguity."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "pyyaml>=6",
+    "prompt_toolkit>=3",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+whack = "whackiest_commit.cli:main"
+whack-editor = "whackiest_commit.tui:editor_main"
+whackiest-pre-commit = "whackiest_commit.hooks:pre_commit_main"
+whackiest-prepare-commit-msg = "whackiest_commit.hooks:prepare_commit_msg_main"
+whackiest-commit-msg = "whackiest_commit.hooks:commit_msg_main"
+
+[tool.setuptools.packages.find]
+include = ["whackiest_commit*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
