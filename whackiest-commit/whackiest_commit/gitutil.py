@@ -13,9 +13,9 @@ class GitError(RuntimeError):
     """A git command failed."""
 
 
-def run_git(args: Sequence[str], cwd: Optional[PathLike] = None, check: bool = True) -> bytes:
+def run_git(args: Sequence[str], cwd: Optional[PathLike] = None, check: bool = True, env=None) -> bytes:
     """Run `git <args>` and return raw stdout bytes."""
-    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True)
+    proc = subprocess.run(["git", *args], cwd=cwd, capture_output=True, env=env)
     if check and proc.returncode != 0:
         err = proc.stderr.decode("utf-8", "replace").strip()
         raise GitError(f"git {' '.join(args[:3])} failed: {err}")
