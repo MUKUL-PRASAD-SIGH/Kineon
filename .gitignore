@@ -16,6 +16,7 @@ android/.gradle/
 android/.kotlin/
 android/build/
 android/*/build/
+android/*/bin/
 android/local.properties
 android/.idea/
 *.iml
