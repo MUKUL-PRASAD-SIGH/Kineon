@@ -101,6 +101,40 @@ def test_not_sure_windows_raise_concern_but_never_an_alert_alone():
     assert history.find_episode(mixed)[0] is not None  # half confirmed and steady, half "not sure"
 
 
+def _bouts(n_bouts, hz=5.0, quiet_s=120):
+    """n separate one-minute bouts of tremor with `quiet_s` seconds of quiet windows between them."""
+    pts, at = [], 0
+    for b in range(n_bouts):
+        pts += _run(6, hz=hz(b) if callable(hz) else hz, start=at)
+        at += 60
+        pts += _run(quiet_s // 10, score=3, start=at)
+        at += quiet_s
+    return pts
+
+
+def test_tremor_that_keeps_coming_back_is_an_episode():
+    pts = _bouts(3)  # rests three times in ~9 minutes, tremor each time: never 5 continuous minutes
+    assert history.find_episode(pts[:len(pts) // 3 * 2])[0] is None  # two bouts are not enough
+    episode, _, _ = history.find_episode(pts)
+    assert episode is not None and episode.tremor_windows == 18
+
+
+def test_one_forced_bout_never_comes_back_and_never_alerts():
+    pts = _run(6) + _run(60, score=3, start=60)  # a minute of forced shaking, then ten quiet minutes
+    assert history.find_episode(pts[:6])[0] is None and history.find_concern(pts[:6]) is not None
+    assert history.find_episode(pts)[0] is None
+
+
+def test_bouts_with_different_rhythms_are_not_an_episode():
+    pts = _bouts(3, hz=lambda b: (3.5, 6.0, 9.0)[b])  # a different movement each time, not one tremor
+    assert history.find_episode(pts)[0] is None
+
+
+def test_bouts_too_far_apart_are_not_an_episode():
+    pts = _bouts(3, quiet_s=600)  # once every ten minutes: not within the 15-minute look-back
+    assert history.find_episode(pts)[0] is None
+
+
 def test_personal_baseline_raises_the_bar_for_someone_who_already_has_tremor():
     usual = _run(30, score=40)  # this person's usual tremor score is 40
     same = usual + _run(30, score=44, start=400)
