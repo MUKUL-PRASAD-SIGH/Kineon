@@ -4,13 +4,14 @@ Nov 29, 2026 · Mukund Gaur
 
 ## Progress tracker
 
-Last updated: 29 Nov 2026. The Android work was done on the feature branch `android-kotlin-port` and merged into `main` through PR #1 (https://github.com/MUKUL-PRASAD-SIGH/Kineon/pull/1). Start new work from `main`, on a new branch per task ID.
+Last updated: 1 Dec 2026 (iOS hardware row). The Android work was done on the feature branch `android-kotlin-port` and merged into `main` through PR #1 (https://github.com/MUKUL-PRASAD-SIGH/Kineon/pull/1). Start new work from `main`, on a new branch per task ID.
 
 **How to read the boxes:** `[x]` = done and checked, with the evidence noted next to it. `[ ]` = not done. `[ ] 🟡` = partly done; the note says what is missing. Tick a box only after its test or acceptance check has actually passed, and write down how you checked it.
 
 | Area | Progress |
 | --- | --- |
-| Phase 0–7 (hack-day tasks A, B, C, D) | 1 Dec: B1 and B2 partly done on branch `training-pipeline` (capture mode, `/v2/capture/label`, `features.py`, training-set builder, Colab notebook). No CI, no Dockerfile, no `design/tokens.json` yet. |
+| Phase 0–7 (hack-day tasks A, B, C, D) | 1 Dec: B1, B2 and B4 partly done (capture mode and labeller page, `features.py`, training-set builder, Colab notebook, model gate). Waiting on team recordings (D2) and a trained model (B3). No CI, no Dockerfile, no `design/tokens.json` yet. |
+| iOS on hardware | 🟡 1 Dec: installed on iPhone 17 + Watch SE 3; watch windows scored by the backend (commit `30bd9ff`, 1 Dec 2026). The same commit added SOS calling, emergency contacts and required health details at sign-up. Sample rate, battery use and the device test log are not recorded yet. |
 | Android (E1–E5) | E1, E1b, E3, E4 code written. E2 code written, not run on a device. E5 (Wear OS) not started. See "Android status and handover". |
 | Phase 8 (stretch) | Not started. |
 
@@ -29,7 +30,7 @@ Last updated: 29 Nov 2026. The Android work was done on the feature branch `andr
 
 ## Executive summary
 
-Kineon is about 60% of the way to the demo in the deck. The backend, scoring engine, dashboard and Rust port all pass their tests. The demo moments judges will remember are not built yet. These are the live spectrum, the "typical tracker vs TremorTrack+" panel, PADS replay and the QR-verified report. Nothing has run on a real iPhone or Watch.
+Kineon is about 60% of the way to the demo in the deck. The backend, scoring engine, dashboard and Rust port all pass their tests. The demo moments judges will remember are not built yet. These are the live spectrum, the "typical tracker vs TremorTrack+" panel, PADS replay and the QR-verified report. Nothing has run on a real iPhone or Watch. **Update, 1 Dec:** the Swift app now runs on an iPhone 17 and Apple Watch SE 3, and watch windows reach the backend and are scored (commit `30bd9ff`, 1 Dec 2026).
 
 **Verdict by layer**
 
@@ -109,7 +110,7 @@ The Rust engine reproduces the Python scorer but nothing calls it, so it is a se
 
 ## Functionality inventory
 
-Of 19 modules, 4 are DONE, 10 PARTIAL, 2 UNTESTED and 3 MISSING. Status keys: DONE = code plus passing tests; PARTIAL = real code, incomplete or disconnected; UNTESTED = code never executed; MISSING = absent.
+Of 19 modules, 4 are DONE, 10 PARTIAL, 2 UNTESTED and 3 MISSING. (1 Dec: modules 10 and 11 moved from UNTESTED to PARTIAL after running on hardware.) Status keys: DONE = code plus passing tests; PARTIAL = real code, incomplete or disconnected; UNTESTED = code never executed; MISSING = absent.
 
 | # | Module | What exists | Status | Evidence | Tests | Remaining work |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -122,8 +123,8 @@ Of 19 modules, 4 are DONE, 10 PARTIAL, 2 UNTESTED and 3 MISSING. Status keys: DO
 | 7 | Auth & security | Shared clinic key (constant-time compare), patient device key, hashed link codes | PARTIAL | `main.py` `clinic_access`, `_same` | `test_links.py` | Patient routes open; no rate limit; no HTTPS; no per-user identity |
 | 8 | Consent & care team | Consent create/revoke gating exports; 6-digit two-sided live link, 24 h expiry | DONE (demo) | `main.py` `/v1/links`, `/consent` | `test_links.py`, `test_report_export.py` | Purpose-based consent UI in hi/kn; emergency-contact role designed only |
 | 9 | Clinician dashboard | Connect, saved record, history chart, dose overlay, review queue, live sharing, signed export, in-browser verify | PARTIAL | `dashboard/src/PatientView.tsx`, `Chart.tsx`, `LiveSharing.tsx` | Build + lint only, no unit/E2E tests | Live waveform + spectrum, naive panel, quality light, replay button, QR, polish |
-| 10 | iPhone app | 18 SwiftUI files: login (local), onboarding, Today, live phone tremor, history, doses, medical, account, report export, alerts | UNTESTED | `ios/TremorTrack/*.swift` | TremorKit tests exist, never run here | Build on device, fix compile errors, run on stage network |
-| 11 | Apple Watch app | 50 Hz CoreMotion under `HKWorkoutSession`, `CMSensorRecorder` all-day, dose, Calm haptics, WatchConnectivity | UNTESTED | `ios/TremorTrackWatch/*.swift` | `WatchWireTests.swift` | Install, verify sample rate, battery, latency |
+| 10 | iPhone app | 18 SwiftUI files: login (local), onboarding, Today, live phone tremor, history, doses, medical, account, report export, alerts | ~~UNTESTED~~ PARTIAL (runs on iPhone 17, 1 Dec) | `ios/TremorTrack/*.swift` | TremorKit tests exist, never run here | Device test log, run on stage network, check SOS and sign-up on device |
+| 11 | Apple Watch app | 50 Hz CoreMotion under `HKWorkoutSession`, `CMSensorRecorder` all-day, dose, Calm haptics, WatchConnectivity | ~~UNTESTED~~ PARTIAL (runs on Watch SE 3, 1 Dec; windows scored) | `ios/TremorTrackWatch/*.swift` | `WatchWireTests.swift` | Verify sample rate, battery, latency |
 | 12 | Android app | ~~Nothing~~ 29 Nov: Kotlin `:core` + Compose `:app`, all iPhone screens except the watch | ~~MISSING~~ UNTESTED on device | `android/` | 51 JVM tests incl. contract check and MockWebServer API tests; 6 live-backend tests pass | Emulator + real-phone runs, quality light, instrumented sensor test, background retry, CI, Wear OS |
 | 13 | Offline & sync | `Outbox` on-disk retry queue; `transferUserInfo` watch queue; dedupe by `watch_upload_id` | PARTIAL | `TremorKit/Outbox.swift`, `db.py add_score` | Swift tests (not run) | Airplane-mode test on device |
 | 14 | Reports & crypto | SHA-256 + Ed25519 signed PDF/CSV/PNG; `GET /v1/verify/{digest}`; browser hashing | PARTIAL | `trust/signing.py`, `report/render.py` | `test_report_export.py` | Verify QR in PDF, public verify page, tamper demo file |
@@ -286,10 +287,10 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
   - [ ] Acceptance: a written answer exists.
 
 - [ ] **P0.2 Hardware and accounts \[P, A\]**
-  - [ ] 1. One Mac with Xcode 26+, the demo iPhone (iOS 26) paired with the Watch (watchOS 26, Series 6+).
+  - [ ] 🟡 1. One Mac with Xcode 26+, the demo iPhone (iOS 26) paired with the Watch (watchOS 26, Series 6+).
   - [ ] 2. Enable Developer Mode on both; copy `Local.xcconfig.example` to `Local.xcconfig` with team ID and bundle prefix.
   - [ ] 3. Run `cd ios/TremorKit && swift test`. Fix failures before H0.
-  - [ ] 4. `xcodegen`, build `TremorTrackPhoneOnly` to the phone, then `TremorTrack` with the Watch.
+  - [ ] 🟡 4. `xcodegen`, build `TremorTrackPhoneOnly` to the phone, then `TremorTrack` with the Watch. 1 Dec: `TremorTrack` runs on iPhone 17 + Watch SE 3 (commit `30bd9ff`, 1 Dec 2026); no device log row yet.
   - [ ] 5. Note the free-Apple-ID 7-day expiry date; reinstall the day before.
   - [ ] Test: app launches on both devices; Watch shows a live reading with "Simulated signal" off.
   - [ ] Acceptance: a device test log row (device, OS, build, result) for each target.
@@ -308,7 +309,7 @@ The plan has 9 phases: a pre-hack gate, six 24-hour build phases, and a stretch 
 ### Phase 1 — H0–H2 Foundation (all four streams in parallel)
 
 - [ ] **A1 Install and smoke test \[P, A\]** — install fresh build to iPhone and Watch; start a workout session; confirm samples arrive at the phone. Test: phone counter `windowsReceived` increases every 10 s. Acceptance: 3 consecutive windows scored by the backend.
-  - [ ] Install a fresh build on the iPhone and Watch.
+  - [ ] 🟡 Install a fresh build on the iPhone and Watch. 1 Dec: done on iPhone 17 + Watch SE 3 and windows were scored (commit `30bd9ff`, 1 Dec 2026). The 3-window acceptance check is not recorded.
   - [ ] Start a workout session and confirm samples arrive at the phone.
   - [ ] Test: phone counter `windowsReceived` increases every 10 s.
   - [ ] Acceptance: 3 consecutive windows scored by the backend.

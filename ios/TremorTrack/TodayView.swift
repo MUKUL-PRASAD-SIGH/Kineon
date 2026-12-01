@@ -46,6 +46,7 @@ struct TodayView: View {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Log dose", systemImage: "pills") { loggingDose = true }
                 }
+                ToolbarItem(placement: .topBarTrailing) { AppearanceMenu() }
             }
             .sheet(isPresented: $emergency) { EmergencyCallSheet() }
             .refreshable { await model.refresh() }

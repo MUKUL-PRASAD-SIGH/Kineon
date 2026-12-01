@@ -32,6 +32,12 @@ private val Light = lightColorScheme(
     secondary = Kc.Indigo,
     background = Color(0xFFF2F2F7),
     surface = Color(0xFFF2F2F7),
+    // Soft but legible: near-black text, and a mid grey for captions that still clears 4.5:1 on the page and cards.
+    onBackground = Color(0xFF1C1C1E),
+    onSurface = Color(0xFF1C1C1E),
+    onSurfaceVariant = Color(0xFF55595F),
+    outline = Color(0xFF8A8E94),
+    outlineVariant = Color(0xFFD1D3D8),
     surfaceContainer = Color.White,
     surfaceContainerLow = Color.White,
     surfaceContainerHigh = Color(0xFFF7F7FA),
@@ -46,13 +52,24 @@ private val Dark = darkColorScheme(
     secondary = Color(0xFF818CF8),
     background = Color.Black,
     surface = Color.Black,
+    // Off-white rather than pure white keeps it soft; captions are a light grey, not the dim default.
+    onBackground = Color(0xFFF2F2F7),
+    onSurface = Color(0xFFF2F2F7),
+    onSurfaceVariant = Color(0xFFB4B7BE),
+    outline = Color(0xFF8E9198),
+    outlineVariant = Color(0xFF3A3A3C),
     surfaceContainer = Color(0xFF1C1C1E),
     surfaceContainerLow = Color(0xFF1C1C1E),
     surfaceContainerHigh = Color(0xFF2C2C2E),
     error = Color(0xFFF87171),
 )
 
+/** Whether [mode] resolves to dark right now. */
 @Composable
-fun KineonTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = if (isSystemInDarkTheme()) Dark else Light, content = content)
+fun isDark(mode: String): Boolean = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+
+@Composable
+fun KineonTheme(mode: String = "system", content: @Composable () -> Unit) {
+    val dark = when (mode) { "light" -> false; "dark" -> true; else -> isSystemInDarkTheme() }
+    MaterialTheme(colorScheme = if (dark) Dark else Light, content = content)
 }

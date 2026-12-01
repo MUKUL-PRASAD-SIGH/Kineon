@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.AddCircle
 import androidx.compose.material.icons.filled.Cancel
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.CloudUpload
@@ -61,6 +62,7 @@ import androidx.compose.ui.unit.sp
 import com.kineon.tremorkit.ApiException
 import com.kineon.tremorkit.ScoreStatus
 import com.kineon.tremortrack.AppModel
+import com.kineon.tremortrack.EmergencyContact
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.time.ZoneId
@@ -78,6 +80,7 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
     var code by remember { mutableStateOf("") }
     var recordToShare by remember { mutableStateOf<AppModel.DoctorApproval?>(null) }
     var confirmLogout by remember { mutableStateOf(false) }
+    var editingContact by remember { mutableStateOf<Pair<EmergencyContact, Boolean>?>(null) }
 
     fun sharing(success: String, action: suspend () -> Unit) = scope.launch {
         busy = true; sharingError = null; sharingStatus = null
@@ -123,6 +126,20 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
                     Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = secondaryText)
                 }
             }
+
+            Header("Emergency Contacts")
+            Group {
+                model.medical.emergencyContacts.forEachIndexed { i, c ->
+                    if (i > 0) HorizontalDivider()
+                    ContactRow(c) { editingContact = c to false }
+                }
+                if (model.medical.emergencyContacts.isNotEmpty()) HorizontalDivider()
+                TextButton({ editingContact = EmergencyContact() to true }) {
+                    Icon(Icons.Filled.AddCircle, null); Spacer(Modifier.width(6.dp)); Text("Add Emergency Contact")
+                }
+            }
+            Footer(if (model.medical.emergencyContacts.isEmpty()) "Add someone to call if you need help, like a family member or carer."
+                   else "Tap a contact to edit or remove it.")
 
             model.account?.let { account ->
                 Header("Account")
@@ -242,6 +259,10 @@ fun AccountScreen(model: AppModel, modifier: Modifier, onMedical: () -> Unit) {
         }
     }
 
+    editingContact?.let { (c, isNew) ->
+        EmergencyContactEditor(c, isNew, onDismiss = { editingContact = null }, save = { model.saveEmergencyContact(it) },
+            delete = if (isNew) null else ({ model.removeEmergencyContacts(setOf(c.id)) }))
+    }
     if (confirmLogout) {
         AlertDialog(
             onDismissRequest = { confirmLogout = false },
