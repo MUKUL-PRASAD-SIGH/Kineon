@@ -1,0 +1,16 @@
+name: README
+on:
+  push:
+    branches: [main]
+    paths-ignore: ["README.md", "readme-action/tests/**"]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  readme:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ./readme-action
+        with:
+          gemini-api-key: ${{ secrets.GEMINI_API_KEY }}

@@ -1,0 +1,23 @@
+# Hook definitions consumed by the `pre-commit` framework.
+# Phase 0 declares them; Phases 5 and 6 give them real behaviour.
+- id: whackiest-classify
+  name: wHACKiest classify staged changes
+  entry: whackiest-pre-commit
+  language: python
+  stages: [pre-commit]
+  pass_filenames: false
+  always_run: true
+
+- id: whackiest-prepare-msg
+  name: wHACKiest suggest commit message
+  entry: whackiest-prepare-commit-msg
+  language: python
+  stages: [prepare-commit-msg]
+  always_run: true
+
+- id: whackiest-validate-msg
+  name: wHACKiest validate commit message
+  entry: whackiest-commit-msg
+  language: python
+  stages: [commit-msg]
+  always_run: true
