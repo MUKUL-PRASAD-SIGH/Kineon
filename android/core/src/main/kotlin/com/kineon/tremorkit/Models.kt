@@ -416,6 +416,94 @@ data class ClinicalReplay(
     @SerialName("error") val error: String? = null,
 )
 
+
+// --- Guardian live view and emergencies (GET /v2/patients/{pid}/live). Twin of TremorKit Guardian.swift.
+
+/** Where the patient's phone was. The backend shows it to guardians only while an emergency is open. */
+@Serializable
+data class PatientLocation(
+    @SerialName("latitude") val latitude: Double,
+    @SerialName("longitude") val longitude: Double,
+    @SerialName("accuracy_m") val accuracyM: Double? = null,
+    @SerialName("at") @Serializable(with = InstantSerializer::class) val at: Instant,
+)
+
+@Serializable
+enum class EmergencyState {
+    @SerialName("open") OPEN,
+    @SerialName("false_alarm") FALSE_ALARM,
+    @SerialName("confirmed") CONFIRMED,
+    @SerialName("ended") ENDED,
+}
+
+/** About a minute of tremor-like watch windows (the backend's concern rule) opens one for the patient's guardians. */
+@Serializable
+data class Emergency(
+    @SerialName("id") val id: String,
+    @SerialName("patient_id") val patientId: String,
+    /** Opened by the watch's Simulate page: every screen and notification must say SIMULATED. */
+    @SerialName("simulated") val simulated: Boolean,
+    @SerialName("started_at") @Serializable(with = InstantSerializer::class) val startedAt: Instant,
+    @SerialName("last_seen_at") @Serializable(with = InstantSerializer::class) val lastSeenAt: Instant,
+    @SerialName("tremor_windows") val tremorWindows: Int,
+    @SerialName("peak_score") val peakScore: Double? = null,
+    @SerialName("dominant_hz") val dominantHz: Double? = null,
+    @SerialName("state") val state: EmergencyState,
+    /** Only while open. */
+    @SerialName("location") val location: PatientLocation? = null,
+    /** "patient", "guardian" or "timeout" (10 quiet minutes). */
+    @SerialName("resolved_by") val resolvedBy: String? = null,
+    /** A false alarm's cause, e.g. "brushing teeth". */
+    @SerialName("reason") val reason: String? = null,
+    @SerialName("note") val note: String? = null,
+    @SerialName("resolved_at") @Serializable(with = InstantSerializer::class) val resolvedAt: Instant? = null,
+)
+
+/** A guardian's answer after checking on the patient: "confirmed" or "false_alarm". */
+@Serializable
+data class EmergencyAnswer(
+    @SerialName("verdict") val verdict: String,
+    @SerialName("note") val note: String? = null,
+)
+
+/** The tremor model's answer for one window, next to what the rules alone said. */
+@Serializable
+data class ModelDecision(
+    @SerialName("patient_id") val patientId: String,
+    @SerialName("started_at") @Serializable(with = InstantSerializer::class) val startedAt: Instant,
+    @SerialName("source") val source: String,
+    /** tremor, not_tremor, not_sure, quality or rules_only. */
+    @SerialName("decision") val decision: String,
+    @SerialName("probability") val probability: Double? = null,
+    @SerialName("model_version") val modelVersion: String? = null,
+    @SerialName("rules_status") val rulesStatus: ScoreStatus,
+    @SerialName("rules_reason") val rulesReason: String? = null,
+    @SerialName("rules_score") val rulesScore: Double? = null,
+    @SerialName("final_status") val finalStatus: ScoreStatus,
+    @SerialName("final_reason") val finalReason: String? = null,
+    @SerialName("final_score") val finalScore: Double? = null,
+    @SerialName("label") val label: String? = null,
+)
+
+@Serializable
+enum class GuardianState { @SerialName("quiet") QUIET, @SerialName("watching") WATCHING, @SerialName("emergency") EMERGENCY }
+
+/** Everything the guardian app shows, in one poll. */
+@Serializable
+data class GuardianLive(
+    @SerialName("patient_id") val patientId: String,
+    @SerialName("state") val state: GuardianState,
+    /** The newest watch window, real or simulated. */
+    @SerialName("reading") val reading: TimelinePoint? = null,
+    @SerialName("reading_simulated") val readingSimulated: Boolean = false,
+    /** The model's answer for that window, when the server still has it. */
+    @SerialName("decision") val decision: ModelDecision? = null,
+    /** The open emergency, else the latest one resolved in the last 30 minutes. */
+    @SerialName("emergency") val emergency: Emergency? = null,
+    /** When the newest real watch window started; null if none has ever arrived. */
+    @SerialName("watch_seen_at") @Serializable(with = InstantSerializer::class) val watchSeenAt: Instant? = null,
+)
+
 val contractModels: Map<String, KSerializer<*>> = mapOf(
     "MotionWindow" to MotionWindow.serializer(),
     "ScoreResult" to ScoreResult.serializer(),
@@ -453,4 +541,9 @@ val contractModels: Map<String, KSerializer<*>> = mapOf(
     "ClinicalCaseSource" to ClinicalCaseSource.serializer(),
     "ClinicalCase" to ClinicalCase.serializer(),
     "ClinicalReplay" to ClinicalReplay.serializer(),
+    "PatientLocation" to PatientLocation.serializer(),
+    "Emergency" to Emergency.serializer(),
+    "EmergencyAnswer" to EmergencyAnswer.serializer(),
+    "ModelDecision" to ModelDecision.serializer(),
+    "GuardianLive" to GuardianLive.serializer(),
 )

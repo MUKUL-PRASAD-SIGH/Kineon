@@ -185,6 +185,23 @@ class ApiClient(
         send("POST", url("v2", "alerts", alertId, "verdict"), AlertVerdict.serializer(), v, TremorAlert.serializer(),
             bearer(token))
 
+    // Guardian live view and emergencies (docs/guardian-app.md)
+
+    /** The guardian's one poll: newest watch reading (real or simulated), quiet / watching / emergency. */
+    suspend fun guardianLive(token: String, patientId: String): GuardianLive =
+        send<Unit, GuardianLive>("GET", url("v2", "patients", patientId, "live"), null, null,
+            GuardianLive.serializer(), bearer(token))
+
+    /** Past emergencies, newest first. */
+    suspend fun emergencies(token: String, patientId: String): List<Emergency> =
+        send<Unit, List<Emergency>>("GET", url("v2", "patients", patientId, "emergencies"), null, null,
+            ListSerializer(Emergency.serializer()), bearer(token))
+
+    /** The guardian checked on the patient: [verdict] is "confirmed" or "false_alarm". */
+    suspend fun answerEmergency(token: String, emergencyId: String, verdict: String, note: String? = null): Emergency =
+        send("POST", url("v2", "emergencies", emergencyId, "answer"), EmergencyAnswer.serializer(),
+            EmergencyAnswer(verdict, note), Emergency.serializer(), bearer(token))
+
     /** Register this phone for alert pushes (an FCM registration token). */
     suspend fun registerPushToken(token: String, fcmToken: String) {
         send<PushTokenRequest, Unit>("POST", url("v2", "auth", "me", "push-tokens"), PushTokenRequest.serializer(),

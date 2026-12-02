@@ -1,5 +1,6 @@
 // The guardian's app: sign-in (shared LoginScreen) is handled by the shell; this is setup, then home.
-// Placeholder: live readings from the patient aren't connected yet, and the screen says so.
+// After the server sign-in and the patient's invite code, home shows the patient's watch live (GuardianLiveCard):
+// readings from the patient's iPhone reach this phone through the Kineon server on the laptop.
 package com.kineon.tremortrack.ui.guardian
 
 import androidx.compose.foundation.layout.Arrangement
@@ -124,6 +125,7 @@ private fun GuardianHome(model: AppModel) {
                     }
                 }
             }
+            GuardianLiveCard(model)
             GuardianLivePhoneReadingCard(model)
             if (model.serverSession.liveReadingAccess != true) {
                 GuardianRelayDemoCard(model.guardianRelayDemo, "guardian")

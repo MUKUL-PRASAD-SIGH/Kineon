@@ -3,6 +3,15 @@
 package com.kineon.tremortrack.ui
 
 import android.Manifest
+import android.content.Intent
+import androidx.core.net.toUri
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
+import com.kineon.tremorkit.Emergency
+import com.kineon.tremorkit.EmergencyState
+import com.kineon.tremorkit.GuardianState
+import com.kineon.tremorkit.GuardianText
 import com.kineon.tremorkit.DoctorInvite
 import androidx.compose.material3.Checkbox
 import androidx.compose.material.icons.filled.MedicalServices
@@ -394,5 +403,100 @@ private fun AnswerDialog(alert: TremorAlert, dismiss: () -> Unit, send: (AlertVe
             }
         },
         dismissButton = { TextButton(dismiss) { Text("Later") } },
+    )
+}
+
+/**
+ * The patient's watch, live, for the guardian (GET /v2/patients/{pid}/live every 5 s, docs/guardian-app.md): the
+ * status, the newest reading with the model's answer, and an open emergency with its location, a call button and
+ * the guardian's answer. Readings come from the patient's iPhone through the Kineon server. A simulated emergency
+ * (the watch's Simulate page) is always marked SIMULATED.
+ */
+@Composable
+fun GuardianLiveCard(model: AppModel) {
+    val session = model.serverSession
+    val account = session.account
+    val pid = session.patientId
+    if (!session.signedIn || account?.role != AccountRole.GUARDIAN || pid == null) return
+    val name = model.guardianProfile?.patientName?.takeIf { it.isNotBlank() } ?: pid
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var now by remember { mutableStateOf(Instant.now()) }
+    var answering by remember { mutableStateOf<Emergency?>(null) }
+    LaunchedEffect(session.token, pid, name) {
+        while (isActive && session.signedIn) {
+            session.refreshLive(name)
+            now = Instant.now()
+            delay(5_000)
+        }
+    }
+    val live = session.live
+    val tint = when (live?.state) {
+        GuardianState.EMERGENCY -> Kc.Red
+        GuardianState.WATCHING -> Kc.Orange
+        GuardianState.QUIET -> Kc.Green
+        null -> Kc.Gray
+    }
+    KCard {
+        CardHeader("Live from the watch", Icons.Filled.Sensors, tint,
+            detail = if (session.liveUnreachable) "Server unreachable" else session.liveUpdatedAt?.let { "Updated ${it.local(shortTime)}" })
+        Text(GuardianText.headline(live, name), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = tint)
+        GuardianText.detail(live, name).takeIf { it.isNotEmpty() }?.let { Text(it, color = secondaryText) }
+        if (live != null) Text(GuardianText.watchSeen(live.watchSeenAt, now), color = secondaryText, style = MaterialTheme.typography.bodySmall)
+        live?.reading?.let { p ->
+            HorizontalDivider()
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (live.readingSimulated) SimulatedBadge()
+                Text("Newest reading, ${p.at.local(shortTime)}", style = MaterialTheme.typography.labelMedium, color = secondaryText)
+            }
+            Text(GuardianText.reading(p), fontWeight = FontWeight.SemiBold)
+            live.decision?.let { Text(GuardianText.model(it), color = secondaryText, style = MaterialTheme.typography.bodySmall) }
+        }
+        live?.emergency?.takeIf { it.state == EmergencyState.OPEN }?.let { e ->
+            HorizontalDivider()
+            if (e.simulated) SimulatedBadge()
+            Text("Since ${GuardianText.time(e.startedAt)} · ${GuardianText.measures(e)}", fontWeight = FontWeight.Medium)
+            val loc = e.location
+            if (loc == null) Text("Location not shared.", color = secondaryText)
+            else {
+                Text("Location: ${GuardianText.place(loc)}", color = secondaryText)
+                OutlinedButton({
+                    val uri = "geo:${loc.latitude},${loc.longitude}?q=${loc.latitude},${loc.longitude}".toUri()
+                    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, uri)) }
+                }, Modifier.fillMaxWidth()) { Text("Open in Maps") }
+            }
+            val number = GuardianText.emergencyNumber(LocalConfiguration.current.locales[0].country)
+            OutlinedButton({ runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, "tel:$number".toUri())) } },
+                Modifier.fillMaxWidth()) { Text("Call emergency services ($number)") }
+            Button({ answering = e }, Modifier.fillMaxWidth()) { Text("I checked on them") }
+        }
+    }
+    answering?.let { e ->
+        EmergencyAnswerDialog(name, { answering = null }) { verdict, note ->
+            scope.launch { if (session.answerEmergency(e.id, verdict, note, name)) answering = null }
+        }
+    }
+}
+
+@Composable
+private fun SimulatedBadge() {
+    Text("SIMULATED", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 11.sp,
+        modifier = Modifier.background(Kc.Orange, RoundedCornerShape(6.dp)).padding(horizontal = 8.dp, vertical = 2.dp))
+}
+
+@Composable
+private fun EmergencyAnswerDialog(name: String, dismiss: () -> Unit, send: (verdict: String, note: String) -> Unit) {
+    var note by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = dismiss,
+        title = { Text("What did you find?") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Your answer goes into $name's history for their doctor.", color = secondaryText)
+                OutlinedTextField(note, { note = it.take(1000) }, Modifier.fillMaxWidth(), label = { Text("Note (optional)") })
+            }
+        },
+        confirmButton = { TextButton({ send("confirmed", note) }) { Text("It was tremor") } },
+        dismissButton = { TextButton({ send("false_alarm", note) }) { Text("It was a false alarm") } },
     )
 }
