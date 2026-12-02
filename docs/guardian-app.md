@@ -2,7 +2,9 @@
 
 The guardian app is for the person who looks after a patient. It shows the patient's watch readings live, and raises an **emergency** with the patient's location when tremor goes on for about a minute. The patient can call it a **false alarm**, so the guardian is not frightened for nothing. Kineon tracks tremor and never diagnoses.
 
-The iPhone version is a separate app, **Kineon Guardian** (`ios/KineonGuardian/`, Xcode scheme `KineonGuardian`). This page is the spec for the Android version: the backend does all the deciding, so a client is three screens, one poll and a few strings. Every rule and string below already exists in Swift; the **Android port** column says where.
+The iPhone version is a separate app, **Kineon Guardian** (`ios/KineonGuardian/`, Xcode scheme `KineonGuardian`). This page is the spec for the Android version: the backend does all the deciding, so a client is three screens, one poll and a few strings.
+
+**Android status (2 Dec 2026):** the models, `GuardianWatch` and `GuardianText` are ported to `android/core` (`Models.kt`, `Guardian.kt`, tests in `GuardianTest.kt` with the same expected text, and an iPhone-patient-to-Android-guardian relay in `LiveBackendTest`). The guardian home shows a **Live from the watch** card (`ui/ServerCards.kt`, `GuardianLiveCard`): the 5 s poll, the newest reading and model line, a SIMULATED badge, an open emergency with Open in Maps, Call emergency services and the guardian's answer, and one notification per emergency and per all clear. Not done yet: the History and Info tabs, the hour chart, and a foreground service for alerts with the app closed. Every rule and string below already exists in Swift; the **Android port** column says where.
 
 ## How data gets to the guardian
 

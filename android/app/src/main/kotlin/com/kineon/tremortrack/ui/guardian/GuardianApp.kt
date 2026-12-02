@@ -1,5 +1,6 @@
 // The guardian's app: sign-in (shared LoginScreen) is handled by the shell; this is setup, then home.
-// Placeholder: live readings from the patient aren't connected yet, and the screen says so.
+// After the server sign-in and the patient's invite code, home shows the patient's watch live (GuardianLiveCard):
+// readings from the patient's iPhone reach this phone through the Kineon server on the laptop.
 package com.kineon.tremortrack.ui.guardian
 
 import androidx.compose.foundation.layout.Arrangement
@@ -19,6 +20,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Shield
@@ -124,6 +129,8 @@ private fun GuardianHome(model: AppModel) {
                     }
                 }
             }
+            GuardianServerCard(model)
+            GuardianLiveCard(model)
             GuardianLivePhoneReadingCard(model)
             if (model.serverSession.liveReadingAccess != true) {
                 GuardianRelayDemoCard(model.guardianRelayDemo, "guardian")
@@ -183,5 +190,23 @@ private fun ReadingsCard(model: AppModel, linked: AppModel.PatientRef) {
                 else "Readings appear here while ${linked.name} is signed in on this phone.", color = secondaryText)
         }
         TextButton({ model.unlinkPatient() }) { Text("Remove patient", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+/** The Kineon server on the laptop: the patient's iPhone uploads to it and this phone reads from it. */
+@Composable
+private fun GuardianServerCard(model: AppModel) {
+    val scope = rememberCoroutineScope()
+    var checking by remember { mutableStateOf(false) }
+    var check by remember { mutableStateOf<AppModel.ConnectionCheck?>(null) }
+    KCard {
+        CardHeader("Kineon server", Icons.Filled.Dns, Kc.Indigo)
+        Text("The same address the patient's iPhone uses, e.g. http://192.168.1.10:8000.", color = secondaryText)
+        OutlinedTextField(model.serverText, { model.updateServerText(it); check = null }, Modifier.fillMaxWidth(),
+            label = { Text("Server") }, placeholder = { Text("http://<laptop-lan-ip>:8000") }, singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri))
+        OutlinedButton({ scope.launch { checking = true; check = model.testConnection(); checking = false } },
+            enabled = !checking && model.server != null) { Text(if (checking) "Checking…" else "Test connection") }
+        check?.let { Text(it.message, color = if (it.ok) Kc.Green else Kc.Red, style = MaterialTheme.typography.bodySmall) }
     }
 }

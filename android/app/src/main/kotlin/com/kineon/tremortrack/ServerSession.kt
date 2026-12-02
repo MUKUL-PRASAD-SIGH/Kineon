@@ -27,6 +27,10 @@ import com.kineon.tremorkit.DailySummary
 import com.kineon.tremorkit.DoctorInvite
 import com.kineon.tremorkit.DoctorInviteRequest
 import com.kineon.tremorkit.DoctorShare
+import com.kineon.tremorkit.GuardianEvent
+import com.kineon.tremorkit.GuardianLive
+import com.kineon.tremorkit.GuardianText
+import com.kineon.tremorkit.GuardianWatch
 import com.kineon.tremorkit.GuardianInvite
 import com.kineon.tremorkit.LivePhoneDay
 import com.kineon.tremorkit.LivePhoneReading
@@ -35,6 +39,7 @@ import com.kineon.tremorkit.RegisterRequest
 import com.kineon.tremorkit.ServerAccount
 import com.kineon.tremorkit.TremorAlert
 import java.io.IOException
+import kotlinx.serialization.json.Json
 
 class ServerSession(private val app: Context, private val prefs: SharedPreferences, private val api: () -> ApiClient?) {
     var token by mutableStateOf(prefs.getString("serverToken", null)); private set
@@ -51,6 +56,12 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
     var liveReadingAccess by mutableStateOf<Boolean?>(null); private set
     var liveReadingError by mutableStateOf(false); private set
     var patientId by mutableStateOf(prefs.getString("guardianPatient", null)); private set
+    /** The guardian's live view of the patient's watch (GET /v2/patients/{pid}/live): newest reading, emergency. */
+    var live by mutableStateOf<GuardianLive?>(null); private set
+    var liveUpdatedAt by mutableStateOf<java.time.Instant?>(null); private set
+    var liveUnreachable by mutableStateOf(false); private set
+    private var watch: GuardianWatch = prefs.getString("guardianWatch", null)
+        ?.let { runCatching { Json.decodeFromString(GuardianWatch.serializer(), it) }.getOrNull() } ?: GuardianWatch()
     var error by mutableStateOf<String?>(null)
     private val notified = (prefs.getStringSet("notifiedAlerts", emptySet()) ?: emptySet()).toMutableSet()
     private var lastTrendCheck: Long? = null
@@ -105,12 +116,14 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         replay = null
         doctors = emptyList()
         daily = null
+        live = null
+        liveUpdatedAt = null
         clearLiveReading()
         prefs.edit().remove("serverToken").apply()
     }
 
     fun choosePatient(id: String?) {
-        if (patientId != id) clearLiveReading()
+        if (patientId != id) { clearLiveReading(); live = null; liveUpdatedAt = null }
         patientId = id
         prefs.edit().putString("guardianPatient", id).apply()
     }
@@ -230,6 +243,60 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         return if (token == t) trends else emptyList()
     }
 
+    /**
+     * One poll of the patient's live state (every 5 s while the guardian home is on screen). Each new emergency, and
+     * its "all clear", raises one notification, remembered across restarts. [patientName] is the guardian's name for
+     * the patient, used in the text.
+     */
+    suspend fun refreshLive(patientName: String) {
+        val t = token ?: return
+        val pid = patientId ?: return
+        try {
+            val l = client().guardianLive(t, pid)
+            if (token != t || patientId != pid) return
+            live = l
+            liveUpdatedAt = java.time.Instant.now()
+            liveUnreachable = false
+            val (events, next) = watch.events(l)
+            if (next != watch) {
+                watch = next
+                prefs.edit().putString("guardianWatch", Json.encodeToString(GuardianWatch.serializer(), next)).apply()
+            }
+            events.forEach { showEmergencyNotification(it, patientName) }
+        } catch (e: IOException) {
+            if (e is ApiException.Http && e.status == 401) signOutLocally() else liveUnreachable = true
+        }
+    }
+
+    /** The guardian checked on the patient: "confirmed" (it was tremor) or "false_alarm". */
+    suspend fun answerEmergency(emergencyId: String, verdict: String, note: String?, patientName: String): Boolean {
+        val t = token ?: return false
+        attempt { client().answerEmergency(t, emergencyId, verdict, note?.takeIf { it.isNotBlank() }) } ?: return false
+        refreshLive(patientName)
+        return true
+    }
+
+    private fun showEmergencyNotification(event: GuardianEvent, patientName: String) {
+        if (android.os.Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(app, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return
+        val nm = app.getSystemService(NotificationManager::class.java)
+        if (nm.getNotificationChannel(EMERGENCY_CHANNEL) == null) {
+            nm.createNotificationChannel(NotificationChannel(EMERGENCY_CHANNEL, "Tremor emergencies", NotificationManager.IMPORTANCE_HIGH))
+        }
+        val (title, body) = GuardianText.notification(event, patientName)
+        val id = when (event) { is GuardianEvent.EmergencyStarted -> event.emergency.id; is GuardianEvent.AllClear -> event.emergency.id }
+        val n = NotificationCompat.Builder(app, EMERGENCY_CHANNEL)
+            .setSmallIcon(android.R.drawable.stat_notify_error)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .build()
+        runCatching { NotificationManagerCompat.from(app).notify(("emergency-" + id).hashCode(), n) }
+    }
+
     suspend fun answer(alertId: String, verdict: AlertVerdict): Boolean {
         val t = token ?: return false
         attempt { client().answerAlert(t, alertId, verdict) } ?: return false
@@ -255,5 +322,8 @@ class ServerSession(private val app: Context, private val prefs: SharedPreferenc
         runCatching { NotificationManagerCompat.from(app).notify(a.id.hashCode(), n) }
     }
 
-    companion object { private const val CHANNEL = "tremor-alerts" }
+    companion object {
+        private const val CHANNEL = "tremor-alerts"
+        private const val EMERGENCY_CHANNEL = "tremor-emergencies"
+    }
 }

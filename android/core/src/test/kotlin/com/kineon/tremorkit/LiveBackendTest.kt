@@ -79,4 +79,36 @@ class LiveBackendTest {
         val r = runCatching { api.timeline("nobody-${UUID.randomUUID()}") }
         assertTrue(r.exceptionOrNull() is ApiException.NotFound)
     }
+
+    /**
+     * The relay the demo shows: the patient's iPhone uploads watch windows to the laptop's server, and the Android
+     * guardian, linked by the patient's invite code, sees them live with a SIMULATED emergency, then answers it.
+     */
+    @Test
+    fun iPhonePatientToAndroidGuardianRelay() = runTest {
+        val tag = UUID.randomUUID().toString().take(8)
+        val patient = api.register(RegisterRequest("p-$tag@example.com", "relay-pass-1", AccountRole.PATIENT, pid))
+        api.postWindow(MotionWindow(pid, Instant.now(), 50.0, List(500) { Vec3(0.0, 0.0, 1.0) }))  // the patient's first upload
+        val invite = api.inviteGuardian(patient.token, pid)
+        val guardian = api.register(RegisterRequest("g-$tag@example.com", "relay-pass-1", AccountRole.GUARDIAN, null))
+        assertEquals(listOf(pid), api.linkPatient(guardian.token, invite.code).patients)
+
+        // The watch's Simulate page, relayed by the iPhone as simulated-<patient id>: three 5 Hz windows.
+        repeat(3) { api.postWindow(SyntheticSignal.window("simulated-$pid", tremorHz = 5.0, tremorAmp = 0.16)) }
+        val live = api.guardianLive(guardian.token, pid)
+        assertEquals(GuardianState.EMERGENCY, live.state)
+        assertTrue(live.readingSimulated)
+        val e = live.emergency!!
+        assertTrue(e.simulated && e.state == EmergencyState.OPEN)
+        assertEquals("SIMULATED · Emergency: check on Aniket", GuardianText.headline(live, "Aniket"))
+        val (events, _) = GuardianWatch().events(live)
+        assertEquals(listOf(GuardianEvent.EmergencyStarted(e)), events)
+
+        assertEquals(EmergencyState.FALSE_ALARM, api.answerEmergency(guardian.token, e.id, "false_alarm", "testing").state)
+        val after = api.guardianLive(guardian.token, pid)
+        // Answered: no longer an emergency (still "watching" while the last tremor-like windows are under a minute old).
+        assertTrue(after.state != GuardianState.EMERGENCY)
+        assertEquals(EmergencyState.FALSE_ALARM, after.emergency?.state)
+        assertEquals("Marked as a false alarm.", GuardianText.allClearLine(after.emergency!!, "Aniket"))
+    }
 }
