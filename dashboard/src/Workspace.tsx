@@ -55,7 +55,7 @@ export default function Workspace({ patient, children }: { patient?: boolean; ch
     <div className="workspace">
       <aside className="sidebar">
         <div className="brand">
-          <span className="brand-mark"><Icon name="pulse" /></span>
+          <img className="brand-mark" src="/logo.png" alt="" />
           <span>TremorTrack<span className="brand-plus">+</span></span>
         </div>
         <nav className="side-nav" aria-label="Workspace navigation">

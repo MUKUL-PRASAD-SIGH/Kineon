@@ -8,6 +8,13 @@ struct RoleChooserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
+            Image("Logo")
+                .resizable().scaledToFit()
+                .frame(width: 132, height: 132)
+                .clipShape(.rect(cornerRadius: 30, style: .continuous))
+                .shadow(color: .black.opacity(0.12), radius: 14, y: 6)
+                .padding(.bottom, 16)
+                .accessibilityLabel("Kineon logo")
             Text("Kineon").font(.largeTitle.weight(.bold))
             Text(signUp ? "Sign up as" : "Log in as").foregroundStyle(.secondary).padding(.top, 6).padding(.bottom, 36)
             HStack(spacing: 20) {

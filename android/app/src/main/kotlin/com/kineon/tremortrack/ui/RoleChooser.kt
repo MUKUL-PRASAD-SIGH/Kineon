@@ -1,7 +1,10 @@
 // The landing page: two big icons side by side in the centre, Patient and Guardian. Each starts its own sign-in.
 package com.kineon.tremortrack.ui
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -26,7 +29,9 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role as SemanticRole
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.kineon.tremortrack.R
 
 @Composable
 fun RoleChooser(signUp: Boolean, onSwitch: () -> Unit, onPick: (Role) -> Unit) {
@@ -35,6 +40,9 @@ fun RoleChooser(signUp: Boolean, onSwitch: () -> Unit, onPick: (Role) -> Unit) {
             Modifier.fillMaxSize().safeDrawingPadding().padding(horizontal = 24.dp),
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
         ) {
+            Image(painterResource(R.drawable.logo), "Kineon logo",
+                Modifier.size(132.dp).clip(RoundedCornerShape(30.dp)))
+            Spacer(Modifier.height(16.dp))
             Text("Kineon", style = MaterialTheme.typography.displaySmall, fontWeight = FontWeight.Bold)
             Text(if (signUp) "Sign up as" else "Log in as", color = secondaryText, textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 6.dp, bottom = 36.dp))
