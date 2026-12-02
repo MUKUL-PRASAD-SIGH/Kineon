@@ -542,11 +542,14 @@ final class AppModel {
         await maybePlayCalmVoice(after: r)
     }
 
-    // MARK: Calm voice during the watch's Simulate page
+    // MARK: Calm voice (ElevenLabs, generated and cached by the server)
 
+    /// Whether the breathing guide is playing, and a short note when it cannot (no server, no voice key).
+    private(set) var calmVoicePlaying = false
+    private(set) var calmVoiceNote: String?
     /// Tremor-like simulated readings in the last minute. After 3 (the backend's concern rule) the phone plays the
-    /// Calm Mode breathing guide, spoken by ElevenLabs on the server (GET /v1/calm/script), at most once in 5 minutes.
-    /// Needs the server: the on-phone demo has no voice. Only the fixed guide is fetched; no patient data is sent.
+    /// Calm Mode breathing guide (GET /v1/calm/script), at most once in 5 minutes. Only the fixed guide is fetched;
+    /// no patient data is sent. It plays on the phone: the watch keeps tapping the breathing rhythm.
     @ObservationIgnored private var simulatedTremorAt: [Date] = []
     @ObservationIgnored private var calmVoicePlayedAt: Date?
     @ObservationIgnored private var calmVoicePlayer: AVAudioPlayer?
@@ -556,26 +559,50 @@ final class AppModel {
         Lang(rawValue: Locale.current.language.languageCode?.identifier ?? "en") ?? .en
     }
 
-    private func maybePlayCalmVoice(after r: ScoreResult) async {
-        guard !onDeviceDemo, let server, r.status == .ok, (r.tremorScore ?? 0) >= 10 else { return }
-        let now = Date.now
-        simulatedTremorAt = simulatedTremorAt.filter { now.timeIntervalSince($0) < 60 } + [now]
-        guard simulatedTremorAt.count >= 3,
-              now.timeIntervalSince(calmVoicePlayedAt ?? .distantPast) > 300 else { return }
-        calmVoicePlayedAt = now
+    /// Fetches the guide from the server (it is cached there after the first ElevenLabs request) and plays it.
+    func playCalmVoice() async {
+        guard !onDeviceDemo, let server else {
+            calmVoiceNote = "The calm voice needs the Kineon server."
+            return
+        }
         do {
             let audio = try await APIClient(baseURL: server).calmScript(lang: Self.calmVoiceLang)
             let session = AVAudioSession.sharedInstance()
             try session.setCategory(.playback, mode: .spokenAudio)
             try session.setActive(true)
             let player = try AVAudioPlayer(data: audio)
+            calmVoicePlayer?.stop()
             calmVoicePlayer = player
-            player.play()
-            simLog("calm voice playing (\(Self.calmVoiceLang.rawValue))")
+            calmVoicePlaying = player.play()
+            calmVoiceNote = nil
+            simLog("calm voice playing (\(Self.calmVoiceLang.rawValue)): \(calmVoicePlaying)")
+            let length = player.duration
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(length + 0.5))
+                if let self, self.calmVoicePlayer === player { self.calmVoicePlaying = false }
+            }
+        } catch APIError.voiceUnavailable {
+            calmVoiceNote = "The calm voice is not set up on the server. The watch still guides breathing with taps."
+            simLog("calm voice not played: no voice key on the server")
         } catch {
-            // 503: no ElevenLabs key on the server. The watch still guides breathing with taps.
+            calmVoiceNote = "Could not play the calm voice."
             simLog("calm voice not played: \(error)")
         }
+    }
+
+    func stopCalmVoice() {
+        calmVoicePlayer?.stop()
+        calmVoicePlaying = false
+    }
+
+    private func maybePlayCalmVoice(after r: ScoreResult) async {
+        guard !onDeviceDemo, server != nil, r.status == .ok, (r.tremorScore ?? 0) >= 10 else { return }
+        let now = Date.now
+        simulatedTremorAt = simulatedTremorAt.filter { now.timeIntervalSince($0) < 60 } + [now]
+        guard simulatedTremorAt.count >= 3,
+              now.timeIntervalSince(calmVoicePlayedAt ?? .distantPast) > 300 else { return }
+        calmVoicePlayedAt = now
+        await playCalmVoice()
     }
 
     /// A 10-second window from a live recording: scored like any other, queued if the server is down,
