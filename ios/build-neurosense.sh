@@ -2,7 +2,9 @@
 # Builds the Rust NeuroSense scorer (core/neurosense) for iPhone and the iOS simulator and packages it as
 # build/NeuroSense.xcframework for the TremorTrackPatientDemo target. Twin of android/build-neurosense.sh.
 # Needs Rust with the iOS targets:  brew install rustup && rustup default stable
-#                                   rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+#                                   rustup target add aarch64-apple-ios aarch64-apple-ios-sim x86_64-apple-ios
+# x86_64-apple-ios is the Intel simulator slice: Xcode builds it for the watch scheme's iPhone app and on Intel Macs.
+# Without it the simulator library is Apple silicon only (a warning, not an error).
 set -euo pipefail
 ios_dir=$(cd "$(dirname "$0")" && pwd)
 core="$ios_dir/../core/neurosense"
@@ -18,9 +20,22 @@ fi
 unset SDKROOT IPHONEOS_DEPLOYMENT_TARGET
 export IPHONEOS_DEPLOYMENT_TARGET=26.0
 
-for t in aarch64-apple-ios aarch64-apple-ios-sim; do
+targets="aarch64-apple-ios aarch64-apple-ios-sim"
+intel_sim=$(rustup target list --installed 2>/dev/null | grep -x x86_64-apple-ios || true)
+[ -n "$intel_sim" ] && targets="$targets x86_64-apple-ios" \
+    || echo "warning: rustup target x86_64-apple-ios not installed; the simulator library is arm64 only"
+for t in $targets; do
     cargo build --manifest-path "$core/Cargo.toml" --locked --release --lib --target "$t" --target-dir "$target_dir"
 done
+# One simulator library holding every simulator slice built (xcframework wants one library per platform).
+sim="$target_dir/ios-simulator/libneurosense.a"
+mkdir -p "$(dirname "$sim")"
+if [ -n "$intel_sim" ]; then
+    lipo -create "$target_dir/aarch64-apple-ios-sim/release/libneurosense.a" \
+        "$target_dir/x86_64-apple-ios/release/libneurosense.a" -output "$sim"
+else
+    cp "$target_dir/aarch64-apple-ios-sim/release/libneurosense.a" "$sim"
+fi
 
 headers="$out/neurosense-headers"
 rm -rf "$headers" "$out/NeuroSense.xcframework"
@@ -35,6 +50,6 @@ module NeuroSenseFFI {
 MAP
 xcodebuild -create-xcframework \
     -library "$target_dir/aarch64-apple-ios/release/libneurosense.a" -headers "$headers" \
-    -library "$target_dir/aarch64-apple-ios-sim/release/libneurosense.a" -headers "$headers" \
+    -library "$sim" -headers "$headers" \
     -output "$out/NeuroSense.xcframework" >/dev/null
 echo "built $out/NeuroSense.xcframework"
