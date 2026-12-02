@@ -13,7 +13,7 @@
 [![wHACKiest 2026](https://img.shields.io/badge/built%20for-wHACKiest%202026%20edition-ff3d7f?style=for-the-badge)](#team)
 [![Tracks, never diagnoses](https://img.shields.io/badge/medical-tracks%2C%20never%20diagnoses-0b7285?style=for-the-badge)](#known-limits)
 
-[![README Action](https://github.com/MUKUL-PRASAD-SIGH/Kineon/actions/workflows/readme.yml/badge.svg)](https://github.com/MUKUL-PRASAD-SIGH/Kineon/actions/workflows/readme.yml)
+[![README Action](https://github.com/V4RSH1TH-R3DDY/Kineon/actions/workflows/readme.yml/badge.svg)](https://github.com/V4RSH1TH-R3DDY/Kineon/actions/workflows/readme.yml)
 ![Backend tests](https://img.shields.io/badge/backend%20tests-235%20passing-2ea44f)
 ![Commit tool tests](https://img.shields.io/badge/commit%20tool%20tests-806%20passing-2ea44f)
 ![Commits](https://img.shields.io/badge/commits-9%20wHACKiest%20prefixes-8250df)
