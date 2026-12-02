@@ -23,6 +23,7 @@ watch ──WatchConnectivity──▶ patient's iPhone ──POST /v1/windows�
 | Tremor-like | scored at or above the person's bar (`max(10, own usual + 15)`), or the model was *not sure* | `history.tremor_like` |
 | Extends | each further tremor-like window while open (`tremor_windows`, `last_seen_at`, `peak_score`, `dominant_hz`) | |
 | Ends by itself | no tremor-like window for 10 minutes: `state = ended`, `resolved_by = timeout` | `EMERGENCY_QUIET_END_S` |
+| Personal bar | the rule gets a day of history, so a window counts only above the person's usual (usual + 15, at least 10): chronic tremor at its usual level is not an emergency | `EMERGENCY_HISTORY_S` |
 | Backlog | each window is judged at its own time; windows more than 5 minutes old when they arrive (an upload after being offline) never open or extend one | `EMERGENCY_STALE_S` |
 | Quiet after an answer | no new emergency for 10 minutes after a false alarm or a guardian's answer | `EMERGENCY_COOLDOWN_S` |
 | Location | shown only while open, and only if shared in the last 30 minutes | `LOCATION_MAX_AGE_S` |

@@ -289,6 +289,30 @@ class Store:
             return {r["id"] for r in self._db.execute(
                 "SELECT id FROM alerts WHERE patient_id = ? AND status = 'open'", (pid,)).fetchall()}
 
+    # The clinic dashboard: readings with their IDs, and one reading's raw signal
+    def readings(self, pid: str, since: datetime | None = None, limit: int = 5000) -> list[dict]:
+        """The newest `limit` readings after `since`, oldest first, with the signal's source when it was kept."""
+        with self._lock:
+            rows = self._db.execute(
+                "SELECT * FROM (SELECT s.*, w.source AS source, w.score_id IS NOT NULL AS has_raw FROM scores s "
+                "LEFT JOIN raw_windows w ON w.score_id = s.id WHERE s.patient_id = ? AND s.at > ? "
+                "ORDER BY s.at DESC, s.id DESC LIMIT ?) ORDER BY at, id",
+                (pid, _iso(since) if since else "", limit)).fetchall()
+        return [{"id": r["id"], "at": datetime.fromisoformat(r["at"]), "source": r["source"], "has_raw": bool(r["has_raw"]),
+                 "result": self._point(r).result} for r in rows]
+
+    def raw_window(self, pid: str, score_id: int) -> dict | None:
+        with self._lock:
+            r = self._db.execute(
+                "SELECT s.*, w.source, w.sample_rate_hz, w.accel, w.gyro, w.heart_rate_bpm FROM scores s "
+                "JOIN raw_windows w ON w.score_id = s.id WHERE s.id = ? AND s.patient_id = ?", (score_id, pid)).fetchone()
+        if r is None:
+            return None
+        return {"id": r["id"], "patient_id": pid, "at": datetime.fromisoformat(r["at"]), "source": r["source"],
+                "sample_rate_hz": r["sample_rate_hz"], "accel": unpack_xyz(r["accel"]),
+                "gyro": unpack_xyz(r["gyro"]) if r["gyro"] else None, "heart_rate_bpm": r["heart_rate_bpm"],
+                "result": self._point(r).result}
+
     # Guardian emergencies and the patient's last shared location (app/main.py `_watch_emergency`)
     def set_location(self, pid: str, loc: PatientLocation) -> None:
         with self._lock, self._db:

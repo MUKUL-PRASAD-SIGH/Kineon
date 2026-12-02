@@ -23,6 +23,12 @@ export type MonitorStatus = S['MonitorStatus']
 export type DailySummary = S['DailySummary']
 export type DaySummary = S['DaySummary']
 export type ClinicalReplay = S['ClinicalReplay']
+export type DoctorReading = S['DoctorReading']
+export type RawWindow = S['RawWindow']
+export type Emergency = S['Emergency']
+export type VisitSummary = S['VisitSummary']
+export type VisitPeriod = S['VisitPeriod']
+export type VisitBin = S['VisitBin']
 
 export type LiveLink = { token: string; linkId: string; claimSecret: string }
 /** An open patient file: by clinic key, or by a signed-in doctor the patient shares with (doctorToken). */
@@ -159,6 +165,41 @@ export function doctorApi(patientId: string, clinicKey: string | null, doctorTok
       const res = await check(await call('POST', `${base}/export?format=${format}`, access))
       return { blob: await res.blob(), digest: res.headers.get('X-Report-Digest') ?? '' }
     },
+  }
+}
+
+const visitQuery = (days: number, change?: string) =>
+  `days=${days}&tz_offset_minutes=${-new Date().getTimezoneOffset()}${change ? `&change=${change}` : ''}`
+
+/** The clinic dashboard (/clinic): a signed-in doctor's view of one patient who shares with them. */
+export function clinicApi(patientId: string, token: string) {
+  const base = `/v2/doctor/patients/${enc(patientId)}`
+  return {
+    /** Readings after `since` (all if omitted), oldest first. Poll with the last reading's `at`. */
+    readings: (since?: string) =>
+      call('GET', `${base}/readings${since ? `?since=${enc(since)}` : ''}`, { token }).then(json<DoctorReading[]>),
+    raw: (id: number) => call('GET', `${base}/readings/${id}/raw`, { token }).then(json<RawWindow>),
+    emergencies: () => call('GET', `${base}/emergencies`, { token }).then(json<Emergency[]>),
+    status: () => call('GET', `${base}/status`, { token }).then(json<MonitorStatus>),
+    timeline: () => call('GET', `${base}/timeline`, { token }).then(json<Timeline>),
+    baseline: () => call('GET', `${base}/baseline`, { token }).then(json<Baseline>),
+    alerts: () => call('GET', `${base}/alerts`, { token }).then(json<Alert[]>),
+    guardians: () => call('GET', `${base}/guardians`, { token }).then(json<GuardianInfo[]>),
+    daily: (days = 30) =>
+      call('GET', `${base}/daily?days=${days}&tz_offset_minutes=${-new Date().getTimezoneOffset()}`, { token }).then(json<DailySummary>),
+    /** The visit summary for the last `days` days; `change` (yyyy-mm-dd) adds before vs after that day. */
+    visitSummary: (days: number, change?: string) =>
+      call('GET', `${base}/visit-summary?${visitQuery(days, change)}`, { token }).then(json<VisitSummary>),
+    /** The visit summary as a signed file: one-page PDF, interactive HTML report, or daily totals CSV. */
+    visitExport: async (format: 'pdf' | 'html' | 'csv', days: number, change?: string) => {
+      const res = await check(await call('POST', `${base}/visit-export?format=${format}&${visitQuery(days, change)}`, { token }))
+      const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? `kineon-visit.${format}`
+      return { blob: await res.blob(), digest: res.headers.get('X-Report-Digest') ?? '', name }
+    },
+    record: () => call('GET', `${base}/record`, { token }).then(async (r) => {
+      if (r.status === 404 || r.status === 403) return null
+      return json<MedicalRecord>(r)
+    }),
   }
 }
 

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import Chart from './Chart'
+import { REASONS } from './reasons'
 import Records from './Records'
 import LiveSharing from './LiveSharing'
 import Workspace, { Icon } from './Workspace'
@@ -19,18 +20,6 @@ const LANGS: [Lang, string][] = [['en', 'English'], ['hi', 'हिन्दी']
 const ALERT_STATUS: Record<Alert['status'], string> = {
   open: 'Waiting for an answer', tremor_confirmed: 'Tremor confirmed', false_positive: 'False positive',
   unsure: 'Not sure',
-}
-
-/** Plain words for each reason the scorer withholds a window (see backend/app/sense/score.py). */
-const REASONS: Record<string, string> = {
-  no_motion_signal: 'The watch is not picking up movement. It may be loose or off the wrist.',
-  voluntary_movement: 'The patient was moving their arm, so tremor could not be measured.',
-  uncertain_activity: 'The model could not tell this movement apart from tremor, so it was not scored.',
-  motion_artefact_or_noise: 'The signal was too noisy to trust.',
-  sensor_saturated: 'The movement was too strong for the sensor.',
-  sample_rate_too_low: 'The sensor was too slow for this reading.',
-  window_too_short: 'The reading was too short.',
-  malformed_data: 'The reading could not be read.',
 }
 
 function ago(seconds: number): string {

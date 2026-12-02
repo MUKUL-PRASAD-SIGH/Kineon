@@ -4011,6 +4011,507 @@
         }
       }
     },
+    "/v2/doctor/patients/{pid}/readings": {
+      "get": {
+        "summary": "Doctor Readings",
+        "description": "Readings after `since` (all if omitted), at most `limit` of the newest, oldest first. Poll with the last `at`.",
+        "operationId": "doctor_readings_v2_doctor_patients__pid__readings_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "since",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Since"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 20000,
+              "minimum": 1,
+              "default": 5000,
+              "title": "Limit"
+            }
+          },
+          {
+            "name": "x-clinic-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Clinic-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/DoctorReading"
+                  },
+                  "title": "Response Doctor Readings V2 Doctor Patients  Pid  Readings Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/doctor/patients/{pid}/readings/{reading_id}/raw": {
+      "get": {
+        "summary": "Doctor Raw Window",
+        "description": "One reading's raw signal, its spectrum, and what the deployed model makes of it now.",
+        "operationId": "doctor_raw_window_v2_doctor_patients__pid__readings__reading_id__raw_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "reading_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "title": "Reading Id"
+            }
+          },
+          {
+            "name": "x-clinic-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Clinic-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RawWindow"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/doctor/patients/{pid}/visit-summary": {
+      "get": {
+        "summary": "Doctor Visit Summary",
+        "description": "One page for the visit: tremor time and share, by hour and after doses, wear, emergencies, and optionally\nbefore vs after a medication change (`change`, a local date). Findings are observations; caveats always come.",
+        "operationId": "doctor_visit_summary_v2_doctor_patients__pid__visit_summary_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 7,
+              "default": 28,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "change",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Change"
+            }
+          },
+          {
+            "name": "tz_offset_minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 840,
+              "minimum": -840,
+              "default": 0,
+              "title": "Tz Offset Minutes"
+            }
+          },
+          {
+            "name": "x-clinic-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Clinic-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VisitSummary"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/doctor/patients/{pid}/visit-export": {
+      "post": {
+        "summary": "Doctor Visit Export",
+        "description": "The visit summary as a signed file: a one-page PDF, the interactive HTML report, or the daily totals as CSV.",
+        "operationId": "doctor_visit_export_v2_doctor_patients__pid__visit_export_post",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "format",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(pdf|html|csv)$",
+              "title": "Format"
+            }
+          },
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 90,
+              "minimum": 7,
+              "default": 28,
+              "title": "Days"
+            }
+          },
+          {
+            "name": "change",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Change"
+            }
+          },
+          {
+            "name": "tz_offset_minutes",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "maximum": 840,
+              "minimum": -840,
+              "default": 0,
+              "title": "Tz Offset Minutes"
+            }
+          },
+          {
+            "name": "x-clinic-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Clinic-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/v2/doctor/patients/{pid}/emergencies": {
+      "get": {
+        "summary": "Doctor Emergencies",
+        "description": "The guardian emergencies, with how each ended (the patient's false alarm, a guardian's answer, or timeout).",
+        "operationId": "doctor_emergencies_v2_doctor_patients__pid__emergencies_get",
+        "parameters": [
+          {
+            "name": "pid",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "title": "Pid"
+            }
+          },
+          {
+            "name": "x-clinic-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Clinic-Key"
+            }
+          },
+          {
+            "name": "authorization",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 512
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Authorization"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Emergency"
+                  },
+                  "title": "Response Doctor Emergencies V2 Doctor Patients  Pid  Emergencies Get"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v2/doctor/patients/{pid}/timeline": {
       "get": {
         "summary": "Doctor2 Timeline",
@@ -5943,6 +6444,50 @@
         "title": "DoctorPatient",
         "description": "One patient on a doctor's list: the share and a quick look at today."
       },
+      "DoctorReading": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "watch",
+                  "phone"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Source"
+          },
+          "has_raw": {
+            "type": "boolean",
+            "title": "Has Raw"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ScoreResult"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "at",
+          "has_raw",
+          "result"
+        ],
+        "title": "DoctorReading",
+        "description": "One scored window in a patient's file, with the ID that opens its raw signal."
+      },
       "DoctorShare": {
         "properties": {
           "doctor_id": {
@@ -7670,6 +8215,165 @@
         ],
         "title": "PushTokenRequest"
       },
+      "RawWindow": {
+        "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "watch",
+              "phone"
+            ],
+            "title": "Source"
+          },
+          "sample_rate_hz": {
+            "type": "number",
+            "title": "Sample Rate Hz"
+          },
+          "accel": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 3,
+              "minItems": 3
+            },
+            "type": "array",
+            "title": "Accel"
+          },
+          "gyro": {
+            "anyOf": [
+              {
+                "items": {
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "type": "array",
+                  "maxItems": 3,
+                  "minItems": 3
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Gyro"
+          },
+          "heart_rate_bpm": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Heart Rate Bpm"
+          },
+          "result": {
+            "$ref": "#/components/schemas/ScoreResult"
+          },
+          "spectrum": {
+            "items": {
+              "prefixItems": [
+                {
+                  "type": "number"
+                },
+                {
+                  "type": "number"
+                }
+              ],
+              "type": "array",
+              "maxItems": 2,
+              "minItems": 2
+            },
+            "type": "array",
+            "title": "Spectrum"
+          },
+          "model_version": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Version"
+          },
+          "model_probability": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Probability"
+          },
+          "model_decision": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "tremor",
+                  "not_tremor",
+                  "not_sure",
+                  "quality"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model Decision"
+          }
+        },
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "at",
+          "source",
+          "sample_rate_hz",
+          "accel",
+          "result",
+          "spectrum"
+        ],
+        "title": "RawWindow",
+        "description": "One reading's raw signal, as the scorer saw it, for a doctor to inspect."
+      },
       "RegisterRequest": {
         "properties": {
           "email": {
@@ -8026,6 +8730,304 @@
           "valid"
         ],
         "title": "VerifyResult"
+      },
+      "VisitBin": {
+        "properties": {
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "tremor_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tremor Share"
+          },
+          "readings": {
+            "type": "integer",
+            "title": "Readings"
+          }
+        },
+        "type": "object",
+        "required": [
+          "label",
+          "readings"
+        ],
+        "title": "VisitBin",
+        "description": "Share of judged readings that were tremor, in an hour of the day or a half hour after a dose."
+      },
+      "VisitDay": {
+        "properties": {
+          "date": {
+            "type": "string",
+            "format": "date",
+            "title": "Date"
+          },
+          "worn_minutes": {
+            "type": "number",
+            "title": "Worn Minutes"
+          },
+          "judged_minutes": {
+            "type": "number",
+            "title": "Judged Minutes"
+          },
+          "tremor_minutes": {
+            "type": "number",
+            "title": "Tremor Minutes"
+          },
+          "possible_minutes": {
+            "type": "number",
+            "title": "Possible Minutes"
+          }
+        },
+        "type": "object",
+        "required": [
+          "date",
+          "worn_minutes",
+          "judged_minutes",
+          "tremor_minutes",
+          "possible_minutes"
+        ],
+        "title": "VisitDay"
+      },
+      "VisitPeriod": {
+        "properties": {
+          "start": {
+            "type": "string",
+            "format": "date",
+            "title": "Start"
+          },
+          "end": {
+            "type": "string",
+            "format": "date",
+            "title": "End"
+          },
+          "days_with_readings": {
+            "type": "integer",
+            "title": "Days With Readings"
+          },
+          "worn_minutes_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Worn Minutes Per Day"
+          },
+          "judged_minutes_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Judged Minutes Per Day"
+          },
+          "tremor_minutes_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tremor Minutes Per Day"
+          },
+          "possible_minutes_per_day": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Possible Minutes Per Day"
+          },
+          "tremor_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Tremor Share"
+          },
+          "median_hz": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Hz"
+          },
+          "median_score": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Median Score"
+          },
+          "emergencies": {
+            "type": "integer",
+            "title": "Emergencies",
+            "default": 0
+          },
+          "false_alarms": {
+            "type": "integer",
+            "title": "False Alarms",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "required": [
+          "start",
+          "end",
+          "days_with_readings"
+        ],
+        "title": "VisitPeriod",
+        "description": "Totals over a stretch of local days. Shares are of judged time (readings that passed the quality checks)."
+      },
+      "VisitSummary": {
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "title": "Patient Id"
+          },
+          "illustrative": {
+            "type": "boolean",
+            "title": "Illustrative"
+          },
+          "generated_at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "Generated At"
+          },
+          "tz_offset_minutes": {
+            "type": "integer",
+            "title": "Tz Offset Minutes"
+          },
+          "period": {
+            "$ref": "#/components/schemas/VisitPeriod"
+          },
+          "days": {
+            "items": {
+              "$ref": "#/components/schemas/VisitDay"
+            },
+            "type": "array",
+            "title": "Days"
+          },
+          "by_hour": {
+            "items": {
+              "$ref": "#/components/schemas/VisitBin"
+            },
+            "type": "array",
+            "title": "By Hour"
+          },
+          "after_dose": {
+            "items": {
+              "$ref": "#/components/schemas/VisitBin"
+            },
+            "type": "array",
+            "title": "After Dose"
+          },
+          "doses": {
+            "type": "integer",
+            "title": "Doses"
+          },
+          "change_date": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change Date"
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisitPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VisitPeriod"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "change_in_tremor_share": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Change In Tremor Share"
+          },
+          "findings": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Findings"
+          },
+          "caveats": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array",
+            "title": "Caveats"
+          }
+        },
+        "type": "object",
+        "required": [
+          "patient_id",
+          "illustrative",
+          "generated_at",
+          "tz_offset_minutes",
+          "period",
+          "days",
+          "by_hour",
+          "after_dose",
+          "doses",
+          "findings",
+          "caveats"
+        ],
+        "title": "VisitSummary"
       }
     }
   }

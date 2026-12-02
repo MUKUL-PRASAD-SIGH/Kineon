@@ -607,3 +607,82 @@ class GuardianLive(BaseModel):
     decision: ModelDecision | None = None  # the model's answer for that window, when the server still has it
     emergency: Emergency | None = None  # the open one, else the latest resolved in the last 30 min ("All clear")
     watch_seen_at: datetime | None = None  # when the newest real watch window started; None if never
+
+
+# --- The clinic dashboard (dashboard /clinic): every reading with its ID, and one reading's raw signal.
+
+class DoctorReading(BaseModel):
+    """One scored window in a patient's file, with the ID that opens its raw signal."""
+    id: int
+    at: datetime
+    source: Literal["watch", "phone"] | None = None  # None: older readings stored without their signal
+    has_raw: bool
+    result: ScoreResult
+
+
+class RawWindow(BaseModel):
+    """One reading's raw signal, as the scorer saw it, for a doctor to inspect."""
+    id: int
+    patient_id: str
+    at: datetime
+    source: Literal["watch", "phone"]
+    sample_rate_hz: float
+    accel: list[tuple[float, float, float]]  # g, gravity included
+    gyro: list[tuple[float, float, float]] | None = None  # rad/s
+    heart_rate_bpm: float | None = None
+    result: ScoreResult
+    spectrum: list[tuple[float, float]]  # (Hz, power summed over axes) up to 25 Hz, Welch as in the scorer
+    model_version: str | None = None
+    model_probability: float | None = None  # the deployed model on this window now; None for phone readings
+    model_decision: Literal["tremor", "not_tremor", "not_sure", "quality"] | None = None
+
+
+# --- The visit summary (app/report/visit.py): one page for the doctor before a visit, on screen and exported.
+
+class VisitPeriod(BaseModel):
+    """Totals over a stretch of local days. Shares are of judged time (readings that passed the quality checks)."""
+    start: date
+    end: date
+    days_with_readings: int
+    worn_minutes_per_day: float | None = None
+    judged_minutes_per_day: float | None = None
+    tremor_minutes_per_day: float | None = None
+    possible_minutes_per_day: float | None = None  # the model was not sure; never added to tremor
+    tremor_share: float | None = None  # tremor minutes / judged minutes
+    median_hz: float | None = None
+    median_score: float | None = None  # of tremor readings, on the uncalibrated 0-100 scale
+    emergencies: int = 0
+    false_alarms: int = 0
+
+
+class VisitDay(BaseModel):
+    date: date
+    worn_minutes: float
+    judged_minutes: float
+    tremor_minutes: float
+    possible_minutes: float
+
+
+class VisitBin(BaseModel):
+    """Share of judged readings that were tremor, in an hour of the day or a half hour after a dose."""
+    label: str
+    tremor_share: float | None = None
+    readings: int
+
+
+class VisitSummary(BaseModel):
+    patient_id: str
+    illustrative: bool
+    generated_at: datetime
+    tz_offset_minutes: int
+    period: VisitPeriod
+    days: list[VisitDay]  # oldest first
+    by_hour: list[VisitBin]  # 24 local hours
+    after_dose: list[VisitBin]  # half hours up to 6 h after the most recent dose
+    doses: int
+    change_date: date | None = None  # a medication change to compare around
+    before: VisitPeriod | None = None
+    after: VisitPeriod | None = None
+    change_in_tremor_share: float | None = None  # relative, after vs before: -0.35 is 35% less tremor time
+    findings: list[str]  # plain sentences computed from the numbers above; observations, never a diagnosis
+    caveats: list[str]
