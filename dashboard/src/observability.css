@@ -15,11 +15,11 @@
 .obs-heading p, .obs-panel-heading p { margin-top: 5px; }
 .obs-refresh { display: grid; justify-items: end; gap: 4px; color: var(--muted); font-size: .82rem; }
 .obs-refresh > span { display: inline-flex; align-items: center; gap: 7px; font-weight: 650; }
-.obs-refresh > span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: #898499; }
-.obs-refresh[data-live='true'] > span { color: #176044; }
-.obs-refresh[data-live='true'] > span::before { background: #21815d; }
+.obs-refresh > span::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--c-898499); }
+.obs-refresh[data-live='true'] > span { color: var(--c-176044); }
+.obs-refresh[data-live='true'] > span::before { background: var(--c-21815d); }
 .obs-panel { min-width: 0; padding: 20px 22px; }
-.obs-access { width: min(100%, 400px); }
+.obs-access { width: min(100%, 420px); }
 .obs-access button { justify-self: start; }
 .obs-metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--gap); }
 .obs-metrics > div { padding: 17px 19px; }
@@ -30,7 +30,7 @@
 .obs-legend { display: flex; flex-wrap: wrap; gap: 8px 14px; font-size: .8rem; color: var(--muted); }
 .obs-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .obs-legend span::before { content: ''; width: 9px; height: 9px; border-radius: 2px; background: var(--accent); }
-.obs-legend span:last-child::before, .obs-bar-error { background: #c64955; }
+.obs-legend span:last-child::before, .obs-bar-error { background: var(--c-c64955); }
 .obs-bars {
   display: grid;
   grid-template-columns: repeat(12, minmax(0, 1fr));
@@ -51,8 +51,8 @@
 .obs-table th, .obs-table td { padding: 8px 13px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .obs-table tr:last-child td { border-bottom: 0; }
 .obs-method { display: inline-block; min-width: 67px; font-weight: 650; }
-.obs-http { display: inline-block; padding: 1px 7px; border-radius: 5px; background: #edf5f0; color: #176044; }
-.obs-http-error { background: #fbecef; color: #9c2739; }
+.obs-http { display: inline-block; padding: 1px 7px; border-radius: 5px; background: var(--c-edf5f0); color: var(--c-176044); }
+.obs-http-error { background: var(--c-fbecef); color: var(--c-9c2739); }
 .obs-empty { margin-top: 15px; }
 
 @media (max-width: 760px) {
@@ -68,3 +68,53 @@
   .obs-panel, .obs-metrics > div { padding: 14px; }
   .obs-panel-heading { flex-direction: column; gap: 8px; }
 }
+
+/* Landing: the key form sits in the middle of the page */
+.obs-page { display: flex; flex-direction: column; }
+.obs-main.obs-gate { flex: 1; margin: 0 auto; display: grid; place-items: center; align-content: center; padding: 24px 0 70px; }
+.obs-gate .obs-access { text-align: center; padding: 34px 32px 30px; justify-items: center; display: grid; gap: 10px; width: min(100%, 440px); }
+.obs-gate .obs-access .stack { text-align: left; width: 100%; margin-top: 12px; }
+.obs-gate .obs-access button { justify-self: stretch; }
+.obs-gate .obs-access p { max-width: 34ch; }
+.obs-lock { width: 58px; height: 58px; border-radius: 18px; box-shadow: 0 0 0 8px var(--glow); }
+.obs-lock svg { width: 28px; height: 28px; }
+.obs-gate h1::after { margin-inline: auto; }
+
+.obs-topbar { background: linear-gradient(100deg, #2a2447, #1b1830 60%, #20324a); border-bottom: 3px solid var(--warm); padding-right: 74px; }
+.obs-topbar .brand-mark { width: 32px; height: 32px; }
+
+/* Live state */
+.obs-refresh > span { padding: 5px 12px; border-radius: 99px; background: var(--c-f1eef8); }
+.obs-refresh[data-live='true'] > span { background: var(--c-e1f5e9); }
+
+/* Metric cards */
+.obs-metrics > .obs-card { position: relative; overflow: hidden; display: grid; gap: 2px; align-content: start; padding: 18px 20px; border-top: 3px solid var(--accent); }
+.obs-card .metric-icon { position: absolute; top: 16px; right: 16px; }
+.obs-card.obs-good { border-top-color: #21815d; }
+.obs-card.obs-bad { border-top-color: #c64955; }
+.obs-metrics dd:first-of-type { font-family: var(--font-display); font-size: clamp(1.7rem, 3.2vw, 2.5rem); margin-top: 4px; font-variant-numeric: tabular-nums; }
+.obs-meter { display: block; height: 5px; margin-top: 10px; border-radius: 5px; background: var(--c-f1eef8); overflow: hidden; }
+.obs-meter i { display: block; height: 100%; min-width: 3px; border-radius: 5px; background: #c64955; transition: width .6s; }
+
+/* Traffic chart */
+.obs-bars { height: 190px; gap: clamp(4px, 1vw, 12px); border-radius: 8px 8px 0 0; }
+.obs-bars li { cursor: default; transition: filter .2s; }
+.obs-bars li:hover { filter: brightness(1.15) drop-shadow(0 0 6px var(--glow)); }
+.obs-bar-other { background: linear-gradient(180deg, var(--c-694cce), var(--c-8b70e3)); border-radius: 5px 5px 0 0; transition: height .5s cubic-bezier(.2, .8, .2, 1); }
+.obs-bar-error { border-radius: 5px 5px 0 0; transition: height .5s cubic-bezier(.2, .8, .2, 1); }
+
+/* Routes + table */
+.obs-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: var(--gap); align-items: start; }
+.obs-routes { list-style: none; margin: 14px 0 0; padding: 0; display: grid; gap: 14px; }
+.obs-routes li { position: relative; display: grid; gap: 6px; }
+.obs-routes li > div { display: flex; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: .82rem; }
+.obs-routes li span { color: var(--muted); font-variant-numeric: tabular-nums; }
+.obs-routes li i { display: block; height: 6px; border-radius: 6px; background: linear-gradient(90deg, var(--accent), var(--teal)); transition: width .5s; }
+.obs-routes li.has-errors i { background: linear-gradient(90deg, #c64955, var(--warm)); }
+.obs-table tbody tr { transition: background .2s; }
+.obs-table tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+.obs-table tbody tr:first-child td { animation: fresh 2.4s ease-out; }
+.obs-method { color: var(--accent); font-size: .78rem; letter-spacing: .03em; }
+.obs-table-scroll { max-height: 420px; overflow-y: auto; }
+.obs-table thead th { position: sticky; top: 0; background: var(--c-ffffff); }
+@media (max-width: 900px) { .obs-split { grid-template-columns: 1fr; } }

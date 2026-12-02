@@ -1,6 +1,10 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
 import { ApiError, auth, doctorAccount, type Account, type DoctorPatient } from './api'
 import SignIn from './SignIn'
+import { Icon } from './Workspace'
+
+const subscribeHash = (cb: () => void) => { window.addEventListener('hashchange', cb); return () => window.removeEventListener('hashchange', cb) }
+export const authHash = () => { const h = window.location.hash.slice(1); return h === 'login' || h === 'signup' ? h : '' }
 
 // A doctor's own account on the dashboard's start page: sign in, enter a code a patient gave you (their consent to
 // share, for the days they chose), and open the files of everyone sharing with you now. The token lasts for the tab.
@@ -28,13 +32,16 @@ function state(p: DoctorPatient): [string, string] {
   return ['Nothing sustained', 'alert-false_positive']
 }
 
-export default function DoctorAccount({ onOpen }: { onOpen: (patientId: string, token: string) => void }) {
+export default function DoctorAccount({ onOpen, onAuth }: { onOpen: (patientId: string, token: string) => void; onAuth?: (signedIn: boolean) => void }) {
   const [token, setToken] = useState<string | null>(load)
   const [account, setAccount] = useState<Account | null>(null)
   const [patients, setPatients] = useState<DoctorPatient[] | null>(null)
   const [code, setCode] = useState('')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const hash = useSyncExternalStore(subscribeHash, authHash)
+
+  useEffect(() => { onAuth?.(token !== null) }, [token, onAuth])
 
   const signOut = useCallback(() => {
     if (token) void auth.logout(token).catch(() => undefined)
@@ -77,15 +84,31 @@ export default function DoctorAccount({ onOpen }: { onOpen: (patientId: string, 
   }
 
   if (!token) {
+    if (hash) {
+      return (
+        <section className="auth-page" aria-label="Doctor sign in">
+          <a className="auth-back" href="#patient-access" onClick={() => window.history.replaceState(null, '', window.location.pathname)}>
+            <Icon name="back" />Back
+          </a>
+          <SignIn key={hash} role="doctor" initialMode={hash === 'signup' ? 'register' : 'signin'}
+            onMode={(m) => window.history.replaceState(null, '', m === 'register' ? '#signup' : '#login')}
+            onSignedIn={(s) => {
+              try { sessionStorage.setItem(KEY, s.token) } catch { /* private window */ }
+              window.history.replaceState(null, '', window.location.pathname)
+              setToken(s.token); setAccount(s.account)
+            }} />
+        </section>
+      )
+    }
     return (
-      <section className="surface stack doctor-account" aria-label="Doctor account">
+      <section className="surface stack doctor-account auth-choice" aria-label="Doctor account">
         <h2>Your patients</h2>
-        <p className="muted">Sign in with a doctor account. Patients share with you by giving you a code from their
-          Kineon account; you see their data only for the days they chose, and they can stop at any time.</p>
-        <SignIn role="doctor" onSignedIn={(s) => {
-          try { sessionStorage.setItem(KEY, s.token) } catch { /* private window */ }
-          setToken(s.token); setAccount(s.account)
-        }} />
+        <p className="muted">Log in with a doctor account to see the patients who share with you. Patients share by giving
+          you a code from their Kineon account, for the days they choose, and they can stop at any time.</p>
+        <div className="row">
+          <a className="text-action auth-cta" href="#login">Log in</a>
+          <a className="text-action auth-cta alt" href="#signup">Sign up</a>
+        </div>
       </section>
     )
   }

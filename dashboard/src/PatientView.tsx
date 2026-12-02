@@ -3,7 +3,7 @@ import Chart from './Chart'
 import { REASONS } from './reasons'
 import Records from './Records'
 import LiveSharing from './LiveSharing'
-import Workspace, { Icon } from './Workspace'
+import Workspace, { Icon, usePage } from './Workspace'
 import {
   ApiError, doctorApi, link, sha256Hex, verify,
   type Alert, type Baseline, type DailySummary, type ExportFormat, type GuardianInfo, type Lang, type MedicalRecord, type Report, type ReviewItem,
@@ -44,12 +44,22 @@ function mins(m: number): string {
   return total % 60 === 0 ? `${total / 60} h` : `${Math.floor(total / 60)} h ${total % 60} min`
 }
 
+const PAGES: Record<string, [string, string]> = {
+  overview: ['Patient overview', 'Tremor readings, care history and shared medical details.'],
+  'medical-record': ['Medical record', 'Details the patient has shared with you.'],
+  summary: ['Clinical summary', 'A plain-language summary and the day-by-day watch record.'],
+  review: ['Review queue', 'Readings waiting for your call: tremor, not tremor or unsure.'],
+  alerts: ['Alert log', 'Sustained tremor-like episodes and how they were answered.'],
+  export: ['Reports & export', 'Signed copies of the saved history, and a way to check one.'],
+}
+
 export default function PatientView({ session, onExit, onLive }: {
   session: Session
   onExit: (notice?: string) => void
   onLive: (live?: LiveLink) => void
 }) {
   const { patientId, clinicKey, doctorToken, live: liveLink } = session
+  const page = usePage()
   const api = useMemo(() => doctorApi(patientId, clinicKey, doctorToken), [patientId, clinicKey, doctorToken])
   const [guardians, setGuardians] = useState<GuardianInfo[] | null>(null)
   const [timeline, setTimeline] = useState<Timeline | null>(null)
@@ -210,8 +220,8 @@ export default function PatientView({ session, onExit, onLive }: {
       <main className="patient-workspace" id="overview">
         <header className="page-heading">
           <div>
-            <h1>Patient overview</h1>
-            <p className="muted">Tremor readings, care history and shared medical details.</p>
+            <h1>{PAGES[page][0]}</h1>
+            <p className="muted">{PAGES[page][1]}</p>
           </div>
           <button className="quiet heading-action" onClick={() => void endAccess(true)}>
             <Icon name="back" />{doctorToken ? 'Back to your patients' : 'Back to patient access'}
@@ -221,7 +231,7 @@ export default function PatientView({ session, onExit, onLive }: {
         {error && <p role="alert" className="banner error">{error}</p>}
         {timeline?.illustrative && <p className="banner"><Icon name="info" />Illustrative demo data. This is not a real patient.</p>}
 
-        {clinicKey && (
+        {page === 'overview' && clinicKey && (
           <section className="surface" aria-labelledby="live-sharing-title">
             <div className="panel-heading">
               <div>
@@ -237,6 +247,7 @@ export default function PatientView({ session, onExit, onLive }: {
           </section>
         )}
 
+        {page === 'overview' && <>
         <div className="metric-grid" role="group" aria-label="Latest reading and personal baseline">
           <div className="metric surface">
             <span className="metric-icon violet"><Icon name="pulse" /></span>
@@ -294,7 +305,6 @@ export default function PatientView({ session, onExit, onLive }: {
           </section>
         </div>
 
-        <div className="detail-grid">
           <section className="surface" aria-labelledby="reading-title">
             <div className="panel-heading">
               <h2 id="reading-title">Latest reading</h2>
@@ -311,7 +321,9 @@ export default function PatientView({ session, onExit, onLive }: {
             )}
             {updatedAt && !offline && <p className="footnote">Checked at {new Date(updatedAt).toLocaleTimeString()}</p>}
           </section>
+        </>}
 
+        {page === 'summary' && <>
           <section className="surface" id="summary">
             <div className="panel-heading">
               <h2>Clinical summary</h2>
@@ -323,33 +335,6 @@ export default function PatientView({ session, onExit, onLive }: {
             </div>
             {report ? <><p lang={report.lang}>{report.summary}</p><p className="footnote" lang={report.lang}>{report.disclaimer}</p></> : <p className="muted">Loading…</p>}
           </section>
-        </div>
-
-        <section className="surface" id="medical-record">
-          <div className="panel-heading"><h2>Medical record</h2></div>
-          {recordError && <p role="status" className="muted">Could not refresh the medical record. Retrying…</p>}
-          {record === undefined ? (!recordError && <p className="muted">Loading…</p>) : <Records record={record} />}
-        </section>
-
-        <section className="surface" id="review">
-          <div className="panel-heading"><h2>Review queue</h2><span className="count-label">{queue.length} to review</span></div>
-          {queue.length === 0 ? <p className="muted">Nothing to review.</p> : (
-            <ul className="queue">
-              {queue.slice(0, 8).map((i) => (
-                <li key={i.id}>
-                  <div><strong>{when(i.at)}</strong><small>Score {num(i.result.tremor_score)} · band {num(i.result.band_low)}–{num(i.result.band_high)} · {num(i.result.dominant_hz)} Hz</small></div>
-                  <span className="row">
-                    <button className="quiet" onClick={() => void review(i, 'tremor')}>Tremor</button>
-                    <button className="quiet" onClick={() => void review(i, 'not_tremor')}>Not tremor</button>
-                    <button className="quiet" onClick={() => void review(i, 'unsure')}>Unsure</button>
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-          {queue.length > 8 && <p className="muted">{queue.length - 8} more not shown.</p>}
-        </section>
-
         {daily && (
           <section className="surface" id="daily">
             <div className="panel-heading"><h2>Daily summary</h2>
@@ -380,8 +365,34 @@ export default function PatientView({ session, onExit, onLive }: {
             {daily.illustrative && <p className="muted">Illustrative data from an invented demo patient.</p>}
           </section>
         )}
+        </>}
 
-        <section className="surface" id="alerts">
+        {page === 'medical-record' && <section className="surface" id="medical-record">
+          <div className="panel-heading"><h2>Medical record</h2></div>
+          {recordError && <p role="status" className="muted">Could not refresh the medical record. Retrying…</p>}
+          {record === undefined ? (!recordError && <p className="muted">Loading…</p>) : <Records record={record} />}
+        </section>}
+
+        {page === 'review' && <section className="surface" id="review">
+          <div className="panel-heading"><h2>Review queue</h2><span className="count-label">{queue.length} to review</span></div>
+          {queue.length === 0 ? <p className="muted">Nothing to review.</p> : (
+            <ul className="queue">
+              {queue.slice(0, 8).map((i) => (
+                <li key={i.id}>
+                  <div><strong>{when(i.at)}</strong><small>Score {num(i.result.tremor_score)} · band {num(i.result.band_low)}–{num(i.result.band_high)} · {num(i.result.dominant_hz)} Hz</small></div>
+                  <span className="row">
+                    <button className="quiet" onClick={() => void review(i, 'tremor')}>Tremor</button>
+                    <button className="quiet" onClick={() => void review(i, 'not_tremor')}>Not tremor</button>
+                    <button className="quiet" onClick={() => void review(i, 'unsure')}>Unsure</button>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {queue.length > 8 && <p className="muted">{queue.length - 8} more not shown.</p>}
+        </section>}
+
+        {page === 'alerts' && <section className="surface" id="alerts">
           <div className="panel-heading"><h2>Alert log</h2>
             <span className="count-label">{alerts.filter((a) => a.status === 'open').length} open</span></div>
           <p className="muted">Sustained tremor-like episodes, and what the guardian or patient said about each.</p>
@@ -409,9 +420,9 @@ export default function PatientView({ session, onExit, onLive }: {
               </table>
             </div>
           )}
-        </section>
+        </section>}
 
-        <section className="surface" id="export">
+        {page === 'export' && <section className="surface" id="export">
           <div className="panel-heading"><h2>Reports &amp; export</h2></div>
           <p className="muted">Exports contain saved historical readings. Each export is logged and signed.</p>
           <div className="row">
@@ -431,7 +442,7 @@ export default function PatientView({ session, onExit, onLive }: {
                 : checked.name + ' does not match any signed export. It may have been edited.'}
             </p>
           )}
-        </section>
+        </section>}
       </main>
     </Workspace>
   )

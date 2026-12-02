@@ -1,4 +1,4 @@
-import { useSyncExternalStore, type ReactNode } from 'react'
+import { useEffect, useSyncExternalStore, type ReactNode } from 'react'
 
 const paths = {
   pulse: 'M2 12h5l3-7 4 14 3-7h5',
@@ -46,10 +46,16 @@ function readLocation() {
   return window.location.hash.slice(1)
 }
 
+export function usePage(): string {
+  const location = useSyncExternalStore(subscribeToLocation, readLocation)
+  return patientNavigation.some((item) => item.id === location) ? location : 'overview'
+}
+
 export default function Workspace({ patient, children }: { patient?: boolean; children: ReactNode }) {
   const items = patient ? patientNavigation : [{ id: 'patient-access', label: 'Patient access', icon: 'lock' as const }]
   const location = useSyncExternalStore(subscribeToLocation, readLocation)
   const active = items.find((item) => item.id === location)?.id ?? items[0].id
+  useEffect(() => { window.scrollTo(0, 0) }, [active])
 
   return (
     <div className="workspace">
@@ -64,7 +70,7 @@ export default function Workspace({ patient, children }: { patient?: boolean; ch
               <Icon name={icon} /><span>{label}</span>
             </a>
           ))}
-          <a href="/observability"><Icon name="chart" /><span>Observability</span></a>
+          <a href="/observability" target="_blank" rel="noopener noreferrer"><Icon name="chart" /><span>Observability</span><span className="visually-hidden"> (opens in a new tab)</span></a>
         </nav>
       </aside>
       <div className="workspace-content">
