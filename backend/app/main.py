@@ -8,7 +8,7 @@ import threading
 from datetime import UTC, date, datetime, timedelta
 from math import sin
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from app import auth as authz
@@ -16,6 +16,7 @@ from app import clinical
 from app.calm import decide
 from app.capture import Capture
 from app.notify import Notifier
+from app.observability import METRICS_PATH, ObservabilitySnapshot, ObserveRequests, RequestMetrics
 from app.report import visit
 from app.report.render import chart_png, csv_bytes, pdf_bytes
 from app.report.visit_render import daily_csv, visit_html, visit_pdf
@@ -47,6 +48,8 @@ from app.schemas import (
 )
 
 app = FastAPI(title="TremorTrack+ API", version="0.1.0")
+app.state.request_metrics = RequestMetrics()
+app.add_middleware(ObserveRequests)
 store = Store(os.environ.get("KINEON_DB", "kineon.sqlite3"))
 signer = Signer(os.environ.get("KINEON_SIGNING_KEY", "data/signing_key.pem"))
 capture = Capture(os.environ.get("KINEON_CAPTURE_DIR"))  # off unless set: raw labelled windows for training
@@ -170,12 +173,13 @@ def _monitor(pid: str) -> None:
 
 # --- Sign-in (app/auth.py). Patients and linked guardians reach the /v2 patient routes; doctors use the clinic key.
 
-def signed_in(authorization: str | None = Header(None, max_length=512)) -> dict:
+def signed_in(request: Request, authorization: str | None = Header(None, max_length=512)) -> dict:
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(status_code=401, detail="Sign in first")
     account = store.session_account(authz.token_hash(authorization[7:].strip()))
     if account is None:
         raise HTTPException(status_code=401, detail="Your session has ended. Sign in again.")
+    request.state.observability_account_id = account["id"]
     return account
 
 
@@ -203,14 +207,15 @@ def _account(a: dict) -> Account:
                    display_name=a.get("display_name"))
 
 
-def _session(a: dict) -> AuthSession:
+def _session(a: dict, request: Request) -> AuthSession:
     token, token_hash, expires = authz.new_session_token()
     store.add_session(token_hash, a["id"], expires)
+    request.state.observability_account_id = a["id"]
     return AuthSession(token=token, expires_at=expires, account=_account(a))
 
 
 @app.post("/v2/auth/register", response_model=AuthSession, status_code=201)
-def register(r: RegisterRequest):
+def register(r: RegisterRequest, request: Request):
     """Create a patient account (tied to the patient id the phone uploads with), a guardian or a doctor account.
     shortcut: a doctor account is not checked against a medical register; it sees nothing until a patient shares."""
     if r.patient_id and store.illustrative(r.patient_id):
@@ -220,15 +225,15 @@ def register(r: RegisterRequest):
     if a is None:
         raise HTTPException(status_code=409, detail="An account with this email or patient ID already exists")
     store.add_audit(r.patient_id or "-", f"account_created_{r.role}")
-    return _session(a)
+    return _session(a, request)
 
 
 @app.post("/v2/auth/login", response_model=AuthSession)
-def login(r: LoginRequest):
+def login(r: LoginRequest, request: Request):
     a = store.account_by_email(r.email.strip().lower())
     if a is None or not authz.check_password(r.password, a["password_hash"]):
         raise HTTPException(status_code=401, detail="Wrong email or password")
-    return _session(a)
+    return _session(a, request)
 
 
 @app.post("/v2/auth/logout", status_code=204)
@@ -887,19 +892,31 @@ def clinic_access(x_clinic_key: str | None = Header(None, max_length=256)) -> No
         raise HTTPException(status_code=401, detail="Enter your clinic access key")
 
 
+@app.get(METRICS_PATH, response_model=ObservabilitySnapshot)
+def observability_snapshot(response: Response, x_observability_key: str | None = Header(None, max_length=256)):
+    """Read aggregate API metrics using the observability access key."""
+    expected = os.environ.get("KINEON_OBSERVABILITY_KEY")
+    if not expected:
+        raise HTTPException(status_code=503, detail="Observability access has not been configured")
+    if not x_observability_key or not _same(_h(expected), _h(x_observability_key)):
+        raise HTTPException(status_code=401, detail="Invalid observability access key")
+    response.headers["Cache-Control"] = "no-store"
+    return app.state.request_metrics.snapshot()
+
+
 def patient_file_access(pid: str, x_clinic_key: str | None = Header(None, max_length=256)) -> None:
     if not store.illustrative(pid):
         clinic_access(x_clinic_key)
 
 
-def doctor_file_access(pid: str, x_clinic_key: str | None = Header(None, max_length=256),
+def doctor_file_access(pid: str, request: Request, x_clinic_key: str | None = Header(None, max_length=256),
                        authorization: str | None = Header(None, max_length=512)) -> dict | None:
     """The clinic key (as before), or a signed-in doctor the patient shares with now. Returns the share, or None
     for the clinic key."""
     if not (authorization and authorization.lower().startswith("bearer ")):
         patient_file_access(pid, x_clinic_key)
         return None
-    account = doctor_account(signed_in(authorization))
+    account = doctor_account(signed_in(request, authorization))
     share = store.doctor_share(account["id"], pid)
     if share is None:
         raise HTTPException(status_code=403, detail="This patient is not sharing with you, or the share has ended")

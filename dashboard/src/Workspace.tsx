@@ -64,6 +64,7 @@ export default function Workspace({ patient, children }: { patient?: boolean; ch
               <Icon name={icon} /><span>{label}</span>
             </a>
           ))}
+          <a href="/observability"><Icon name="chart" /><span>Observability</span></a>
         </nav>
       </aside>
       <div className="workspace-content">

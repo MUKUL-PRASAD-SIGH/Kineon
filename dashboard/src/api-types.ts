@@ -924,6 +924,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v2/observability/snapshot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Observability Snapshot
+         * @description Read aggregate API metrics using the observability access key.
+         */
+        get: operations["observability_snapshot_v2_observability_snapshot_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/links": {
         parameters: {
             query?: never;
@@ -2477,6 +2497,34 @@ export interface components {
              */
             source: "watch" | "phone";
         };
+        /** ObservabilitySnapshot */
+        ObservabilitySnapshot: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Window Seconds */
+            window_seconds: number;
+            /** Bucket Seconds */
+            bucket_seconds: number;
+            /** Requests */
+            requests: number;
+            /** Errors */
+            errors: number;
+            /** Error Rate */
+            error_rate: number;
+            /** Average Ms */
+            average_ms: number | null;
+            /** P95 Ms */
+            p95_ms: number | null;
+            /** Active Users */
+            active_users: number;
+            /** Traffic */
+            traffic: components["schemas"]["TrafficBucket"][];
+            /** Recent */
+            recent: components["schemas"]["RequestActivity"][];
+        };
         /**
          * PatientLocation
          * @description Where the patient's phone was. Guardians only see it while an emergency is open.
@@ -2586,6 +2634,22 @@ export interface components {
              */
             lang: "en" | "hi" | "kn";
         };
+        /** RequestActivity */
+        RequestActivity: {
+            /**
+             * At
+             * Format: date-time
+             */
+            at: string;
+            /** Method */
+            method: string;
+            /** Route */
+            route: string;
+            /** Status */
+            status: number;
+            /** Latency Ms */
+            latency_ms: number;
+        };
         /** ReviewItem */
         ReviewItem: {
             /** Id */
@@ -2651,6 +2715,19 @@ export interface components {
              */
             at: string;
             result: components["schemas"]["ScoreResult"];
+        };
+        /** TrafficBucket */
+        TrafficBucket: {
+            /**
+             * Requests
+             * @default 0
+             */
+            requests: number;
+            /**
+             * Errors
+             * @default 0
+             */
+            errors: number;
         };
         /** ValidationError */
         ValidationError: {
@@ -4588,6 +4665,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    observability_snapshot_v2_observability_snapshot_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "x-observability-key"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ObservabilitySnapshot"];
                 };
             };
             /** @description Validation Error */

@@ -2969,6 +2969,54 @@
         }
       }
     },
+    "/v2/observability/snapshot": {
+      "get": {
+        "summary": "Observability Snapshot",
+        "description": "Read aggregate API metrics using the observability access key.",
+        "operationId": "observability_snapshot_v2_observability_snapshot_get",
+        "parameters": [
+          {
+            "name": "x-observability-key",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "maxLength": 256
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "X-Observability-Key"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ObservabilitySnapshot"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/v1/links": {
       "post": {
         "summary": "Post Link",
@@ -8150,6 +8198,90 @@
         ],
         "title": "MotionWindow"
       },
+      "ObservabilitySnapshot": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "window_seconds": {
+            "type": "integer",
+            "title": "Window Seconds"
+          },
+          "bucket_seconds": {
+            "type": "integer",
+            "title": "Bucket Seconds"
+          },
+          "requests": {
+            "type": "integer",
+            "title": "Requests"
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors"
+          },
+          "error_rate": {
+            "type": "number",
+            "title": "Error Rate"
+          },
+          "average_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Average Ms"
+          },
+          "p95_ms": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95 Ms"
+          },
+          "active_users": {
+            "type": "integer",
+            "title": "Active Users"
+          },
+          "traffic": {
+            "items": {
+              "$ref": "#/components/schemas/TrafficBucket"
+            },
+            "type": "array",
+            "title": "Traffic"
+          },
+          "recent": {
+            "items": {
+              "$ref": "#/components/schemas/RequestActivity"
+            },
+            "type": "array",
+            "title": "Recent"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "window_seconds",
+          "bucket_seconds",
+          "requests",
+          "errors",
+          "error_rate",
+          "average_ms",
+          "p95_ms",
+          "active_users",
+          "traffic",
+          "recent"
+        ],
+        "title": "ObservabilitySnapshot"
+      },
       "PatientLocation": {
         "properties": {
           "latitude": {
@@ -8466,6 +8598,40 @@
         ],
         "title": "Report"
       },
+      "RequestActivity": {
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "title": "At"
+          },
+          "method": {
+            "type": "string",
+            "title": "Method"
+          },
+          "route": {
+            "type": "string",
+            "title": "Route"
+          },
+          "status": {
+            "type": "integer",
+            "title": "Status"
+          },
+          "latency_ms": {
+            "type": "number",
+            "title": "Latency Ms"
+          }
+        },
+        "type": "object",
+        "required": [
+          "at",
+          "method",
+          "route",
+          "status",
+          "latency_ms"
+        ],
+        "title": "RequestActivity"
+      },
       "ReviewItem": {
         "properties": {
           "id": {
@@ -8665,6 +8831,22 @@
           "result"
         ],
         "title": "TimelinePoint"
+      },
+      "TrafficBucket": {
+        "properties": {
+          "requests": {
+            "type": "integer",
+            "title": "Requests",
+            "default": 0
+          },
+          "errors": {
+            "type": "integer",
+            "title": "Errors",
+            "default": 0
+          }
+        },
+        "type": "object",
+        "title": "TrafficBucket"
       },
       "ValidationError": {
         "properties": {

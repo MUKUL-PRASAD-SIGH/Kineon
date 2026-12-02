@@ -342,6 +342,14 @@ It runs on every push to `main`, on pull requests from branches in this repo (th
 5. **It keeps your text:** edit a line outside the block, run it again, and the edit stays.
 6. **Every commit counts:** `git log --oneline` shows the nine prefixes (`whack:`, `unbreak:`, `scribble:`, ...) across the team.
 
+## Brownie Challenge 3 observability
+
+Set `KINEON_OBSERVABILITY_KEY` to a separate access key when starting the main API, then open `/observability` in the dashboard. For evaluation, share the dashboard URL and the observability key separately. Vite proxies requests to the API on port 8000 by default. If you serve a built dashboard, forward `/v2/observability/snapshot` to the same API instance as the application routes.
+
+Keep the observability page open while you use Kineon in another tab or on a connected phone. On a demo instance with a test patient account, open `/account`, try a wrong password, sign in successfully, create a guardian invite, create a doctor code, and sign out. Watch the recent requests and totals change after each action. The wrong password appears as a `401` and a successful sign-in adds an active user.
+
+The page refreshes every two seconds and shows completed `/v1` and `/v2` requests from the last 60 seconds, including HTTP 4xx and 5xx as failures. Active users are distinct verified accounts seen in that window. Metrics are held in memory for the main API process, so use one API worker for the evaluation. The recent activity table shows route templates and excludes patient identifiers and credentials.
+
 ## Data
 
 Signal processing was checked against the [PADS Parkinson's Disease Smartwatch dataset](https://physionet.org/content/parkinsons-disease-smartwatch/1.0.0/), which is licensed CC BY-NC-SA 4.0 (non-commercial). It is not in this repository. To reproduce the checks, download it into `backend/data/pads/` and run `scripts/eval_pads.py`. Do not ship models trained on it in a commercial product without checking its terms. How PADS is converted for training, and which other public datasets fit: `docs/pads-evaluation.md` and `docs/public-datasets.md`.
