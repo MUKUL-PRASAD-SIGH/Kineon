@@ -26,10 +26,6 @@ TremorTrack+ Live Demo Plan.xlsx
 TremorTrack+ – Calm Mode and Chart Export.pdf
 tremortrack-demo-patient.csv
 
-# Local secrets (ElevenLabs and other keys): never commit
-.env
-*.env
-!*.env.example
 # Local secrets (ElevenLabs key etc.): never commit. backend/.env.example shows the names.
 .env
 .env.*
