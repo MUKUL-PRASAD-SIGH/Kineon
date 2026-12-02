@@ -374,6 +374,92 @@ Notes for app developers:
 - `calm/evaluate` returns an `episode_id` when it triggers. Send it back to `calm/outcome`.
 - When the voice route returns 503, fall back to haptic breathing alone.
 
+## How to use the API
+
+The backend serves interactive docs at `http://localhost:8000/docs` (Swagger) and the full schema at `contracts/openapi.json`. The examples below use `curl` against a local backend (`uv run uvicorn app.main:app --port 8000`). Use synthetic data and a trusted network.
+
+**Who can call what**
+
+| Caller | Credential | Used for |
+|---|---|---|
+| Phone or watch | none, or `X-Patient-Device-Key` (32-128 chars) after a live link is approved | upload windows, read own timeline, log doses |
+| Patient, guardian, doctor | `Authorization: Bearer <token>` from `/v2/auth/login` (30 days) | `/v2/...` routes for their role |
+| Clinic | `X-Clinic-Key: <KINEON_CLINIC_KEY>` | saved doctor routes under `/v1/doctor/...` |
+| Operator | `X-Observability-Key: <KINEON_OBSERVABILITY_KEY>` | `GET /v2/observability/snapshot` |
+
+**1. Score a motion window** (accelerometer in g; at least 25 Hz and 5 s, so 250 samples at 50 Hz)
+
+```
+python3 - <<'PY' > window.json
+import json, math
+n, hz = 250, 50
+accel = [[0.0, 0.0, 1.0 + 0.2 * math.sin(2 * math.pi * 5 * i / hz)] for i in range(n)]   # a 5 Hz wobble on gravity
+print(json.dumps({"patient_id": "my-patient", "started_at": "2026-12-02T09:00:00Z", "sample_rate_hz": hz, "accel": accel, "source": "watch"}))
+PY
+curl -s -X POST localhost:8000/v1/windows -H 'content-type: application/json' -d @window.json
+```
+
+The reply has `status` (`ok` or `insufficient_data`), `tremor_score` (0-100), `band_low`/`band_high`, `dominant_hz`, `activity` and, when refused, a `reason`. Show a refusal as "not enough data", never as zero. `POST /v1/phone-test` takes the same body for the 30-second phone test.
+
+**2. Read history, baseline and log a dose**
+
+```
+curl -s localhost:8000/v1/patients/my-patient/timeline
+curl -s localhost:8000/v1/patients/my-patient/baseline
+curl -s -X POST localhost:8000/v1/patients/my-patient/doses -H 'content-type: application/json' \
+  -d '{"taken_at": "2026-12-02T08:00:00Z", "label": "Levodopa 100 mg", "tags": ["sleep_poor"]}'
+```
+
+Try `demo-patient` (after `uv run python -m app.store.seed`) to see a full 14-day history.
+
+**3. Create an account and sign in** (roles: `patient`, `guardian`, `doctor`)
+
+```
+curl -s -X POST localhost:8000/v2/auth/register -H 'content-type: application/json' \
+  -d '{"email": "dr@example.com", "password": "at-least-8-chars", "role": "doctor", "display_name": "Dr A. Rao, City Clinic"}'
+TOKEN=$(curl -s -X POST localhost:8000/v2/auth/login -H 'content-type: application/json' \
+  -d '{"email": "dr@example.com", "password": "at-least-8-chars"}' | python3 -c 'import sys,json; print(json.load(sys.stdin)["token"])')
+curl -s localhost:8000/v2/auth/me -H "Authorization: Bearer $TOKEN"
+```
+
+A patient account also needs `"patient_id"`, the ID the phone uploads with. The token is shown once; send it as `Authorization: Bearer ...` afterwards.
+
+**4. Share with a doctor, invite a guardian**
+
+```
+# patient: make a one-time share code for the doctor
+curl -s -X POST localhost:8000/v2/patients/my-patient/doctor-invites -H "Authorization: Bearer $PATIENT_TOKEN" \
+  -H 'content-type: application/json' -d '{"access_days": 30, "share_record": false}'
+# doctor: add the patient with that code, then list and read
+curl -s -X POST localhost:8000/v2/doctor/links -H "Authorization: Bearer $TOKEN" -H 'content-type: application/json' -d '{"code": "ABCD-2345"}'
+curl -s localhost:8000/v2/doctor/patients -H "Authorization: Bearer $TOKEN"
+curl -s localhost:8000/v2/doctor/patients/my-patient/daily -H "Authorization: Bearer $TOKEN"
+```
+
+Check the exact invite fields in `/docs`. Guardians use `POST /v2/patients/{pid}/guardian-invites` (patient) and `POST /v2/guardian/links` (guardian), then `GET /v2/patients/{pid}/live` and `/alerts`, and answer with `POST /v2/alerts/{id}/verdict`.
+
+**5. Reports, exports and verification** (saved doctor routes with the clinic key)
+
+```
+curl -s -X POST 'localhost:8000/v1/doctor/patients/demo-patient/export?format=pdf' -H "X-Clinic-Key: $KINEON_CLINIC_KEY" \
+  -D headers.txt -o report.pdf
+grep -i x-report-digest headers.txt
+curl -s localhost:8000/v1/verify/<digest>          # says whether that exact file was issued and signed
+```
+
+`format` is `pdf`, `csv` or `png`. The patient-side `POST /v1/patients/{id}/export` takes a body `{"consent_id": "..."}` from `POST /v1/patients/{id}/consent`.
+
+**6. Live sharing with a six-digit code** (clinic key): `POST /v1/links` (doctor asks), the patient approves in the app with `POST /v1/links/approve`, the doctor confirms with `POST /v1/links/{id}/confirm`, then reads `GET /v1/doctor/patients/{id}/live`.
+
+**7. Operations and the model**
+
+```
+curl -s localhost:8000/v2/model                                    # which model is loaded, or rules only
+curl -s localhost:8000/v2/observability/snapshot -H "X-Observability-Key: $KINEON_OBSERVABILITY_KEY"
+```
+
+Errors come back as JSON `{"detail": "..."}` with the usual codes: 401 bad or missing credential, 403 not allowed (for example no active share), 404 unknown patient, 409 already exists, 422 invalid body, 501 route not built yet. After changing a route or schema, regenerate the contract as described above.
+
 ## wHACKiest brownie challenges
 
 | Part | Where | Status |
