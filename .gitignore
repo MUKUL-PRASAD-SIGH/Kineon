@@ -30,3 +30,7 @@ tremortrack-demo-patient.csv
 .env
 *.env
 !*.env.example
+# Local secrets (ElevenLabs key etc.): never commit. backend/.env.example shows the names.
+.env
+.env.*
+!.env.example
