@@ -190,15 +190,16 @@ npm install && npm run dev        # http://localhost:5173
    ```
 
    Healthy rest first (nothing happens), then tremor: a *concern* after three tremor-like windows, then an *alert* once the run is long and steady. Or replay a Monipar patient with a clinician's grade beside each window: `scripts/play_clinical_case.py --email <patient> --password <pw>`.
-5. **The family closes the loop.** Open `/guardian` (or the Guardian app). The alert is there; answer it *False positive* or *Tremor*, with a note. The patient can also flag a false alarm. Every answer is a label for the next model.
-6. **The doctor gets evidence, not just a number.** On the dashboard, create a doctor account. In `/account`, the patient creates a consent code (chosen days, optional medical record). The doctor enters it and opens the file: daily summary, the alert with the guardian's answer, timeline, review queue. Open `/clinic` for the live file and the **raw signal** of any reading. Export the raw windows for analysis:
+5. **Calm, in their own language.** Start the backend with `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. On `/account` (patient) or `/guardian`, pick English, Hindi or Kannada and tick **Play automatically**: when the watch's tremor (or the watch's Simulate page) opens an emergency, the ElevenLabs breathing guide plays while the watch taps the rhythm. The iPhone plays it too after 3 tremor-like simulated readings in a minute, in the phone's language. Only the fixed guide is sent to ElevenLabs, never patient data.
+6. **The family closes the loop.** Open `/guardian` (or the Guardian app). The alert is there; answer it *False positive* or *Tremor*, with a note. The patient can also flag a false alarm. Every answer is a label for the next model.
+7. **The doctor gets evidence, not just a number.** On the dashboard, create a doctor account. In `/account`, the patient creates a consent code (chosen days, optional medical record). The doctor enters it and opens the file: daily summary, the alert with the guardian's answer, timeline, review queue. Open `/clinic` for the live file and the **raw signal** of any reading. Export the raw windows for analysis:
 
    ```bash
    cd backend && PYTHONPATH=. uv run python ../scripts/export_windows.py --patient pads-replay --out /tmp/pads-export
    ```
 
-7. **Trust.** Export a signed PDF from the dashboard, then verify it on the verify page: it passes. Change one byte and verify again: it fails. The digest is SHA-256, signed with Ed25519.
-8. **How it was built.** `git log --oneline` shows every commit with a wHACKiest prefix, the README block below was written by the Action, and `/observability` shows the API's traffic live. See [the brownie challenges](#wackiest-brownie-challenges).
+8. **Trust.** Export a signed PDF from the dashboard, then verify it on the verify page: it passes. Change one byte and verify again: it fails. The digest is SHA-256, signed with Ed25519.
+9. **How it was built.** `git log --oneline` shows every commit with a wHACKiest prefix, the README block below was written by the Action, and `/observability` shows the API's traffic live. See [the brownie challenges](#wackiest-brownie-challenges).
 
 A seeded clinic patient with a dose change, for the `/clinic` view alone: run a second backend on port 8001 with its own `KINEON_DB`, then `scripts/seed_clinic_demo.py --url http://localhost:8001 --db <that db> --live`, and start the dashboard with `KINEON_API=http://localhost:8001 npm run dev`.
 
@@ -547,7 +548,7 @@ android/                70 files
 backend/                90 files
 contracts/              2 files
 core/                   19 files
-dashboard/              43 files
+dashboard/              44 files
 docs/                   18 files
 handover/               8 files
 ios/                    104 files
