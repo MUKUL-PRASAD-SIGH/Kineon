@@ -150,7 +150,7 @@ sequenceDiagram
 | Interface | Who uses it | Where | What it does |
 |---|---|---|---|
 | Apple Watch app | Patient | `ios/TremorTrackWatch/` | Records 50 Hz motion, logs doses, Calm breathing, Simulate page for people without a tremor (labelled simulated) |
-| iPhone app, Patient | Patient | `ios/TremorTrack/Patient/` | Phone tremor test, live recording with spectrum Report, Model check card, daily summary, doses, medical details, doctor sharing, SOS |
+| iPhone app, Patient | Patient | `ios/TremorTrack/Patient/` | Phone tremor test, live recording with spectrum Report, Model check card, daily summary, doses, medical details, doctor sharing, SOS, calm voice on the Tremor card |
 | Kineon Guardian app, and the Guardian role | Family | `ios/KineonGuardian/`, `ios/TremorTrack/Guardian/` | Tremor alerts, answer each one, daily summary, emergency view |
 | Android app | Patient and guardian | `android/` | Kotlin + Compose port: phone test, live recording, history, doses, sharing, guardian screens |
 | Doctor dashboard | Neurologist | `dashboard/` at `/` | Doctor account, patient list, daily summary, alert log with guardian answers, timeline, review queue, signed export and verify |
@@ -190,15 +190,16 @@ npm install && npm run dev        # http://localhost:5173
    ```
 
    Healthy rest first (nothing happens), then tremor: a *concern* after three tremor-like windows, then an *alert* once the run is long and steady. Or replay a Monipar patient with a clinician's grade beside each window: `scripts/play_clinical_case.py --email <patient> --password <pw>`.
-5. **The family closes the loop.** Open `/guardian` (or the Guardian app). The alert is there; answer it *False positive* or *Tremor*, with a note. The patient can also flag a false alarm. Every answer is a label for the next model.
-6. **The doctor gets evidence, not just a number.** On the dashboard, create a doctor account. In `/account`, the patient creates a consent code (chosen days, optional medical record). The doctor enters it and opens the file: daily summary, the alert with the guardian's answer, timeline, review queue. Open `/clinic` for the live file and the **raw signal** of any reading. Export the raw windows for analysis:
+5. **Calm, in their own language.** Start the backend with `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. On `/account` (patient) or `/guardian`, pick English, Hindi or Kannada and tick **Play automatically**: when the watch's tremor (or the watch's Simulate page) opens an emergency, the ElevenLabs breathing guide plays while the watch taps the rhythm. The iPhone plays it too after 3 tremor-like simulated readings in a minute, in the phone's language (Hindi or Kannada when the phone is set to one, else English), and its Tremor card shows **Calm voice playing** with Stop, or Play to start it by hand. The watch keeps tapping, because its speaker is not meant for longer speech. Only the fixed guide is sent to ElevenLabs, never patient data.
+6. **The family closes the loop.** Open `/guardian` (or the Guardian app). The alert is there; answer it *False positive* or *Tremor*, with a note. The patient can also flag a false alarm. Every answer is a label for the next model.
+7. **The doctor gets evidence, not just a number.** On the dashboard, create a doctor account. In `/account`, the patient creates a consent code (chosen days, optional medical record). The doctor enters it and opens the file: daily summary, the alert with the guardian's answer, timeline, review queue. Open `/clinic` for the live file and the **raw signal** of any reading. Export the raw windows for analysis:
 
    ```bash
    cd backend && PYTHONPATH=. uv run python ../scripts/export_windows.py --patient pads-replay --out /tmp/pads-export
    ```
 
-7. **Trust.** Export a signed PDF from the dashboard, then verify it on the verify page: it passes. Change one byte and verify again: it fails. The digest is SHA-256, signed with Ed25519.
-8. **How it was built.** `git log --oneline` shows every commit with a wHACKiest prefix, the README block below was written by the Action, and `/observability` shows the API's traffic live. See [the brownie challenges](#wackiest-brownie-challenges).
+8. **Trust.** Export a signed PDF from the dashboard, then verify it on the verify page: it passes. Change one byte and verify again: it fails. The digest is SHA-256, signed with Ed25519.
+9. **How it was built.** `git log --oneline` shows every commit with a wHACKiest prefix, the README block below was written by the Action, and `/observability` shows the API's traffic live. See [the brownie challenges](#wackiest-brownie-challenges).
 
 A seeded clinic patient with a dose change, for the `/clinic` view alone: run a second backend on port 8001 with its own `KINEON_DB`, then `scripts/seed_clinic_demo.py --url http://localhost:8001 --db <that db> --live`, and start the dashboard with `KINEON_API=http://localhost:8001 npm run dev`.
 
@@ -302,7 +303,7 @@ The backend and doctor dashboard are built and tested. The Swift iPhone and Appl
 | Calm Mode decision and outcome log | Built. Thresholds are untuned guesses. |
 | Reports in English, Hindi and Kannada | Built. Hindi and Kannada text is machine-written and unreviewed. |
 | PDF, CSV and PNG export with consent, audit log and signed digest | Built. |
-| Calm voice (ElevenLabs) | Built, never called against the real API. Needs a key. |
+| Calm voice (ElevenLabs) | Built: `GET /v1/calm/script?lang=en\|hi\|kn`, generated once and cached in `backend/data/voice_cache/`. The dashboard's `/account` and `/guardian` pages play it by hand or automatically when an emergency opens, simulated ones included (checked in a browser with a stand-in sound). The iPhone plays it after 3 tremor-like Simulate-page readings in 60 s, at most once in 5 minutes, with Play and Stop on the Tremor card; these iPhone changes have not been compiled. Never called against the real ElevenLabs API yet. Needs `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`, set only in the backend's environment. |
 | Doctor dashboard (React) | Saved patient files, two-sided live sharing, historical charts, and signed exports. |
 | Kineon Clinic dashboard (`/clinic`) | Built. Live file with new readings every 5 s, visit summary (tremor share of judged time, by hour, after doses, before and after a change date, findings and caveats), zoomable trends, the raw signal of any reading, and signed exports (one-page PDF, interactive HTML, daily CSV). |
 | iPhone app (SwiftUI) | Runs on an iPhone 17; the watch-to-backend path works. Phone tremor test, watch upload queue, offline reading history, dose log, medical details, doctor access controls, SOS calling to emergency contacts and the regional emergency number, and required health details at sign-up. Patient/Guardian role screens and local patient-code linking have been added; those flows have not been individually device-tested. |
@@ -341,6 +342,19 @@ All optional. Set them before starting the backend.
 | `KINEON_VOICE_CACHE` | `data/voice_cache` | Generated audio. A hand-made `kn.mp3` here is served first, as a pre-recorded fallback for a demo. |
 | `KINEON_APNS_KEY_FILE`, `KINEON_APNS_KEY_ID`, `KINEON_APNS_TEAM_ID`, `KINEON_APNS_TOPIC`, `KINEON_APNS_SANDBOX` | none (off, not used) | Push to guardians' iPhones on a new alert. Not set up for this project. Needs a `.p8` key from the paid Apple Developer Program; the topic is the app's bundle id; `KINEON_APNS_SANDBOX=1` for development builds. |
 | `KINEON_FCM_SERVICE_ACCOUNT` | none (off, not used) | Not set up for this project. Path to a Firebase service-account JSON file, for push to guardians' Android phones. |
+
+**Keys go in `backend/.env`,** which Git ignores: copy `backend/.env.example` and fill in `ELEVENLABS_API_KEY` and `ELEVENLABS_VOICE_ID`. Never commit it or paste the key in a chat. Load it when starting the backend, from `backend/`:
+
+```bash
+# Git Bash or WSL
+set -a; . <(tr -d '
+' < .env); set +a; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
+
+```powershell
+# PowerShell
+Get-Content .env | Where-Object { $_ -match '^[A-Z_]+=.' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$k" $v }; uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+```
 
 The control plane has its own `CONTROL_*` settings: see the [control-plane guide](docs/control-plane.md).
 
@@ -579,7 +593,7 @@ The page refreshes every two seconds and shows completed `/v1` and `/v2` request
 - **Calm Mode thresholds are guesses.** The outcome log is the data to tune them with.
 - **The Hindi and Kannada text needs a native speaker** before it reaches a doctor.
 - **The PDF is English only.** Its fonts cannot draw Indian scripts.
-- **The iOS app is only partly checked on hardware.** It runs on one iPhone 17 and Apple Watch SE 3, and watch windows are scored end to end. The sample rate, battery use, all-day recording, offline queue and the SOS screen and patient/guardian role flows have not been checked on a device, and HealthKit under a free Apple ID is unconfirmed. SOS calls go through the dialer; it does not send alerts or share data with emergency contacts. The Swift package tests and the contract check need a Mac to run.
+- **The iOS app is only partly checked on hardware.** It runs on one iPhone 17 and Apple Watch SE 3, and watch windows are scored end to end. The sample rate, battery use, all-day recording, offline queue and the SOS screen, patient/guardian role flows and the calm voice on the Tremor card have not been checked on a device (the calm voice code has not been compiled yet), and HealthKit under a free Apple ID is unconfirmed. SOS calls go through the dialer; it does not send alerts or share data with emergency contacts. The Swift package tests and the contract check need a Mac to run.
 - **Guardians see alerts only while the app or page is open.** There is no server push (decided not to set up APNs or Firebase), so a guardian with the app closed is not told. For the demo, keep the guardian's phone on the Guardian home.
 - **Server sign-in is new and basic.** No email verification, password reset or rate limiting; tokens sit in app preferences, not the Keychain/Keystore. Use it on a trusted network only.
 - **The app's local sign-in is a demo.** Onboarding accounts are stored locally and have no password. Guardian patient-code links are checked only against patients on the same phone; the code is not a server-verified identity, and there is no backend guardian consent or audit flow. The phone keeps the original medical details. Live approval files a copy in the database. Hospital records require an external integration. Signed reports come from the dashboard.
@@ -630,10 +644,10 @@ _Generated by the wHACKiest README Action. Edit outside the Brownie 2 markers; e
 ```
 .github/                1 file
 android/                70 files
-backend/                90 files
+backend/                91 files
 contracts/              2 files
 core/                   19 files
-dashboard/              43 files
+dashboard/              44 files
 docs/                   18 files
 handover/               8 files
 ios/                    104 files

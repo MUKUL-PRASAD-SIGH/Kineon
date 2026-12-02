@@ -1,5 +1,6 @@
 // The iPhone app's state: setup, the latest reading, the patient's usual level, and the upload queue.
 // Watch windows are saved before upload. Scored readings stay in the phone's history and go back to the watch.
+import AVFoundation
 import Foundation
 import CryptoKit
 import Observation
@@ -538,6 +539,70 @@ final class AppModel {
         simulatedAt = .now
         simLog("sim scored: \(r.status.rawValue) \(r.reason ?? "-") score \(r.tremorScore.map { String($0) } ?? "-") hz \(r.dominantHz.map { String($0) } ?? "-"); decisions held \(phoneDecisions.count), sims \(phoneDecisions.filter { $0.patientId == WatchWire.simulatedPatientId }.count)")
         simLog("sim score sent to watch: \(watch.sendSimulatedScore(r))")
+        await maybePlayCalmVoice(after: r)
+    }
+
+    // MARK: Calm voice (ElevenLabs, generated and cached by the server)
+
+    /// Whether the breathing guide is playing, and a short note when it cannot (no server, no voice key).
+    private(set) var calmVoicePlaying = false
+    private(set) var calmVoiceNote: String?
+    /// Tremor-like simulated readings in the last minute. After 3 (the backend's concern rule) the phone plays the
+    /// Calm Mode breathing guide (GET /v1/calm/script), at most once in 5 minutes. Only the fixed guide is fetched;
+    /// no patient data is sent. It plays on the phone: the watch keeps tapping the breathing rhythm.
+    @ObservationIgnored private var simulatedTremorAt: [Date] = []
+    @ObservationIgnored private var calmVoicePlayedAt: Date?
+    @ObservationIgnored private var calmVoicePlayer: AVAudioPlayer?
+
+    /// The breathing guide's language: the phone's language when it is Hindi or Kannada, else English.
+    static var calmVoiceLang: Lang {
+        Lang(rawValue: Locale.current.language.languageCode?.identifier ?? "en") ?? .en
+    }
+
+    /// Fetches the guide from the server (it is cached there after the first ElevenLabs request) and plays it.
+    func playCalmVoice() async {
+        guard !onDeviceDemo, let server else {
+            calmVoiceNote = "The calm voice needs the Kineon server."
+            return
+        }
+        do {
+            let audio = try await APIClient(baseURL: server).calmScript(lang: Self.calmVoiceLang)
+            let session = AVAudioSession.sharedInstance()
+            try session.setCategory(.playback, mode: .spokenAudio)
+            try session.setActive(true)
+            let player = try AVAudioPlayer(data: audio)
+            calmVoicePlayer?.stop()
+            calmVoicePlayer = player
+            calmVoicePlaying = player.play()
+            calmVoiceNote = nil
+            simLog("calm voice playing (\(Self.calmVoiceLang.rawValue)): \(calmVoicePlaying)")
+            let length = player.duration
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(length + 0.5))
+                if let self, self.calmVoicePlayer === player { self.calmVoicePlaying = false }
+            }
+        } catch APIError.voiceUnavailable {
+            calmVoiceNote = "The calm voice is not set up on the server. The watch still guides breathing with taps."
+            simLog("calm voice not played: no voice key on the server")
+        } catch {
+            calmVoiceNote = "Could not play the calm voice."
+            simLog("calm voice not played: \(error)")
+        }
+    }
+
+    func stopCalmVoice() {
+        calmVoicePlayer?.stop()
+        calmVoicePlaying = false
+    }
+
+    private func maybePlayCalmVoice(after r: ScoreResult) async {
+        guard !onDeviceDemo, server != nil, r.status == .ok, (r.tremorScore ?? 0) >= 10 else { return }
+        let now = Date.now
+        simulatedTremorAt = simulatedTremorAt.filter { now.timeIntervalSince($0) < 60 } + [now]
+        guard simulatedTremorAt.count >= 3,
+              now.timeIntervalSince(calmVoicePlayedAt ?? .distantPast) > 300 else { return }
+        calmVoicePlayedAt = now
+        await playCalmVoice()
     }
 
     /// A 10-second window from a live recording: scored like any other, queued if the server is down,

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { auth, type Account, type DoctorInvite, type DoctorShare, type GuardianInfo, type GuardianInvite } from './api'
+import CalmVoice from './CalmVoice'
 import SignIn from './SignIn'
 import Workspace from './Workspace'
 
@@ -105,6 +106,7 @@ export default function PatientAccount() {
                 <span className="muted"> valid until {when(invite.expires_at)}</span></p>}
               {error && <p role="alert" className="error">{error}</p>}
             </section>
+            {token && account.patient_id && <CalmVoice token={token} patientId={account.patient_id} />}
             <section className="surface" aria-label="Your guardians">
               <h2>Your guardians</h2>
               {guardians.length === 0 ? <p className="muted">No guardians yet.</p> : (

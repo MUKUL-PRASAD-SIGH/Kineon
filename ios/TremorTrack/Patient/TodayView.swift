@@ -237,6 +237,31 @@ private struct PatientEmergencyBanner: View {
     }
 }
 
+/// The Calm Mode voice on the Tremor card: shown during a simulation, while it plays, or when it could not play.
+/// It starts by itself after 3 tremor-like Simulate-page readings in a minute; this row also plays or stops it.
+private struct CalmVoiceRow: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Label(model.calmVoicePlaying ? "Calm voice playing" : "Calm voice",
+                      systemImage: model.calmVoicePlaying ? "speaker.wave.2.fill" : "speaker.wave.2")
+                    .font(.subheadline.weight(.semibold))
+                Spacer()
+                if model.calmVoicePlaying {
+                    Button("Stop") { model.stopCalmVoice() }.buttonStyle(.bordered)
+                } else {
+                    Button("Play") { Task { await model.playCalmVoice() } }.buttonStyle(.bordered)
+                }
+            }
+            Text(model.calmVoiceNote ?? "A breathing guide, spoken by ElevenLabs. Breathe in with one tap, out with two.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(.top, 6)
+    }
+}
+
 private struct TremorCard: View {
     @Environment(AppModel.self) private var model
     /// Ticks every 5 s so a simulated result leaves the card on time.
@@ -303,6 +328,9 @@ private struct TremorCard: View {
                     try? await Task.sleep(for: .seconds(5))
                     now = .now
                 }
+            }
+            if sim != nil || model.calmVoicePlaying || model.calmVoiceNote != nil {
+                CalmVoiceRow()
             }
             if sim == nil, let d = model.latestDecision, let at = model.latestAt, abs(d.startedAt.timeIntervalSince(at)) < 1 {
                 ModelLine(decision: d)

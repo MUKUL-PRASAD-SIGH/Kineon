@@ -26,6 +26,7 @@ export type ClinicalReplay = S['ClinicalReplay']
 export type DoctorReading = S['DoctorReading']
 export type RawWindow = S['RawWindow']
 export type Emergency = S['Emergency']
+export type GuardianLive = S['GuardianLive']
 export type VisitSummary = S['VisitSummary']
 export type VisitPeriod = S['VisitPeriod']
 export type VisitBin = S['VisitBin']
@@ -136,6 +137,15 @@ export const guardian = {
   replay: (token: string, patientId: string) =>
     call('GET', `/v2/patients/${enc(patientId)}/clinical-replay`, { token }).then(json<ClinicalReplay>)
       .catch((e: unknown) => { if (e instanceof ApiError && e.status === 404) return null; throw e }),
+  /** The one live poll: newest watch reading (real or simulated), quiet / watching / emergency. */
+  live: (token: string, patientId: string) =>
+    call('GET', `/v2/patients/${enc(patientId)}/live`, { token }).then(json<GuardianLive>),
+}
+
+/** Calm Mode voice: a fixed breathing guide, spoken by ElevenLabs on the server and cached there. No patient data. */
+export const calm = {
+  /** MP3 audio. 503: the server has no ElevenLabs key; 502: the voice provider failed. */
+  voice: async (lang: Lang) => (await check(await call('GET', `/v1/calm/script?lang=${enc(lang)}`))).blob(),
 }
 
 export function doctorApi(patientId: string, clinicKey: string | null, doctorToken?: string) {

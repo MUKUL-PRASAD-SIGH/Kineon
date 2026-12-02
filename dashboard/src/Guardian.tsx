@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import { ApiError, auth, guardian, type Account, type Alert, type ClinicalReplay, type DoctorShare, type MonitorStatus } from './api'
+import CalmVoice from './CalmVoice'
 import SignIn from './SignIn'
 import Workspace from './Workspace'
 
@@ -230,6 +231,7 @@ export default function Guardian() {
             </details>
           </section>
         )}
+        {token && patientId && <CalmVoice token={token} patientId={patientId} />}
         {error && <p role="alert" className="banner error">{error}</p>}
         {token && alerts && open.length === 0 && <p className="muted">No alerts waiting for an answer.</p>}
         {token && open.map((a) => <AlertCard key={a.id} token={token} alert={a} onDone={() => void refresh()} />)}
